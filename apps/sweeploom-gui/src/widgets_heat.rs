@@ -36,16 +36,22 @@ pub fn heatmap(ui: &mut egui::Ui, rows: &[HeatRow], columns: &[String]) {
     let height = header + grid_h + 4.0 + 16.0;
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
     let mut tip = None;
-    paint_grid(ui, rect, rows, columns, cols, label_w, cell_h, gap, header, &response, &mut tip);
-    scale_row(ui, egui::Rect::from_min_max(
-        egui::pos2(rect.left() + label_w, rect.bottom() - 16.0),
-        rect.right_bottom(),
-    ));
+    paint_grid(
+        ui, rect, rows, columns, cols, label_w, cell_h, gap, header, &response, &mut tip,
+    );
+    scale_row(
+        ui,
+        egui::Rect::from_min_max(
+            egui::pos2(rect.left() + label_w, rect.bottom() - 16.0),
+            rect.right_bottom(),
+        ),
+    );
     if let Some(text) = tip {
         response.on_hover_text(text);
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_grid(
     ui: &egui::Ui,
     rect: egui::Rect,
@@ -61,7 +67,10 @@ fn paint_grid(
 ) {
     let plot = egui::Rect::from_min_max(
         egui::pos2(rect.left() + label_w, rect.top() + header),
-        egui::pos2(rect.right(), rect.top() + header + rows.len() as f32 * (cell_h + gap)),
+        egui::pos2(
+            rect.right(),
+            rect.top() + header + rows.len() as f32 * (cell_h + gap),
+        ),
     );
     let cell_w = ((plot.width() - gap * cols.saturating_sub(1) as f32) / cols as f32).max(2.0);
     let font = egui::FontId::proportional(11.0);
@@ -82,9 +91,11 @@ fn paint_grid(
             let color = value.map_or_else(|| theme::inset(ui), |cpu| theme::load(ui, cpu));
             ui.painter().rect_filled(cell, 2.0, color);
             if hover.is_some_and(|pos| cell.contains(pos)) {
-                *tip = row.tips.get(col).cloned().or_else(|| {
-                    value.map(|cpu| format!("{} · {cpu:.0}%", row.label))
-                });
+                *tip = row
+                    .tips
+                    .get(col)
+                    .cloned()
+                    .or_else(|| value.map(|cpu| format!("{} · {cpu:.0}%", row.label)));
             }
         }
     }
@@ -110,17 +121,35 @@ fn scale_row(ui: &egui::Ui, rect: egui::Rect) {
     let muted = theme::muted(ui);
     let mut x = rect.left();
     for (index, value) in steps.iter().enumerate() {
-        let chip = egui::Rect::from_min_size(egui::pos2(x, rect.center().y - 5.0), egui::vec2(swatch, swatch));
+        let chip = egui::Rect::from_min_size(
+            egui::pos2(x, rect.center().y - 5.0),
+            egui::vec2(swatch, swatch),
+        );
         ui.painter().rect_filled(chip, 2.0, theme::load(ui, *value));
         x += swatch + 4.0;
-        let text = ui.painter().layout_no_wrap(labels[index].to_owned(), font.clone(), muted);
-        ui.painter().galley(egui::pos2(x, rect.center().y - text.size().y / 2.0), text.clone(), muted);
+        let text = ui
+            .painter()
+            .layout_no_wrap(labels[index].to_owned(), font.clone(), muted);
+        ui.painter().galley(
+            egui::pos2(x, rect.center().y - text.size().y / 2.0),
+            text.clone(),
+            muted,
+        );
         x += text.size().x + gap + 8.0;
     }
 }
 
-fn clipped(ui: &egui::Ui, rect: egui::Rect, text: &str, font: &egui::FontId, color: Color32, center: bool) {
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font.clone(), color);
+fn clipped(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    text: &str,
+    font: &egui::FontId,
+    color: Color32,
+    center: bool,
+) {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font.clone(), color);
     let x = if center {
         rect.center().x - galley.size().x / 2.0
     } else {
