@@ -5,7 +5,8 @@
 use p256::SecretKey;
 use p256::ecdsa::Signature;
 use p256::ecdsa::signature::{Signer, Verifier};
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::elliptic_curve::Generate;
+use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::pkcs8::{DecodePrivateKey, EncodePrivateKey};
 use rand::RngCore;
 
@@ -24,14 +25,9 @@ pub(crate) struct Material {
 pub(crate) fn generate(rp_id: &str, user_name: &str) -> Result<Material> {
     check_rp(rp_id)?;
     check_label("user name", user_name)?;
-    let secret = SecretKey::random(&mut rand::rngs::OsRng);
-    let public = secret.public_key().to_encoded_point(false);
-    let x = public
-        .x()
-        .ok_or_else(|| Error::Bad("public key".to_owned()))?;
-    let y = public
-        .y()
-        .ok_or_else(|| Error::Bad("public key".to_owned()))?;
+    // OS CSPRNG (getrandom SysRng); panics on RNG failure like rand's OsRng.
+    let secret = SecretKey::generate();
+    let public_cose = public_cose(&secret)?;
     let private_pkcs8 = secret
         .to_pkcs8_der()
         .map_err(|error| Error::Bad(error.to_string()))?
@@ -42,9 +38,21 @@ pub(crate) fn generate(rp_id: &str, user_name: &str) -> Result<Material> {
         user_name: user_name.to_owned(),
         user_handle: random_bytes(32),
         credential_id: random_bytes(16),
-        public_cose: cose_p256(x, y),
+        public_cose,
         private_pkcs8,
     })
+}
+
+/// COSE EC2 public key from uncompressed SEC1 x and y.
+fn public_cose(secret: &SecretKey) -> Result<Vec<u8>> {
+    let public = secret.public_key().to_sec1_point(false);
+    let x = public
+        .x()
+        .ok_or_else(|| Error::Bad("public key".to_owned()))?;
+    let y = public
+        .y()
+        .ok_or_else(|| Error::Bad("public key".to_owned()))?;
+    Ok(cose_p256(x, y))
 }
 
 pub(crate) fn sign(private_pkcs8: &[u8], message: &[u8]) -> Result<Vec<u8>> {
@@ -101,6 +109,10 @@ fn cose_p256(x: &[u8], y: &[u8]) -> Vec<u8> {
     out.extend_from_slice(y);
     out
 }
+
+#[cfg(test)]
+#[path = "passkey_compat_tests.rs"]
+mod passkey_compat_tests;
 
 #[cfg(test)]
 mod tests {

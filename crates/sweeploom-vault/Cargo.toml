@@ -17,7 +17,7 @@ workspace = true
 argon2 = "0.5.3"
 base64 = "0.22.1"
 chacha20poly1305 = "0.10.1"
-p256 = { version = "0.13.2", default-features = false, features = ["arithmetic", "ecdsa", "pkcs8", "std"] }
+p256 = { version = "0.14.0", default-features = false, features = ["arithmetic", "ecdsa", "getrandom", "pkcs8", "std"] }
 rand = "0.8.5"
 sweeploom-platform = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
