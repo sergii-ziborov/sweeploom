@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use sweeploom_platform::UserLocations;
 
-use crate::space_measure::{catalog_groups, system_group};
+use crate::space_measure::catalog_groups;
 use crate::{SpaceItemKind, SpaceOptions, SpaceSection, host_load, space_summary};
 
 struct Home(PathBuf);
@@ -12,9 +12,11 @@ struct Home(PathBuf);
 impl Home {
     fn new(tag: &str) -> Self {
         let path = std::env::temp_dir().join(format!(
-            "sweeploom-workstation-{tag}-{}-{:?}",
+            "sweeploom-workstation-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_nanos())
         ));
         fs::create_dir_all(&path).unwrap();
         Self(path)
@@ -88,7 +90,7 @@ fn locations_reached_through_a_symlink_are_not_measured() {
     outside.file("big", 50_000);
     std::os::unix::fs::symlink(&outside.0, home.0.join(".Trash")).unwrap();
     home.file("Downloads/setup.dmg", 9_000);
-    let group = system_group(&home.0, &listed()).unwrap();
+    let group = crate::space_measure::system_group(&home.0, &listed()).unwrap();
     assert!(group.items.iter().all(|item| item.title != "Trash"));
     assert!(group.items.iter().any(|item| item.title == "Downloads"));
     assert!(

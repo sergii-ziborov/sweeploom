@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use crate::crypto;
+#[cfg(target_os = "macos")]
 use crate::session::Layout;
 use crate::{Dek, Error, Result, bind_prf, new_prf_salt, prf_view, unlock_prf};
 
@@ -94,7 +95,7 @@ fn sheet(
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (mode, rp, salt, credential);
-        return Err(Error::Bad("passkey unlock sheet is macOS only".to_owned()));
+        Err(Error::Bad("passkey unlock sheet is macOS only".to_owned()))
     }
     #[cfg(target_os = "macos")]
     {

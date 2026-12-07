@@ -1,13 +1,15 @@
 //! Thin-mark charts: sparklines, meters, breakdown bars, ranks, heatmaps and flows.
+// Heatmap, sankey and rank charts are ready but no screen draws them yet.
+#![allow(dead_code, unused_imports)]
 
 use eframe::egui::{self, Color32, CornerRadius, RichText, Sense};
 
 use crate::theme;
 
-#[path = "widgets_heat.rs"]
-mod heat;
 #[path = "widgets_flow.rs"]
 mod flow;
+#[path = "widgets_heat.rs"]
+mod heat;
 #[path = "widgets_rank.rs"]
 mod rank;
 
