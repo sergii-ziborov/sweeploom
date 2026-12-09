@@ -19,6 +19,7 @@ use crate::tray;
 impl SweepLoomApp {
     /// Open a screen, landing on the sub-view a deep link asks for.
     pub(crate) fn go(&mut self, dest: Dest) {
+        self.inspect.close();
         self.nav = dest.nav();
         match dest {
             Dest::ProjectOutput => self.native_cleanup.show_project(),

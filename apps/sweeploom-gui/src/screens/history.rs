@@ -1,13 +1,13 @@
 //! Observed process history. Never invented from before SweepLoom started.
 
-use sweeploom_core::SessionId;
+use sweeploom_core::ProcessKey;
 
 use crate::app::SweepLoomApp;
-use crate::icons::Glyph;
-use crate::nav::Nav;
+use crate::icons::{Glyph, TabGlyph};
+use crate::inspect::{InspectTab, Subject};
 use crate::sort::{Col, Sort, header_cell};
 use crate::top_tabs::{Badge, BadgeKind, TabKey, TopTab};
-use crate::widgets::{page_title, table_scroll_height};
+use crate::widgets::table_scroll_height;
 use eframe::egui;
 use egui_extras::Column;
 
@@ -27,9 +27,7 @@ pub enum HistoryView {
 }
 
 pub fn ui_history(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let hint = hint_for(app.history_view);
     if crate::edition::STORE {
-        page_title(ui, "History", hint_for(HistoryView::DiskScans));
         crate::edition::full_only_note(
             ui,
             "Process activity history needs process access the App Sandbox does not give.",
@@ -38,20 +36,7 @@ pub fn ui_history(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         crate::disk_history::ui(app, ui);
         return;
     }
-    page_title(ui, "History", hint);
-    let scans = app.scan_history.scans().len();
-    let mut view = app.history_view;
-    if crate::widgets::tabs(
-        ui,
-        &mut view,
-        &[
-            (HistoryView::Activity, "Process activity".to_owned()),
-            (HistoryView::DiskScans, format!("Disk scans · {scans}")),
-        ],
-    ) {
-        app.history_view = view;
-    }
-    match view {
+    match app.history_view {
         HistoryView::Activity => activity(app, ui),
         HistoryView::DiskScans => crate::disk_history::ui(app, ui),
     }
@@ -61,14 +46,14 @@ pub fn ui_history(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 pub(crate) fn top_tabs(app: &SweepLoomApp) -> (Vec<TopTab>, TabKey) {
     let mut activity = TopTab::plain(
         TabKey::History(HistoryView::Activity),
-        Glyph::History,
+        Glyph::Tab(TabGlyph::Pulse),
         "Activity",
         "Process activity",
     );
     activity.tip = format!("Process activity. {}", hint_for(HistoryView::Activity));
     let mut scans = TopTab::plain(
         TabKey::History(HistoryView::DiskScans),
-        Glyph::Disk,
+        Glyph::Tab(TabGlyph::ScanStack),
         "Disk scans",
         "Disk scans",
     );
@@ -89,7 +74,7 @@ pub(crate) fn pick_tab(app: &mut SweepLoomApp, view: HistoryView) {
 fn hint_for(view: HistoryView) -> &'static str {
     match view {
         HistoryView::Activity => {
-            "Process CPU and memory observed since SweepLoom started. Groups start collapsed; click a member to open its session."
+            "Process CPU and memory observed since SweepLoom started. Groups start collapsed; click a member to inspect it."
         }
         HistoryView::DiskScans => {
             "Saved Explorer scans and folder measurements survive restarts. Nothing is invented for time before history was enabled."
@@ -104,15 +89,13 @@ fn activity(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     }
     sync_board(app);
     let mut sort = app.history_sort;
-    let mut go = None;
-    let mut raw = false;
+    let mut open = None;
     let mut toggle = None;
     draw_table(
         ui,
         &app.history_board.lines,
         &mut sort,
-        &mut go,
-        &mut raw,
+        &mut open,
         &mut toggle,
     );
     app.history_sort = sort;
@@ -121,10 +104,9 @@ fn activity(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     {
         app.expanded_history.insert(key);
     }
-    if go.is_some() || raw {
-        app.selected_session = go;
-        app.group_raw = raw;
-        app.nav = Nav::Sessions;
+    if let Some((key, focus)) = open {
+        app.inspect
+            .open(Subject::Process(key), InspectTab::Overview, Some(focus));
     }
 }
 
@@ -147,8 +129,7 @@ fn draw_table(
     ui: &mut egui::Ui,
     lines: &[Line],
     sort: &mut Sort,
-    go: &mut Option<SessionId>,
-    raw: &mut bool,
+    open: &mut Option<(ProcessKey, egui::Id)>,
     toggle: &mut Option<String>,
 ) {
     let height = table_scroll_height(ui);
@@ -189,7 +170,7 @@ fn draw_table(
                             *toggle = Some(key.clone());
                         }
                     }
-                    Some(Line::Item(item)) => cells::fill_item(&mut row, item, go, raw),
+                    Some(Line::Item(item)) => cells::fill_item(&mut row, item, open),
                     None => {}
                 }
             });

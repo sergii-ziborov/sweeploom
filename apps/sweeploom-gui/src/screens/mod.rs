@@ -6,8 +6,6 @@ mod ai_rows;
 mod browser;
 mod browser_later;
 mod browser_state;
-mod browser_tab_close;
-mod browser_tab_info;
 mod browser_tabs;
 mod browser_tree_detail;
 mod browser_trees;
@@ -80,7 +78,9 @@ pub(crate) use {
     history::{pick_tab as history_pick_tab, top_tabs as history_top_tabs},
     network_tabs::{pick_tab as network_pick_tab, top_tabs as network_top_tabs},
     session_actions::apply_stop,
-    session_inspect::draw as draw_session_overview,
+    session_inspect::{
+        draw as draw_session_overview, draw_frozen as draw_session_frozen, head as session_head,
+    },
     sessions_tabs::{pick_tab as sessions_pick_tab, top_tabs as sessions_top_tabs},
 };
 

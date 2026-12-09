@@ -48,6 +48,11 @@ fn sessions_dev(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks
 
 fn sessions_detail(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
     sessions(app, SessionsView::Dev, picks);
+    if let Some(id) = app.selected_session {
+        let tab = crate::inspect::InspectTab::Overview;
+        app.inspect
+            .open(crate::inspect::Subject::Session(id), tab, None);
+    }
     scroll(ctx, SCROLL);
 }
 

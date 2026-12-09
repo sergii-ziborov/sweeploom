@@ -6,6 +6,7 @@ use super::history_rows::{HistRow, Line, table_lines};
 
 fn row(name: &str, rss: u64) -> HistRow {
     HistRow {
+        key: sweeploom_core::ProcessKey::new(1, None),
         name: name.to_owned(),
         pid: 1,
         rss,

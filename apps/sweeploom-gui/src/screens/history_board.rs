@@ -80,6 +80,7 @@ impl HistoryBoard {
             }
             let cpu = summarize_rings(&hist.fast, &hist.slow);
             self.rows.push(HistRow {
+                key: process.key,
                 name: process.name.clone(),
                 pid: process.pid,
                 rss: process.rss_bytes,

@@ -13,6 +13,8 @@ use super::session_lookup::ProcessIndex;
 /// One tracked process in History.
 #[derive(Clone, Debug)]
 pub struct HistRow {
+    /// Stable identity, for opening the Inspector.
+    pub key: sweeploom_core::ProcessKey,
     pub name: String,
     pub pid: u32,
     pub rss: u64,

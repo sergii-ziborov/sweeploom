@@ -31,9 +31,11 @@ pub fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     }
     let rows = order.len();
     let height = table_scroll_height(ui);
+    let mut opened = None;
     crate::widgets::table(ui, "process-raw")
         .striped(true)
         .resizable(true)
+        .sense(egui::Sense::click())
         .min_scrolled_height(height)
         .max_scroll_height(height)
         .column(Column::auto().at_least(48.0).at_most(72.0).clip(true))
@@ -73,8 +75,19 @@ pub fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                     row.col(|ui| {
                         ui.add(egui::Label::new(process.command.join(" ")).truncate());
                     });
+                    let response = crate::widgets::pointer(row.response());
+                    if response.clicked() {
+                        opened = Some((process.key, response.id));
+                    }
                 }
             });
         });
     app.process_sort = sort;
+    if let Some((key, focus)) = opened {
+        app.inspect.open(
+            crate::inspect::Subject::Process(key),
+            crate::inspect::InspectTab::Overview,
+            Some(focus),
+        );
+    }
 }

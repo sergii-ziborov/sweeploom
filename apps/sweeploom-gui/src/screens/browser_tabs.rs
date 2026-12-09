@@ -9,8 +9,6 @@ use crate::widgets::table_scroll_height;
 use eframe::egui::{self, RichText};
 use egui_extras::{Column, TableBuilder};
 
-use super::browser_tab_info;
-
 struct TaskRow {
     key: ProcessKey,
     family: &'static str,
@@ -26,7 +24,7 @@ struct TaskRow {
 pub fn draw(app: &mut crate::app::SweepLoomApp, ui: &mut egui::Ui) {
     ui.label(
         RichText::new(
-            "Select a row for the page address, sockets, and close. The address is shown only when that process command line has one.",
+            "Select a row to open the process: page address, sockets, and close. The address is shown only when that process command line has one.",
         )
         .color(crate::theme::muted(ui)),
     );
@@ -46,14 +44,22 @@ pub fn draw(app: &mut crate::app::SweepLoomApp, ui: &mut egui::Ui) {
     let mut rows = rows;
     let mut sort = app.browser.tab_sort;
     sort_rows(&mut rows, sort);
-    let mut picked = app.browser.selected_tab;
-    draw_table(ui, &rows, &mut sort, &mut picked);
-    if picked != app.browser.selected_tab {
-        app.browser.confirm_tab = false;
-    }
+    let mut picked = None;
+    draw_table(
+        ui,
+        &rows,
+        (&mut sort, app.browser.selected_tab),
+        &mut picked,
+    );
     app.browser.tab_sort = sort;
-    app.browser.selected_tab = picked;
-    browser_tab_info::draw(app, ui);
+    if let Some((key, focus)) = picked {
+        app.browser.selected_tab = Some(key);
+        app.inspect.open(
+            crate::inspect::Subject::Process(key),
+            crate::inspect::InspectTab::Overview,
+            Some(focus),
+        );
+    }
 }
 
 fn collect(processes: &[ProcessSnapshot]) -> Vec<TaskRow> {
@@ -61,7 +67,7 @@ fn collect(processes: &[ProcessSnapshot]) -> Vec<TaskRow> {
         .iter()
         .filter_map(|process| {
             let identity = browser_identity(process)?;
-            let page = browser_tab_info::page_url(&process.command);
+            let page = crate::inspect::page_url(&process.command);
             Some(TaskRow {
                 key: process.key,
                 family: identity.family,
@@ -115,13 +121,13 @@ fn sort_rows(rows: &mut [TaskRow], sort: Sort) {
 fn draw_table(
     ui: &mut egui::Ui,
     rows: &[TaskRow],
-    sort: &mut Sort,
-    picked: &mut Option<ProcessKey>,
+    (sort, highlighted): (&mut Sort, Option<ProcessKey>),
+    picked: &mut Option<(ProcessKey, egui::Id)>,
 ) {
-    let reserve = if picked.is_some() { 280.0 } else { 28.0 };
-    let height = (table_scroll_height(ui) - reserve).max(140.0);
+    let height = table_scroll_height(ui).max(140.0);
     TableBuilder::new(ui)
         .id_salt("browser-tasks")
+        .sense(egui::Sense::click())
         .max_scroll_height(height)
         .column(Column::exact(96.0).clip(true))
         .column(Column::exact(148.0).clip(true))
@@ -150,7 +156,7 @@ fn draw_table(
                 let Some(item) = rows.get(row.index()) else {
                     return;
                 };
-                fill_row(&mut row, item, picked);
+                fill_row(&mut row, item, highlighted, picked);
             });
         });
 }
@@ -158,9 +164,10 @@ fn draw_table(
 fn fill_row(
     row: &mut egui_extras::TableRow<'_, '_>,
     item: &TaskRow,
-    picked: &mut Option<ProcessKey>,
+    highlighted: Option<ProcessKey>,
+    picked: &mut Option<(ProcessKey, egui::Id)>,
 ) {
-    row.set_selected(*picked == Some(item.key));
+    row.set_selected(highlighted == Some(item.key));
     row.col(|ui| {
         ui.label(item.family);
     });
@@ -189,8 +196,9 @@ fn fill_row(
     row.col(|ui| {
         ui.add(egui::Label::new(&item.remote).truncate());
     });
-    if row.response().clicked() {
-        *picked = Some(item.key);
+    let response = crate::widgets::pointer(row.response());
+    if response.clicked() {
+        *picked = Some((item.key, response.id));
     }
 }
 

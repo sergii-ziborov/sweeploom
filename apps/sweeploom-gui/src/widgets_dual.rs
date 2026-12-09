@@ -1,5 +1,4 @@
 //! Two-series area graph used for read and write rates.
-#![allow(dead_code)]
 
 use eframe::egui::{self, Color32, Mesh, Pos2, Rect, Shape, Stroke};
 
@@ -22,7 +21,8 @@ pub fn series_points(rect: Rect, values: &[f32], top: f32) -> Vec<Pos2> {
 /// Paint `a` as a filled area with an outline and `b` as a line over it.
 ///
 /// `top` is the value drawn at the top edge. `area_color` fills under `a` and
-/// colors `b`; `line_color` outlines `a`.
+/// its opaque form outlines it; `line_color` draws `b`, so the two series keep
+/// distinct hues (read as an area in `Info`, write as a line in `Caution`).
 pub fn paint_dual_series(
     ui: &egui::Ui,
     rect: Rect,
@@ -47,14 +47,14 @@ pub fn paint_dual_series(
             mesh.add_triangle(base + 1, base + 2, base + 3);
         }
         painter.add(Shape::mesh(mesh));
-        painter.add(Shape::line(upper, Stroke::new(1.5_f32, line_color)));
+        painter.add(Shape::line(
+            upper,
+            Stroke::new(1.5_f32, area_color.to_opaque()),
+        ));
     }
     let lower = series_points(rect, b, top);
     if lower.len() >= 2 {
-        painter.add(Shape::line(
-            lower,
-            Stroke::new(1.5_f32, area_color.to_opaque()),
-        ));
+        painter.add(Shape::line(lower, Stroke::new(1.5_f32, line_color)));
     }
 }
 

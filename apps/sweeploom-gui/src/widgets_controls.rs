@@ -1,4 +1,4 @@
-//! Buttons, checkboxes, segmented controls, tabs and grouped inputs.
+//! Buttons, checkboxes and segmented controls.
 
 use eframe::egui::{self, Color32, Margin, RichText, Sense, Stroke, StrokeKind};
 
@@ -210,59 +210,4 @@ fn segment(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
     let pos = rect.center() - galley.size() / 2.0;
     painter.galley(pos, galley, color);
     pointer(response)
-}
-
-/// Underlined page tabs. Labels may carry a count, e.g. "iOS Simulator · 38 GB".
-pub fn tabs<T: PartialEq + Copy>(
-    ui: &mut egui::Ui,
-    value: &mut T,
-    options: &[(T, String)],
-) -> bool {
-    let mut changed = false;
-    let top = ui.cursor().top();
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = theme::LG;
-        for (option, label) in options {
-            let selected = *value == *option;
-            let color = if selected {
-                ui.visuals().text_color()
-            } else {
-                theme::muted(ui)
-            };
-            let mut text = RichText::new(label).size(14.0).color(color);
-            if selected {
-                text = text.strong();
-            }
-            let response = pointer(
-                ui.add(
-                    egui::Label::new(text)
-                        .selectable(false)
-                        .sense(Sense::click()),
-                ),
-            );
-            let line = egui::Rect::from_min_max(
-                egui::pos2(response.rect.left(), response.rect.bottom() + 5.0),
-                egui::pos2(response.rect.right(), response.rect.bottom() + 7.0),
-            );
-            if selected {
-                ui.painter().rect_filled(line, 1.0, theme::accent());
-            } else if response.hovered() {
-                ui.painter()
-                    .rect_filled(line, 1.0, theme::card_stroke(ui).color);
-            }
-            if response.clicked() && !selected {
-                *value = *option;
-                changed = true;
-            }
-        }
-    });
-    let bottom = ui.min_rect().bottom().max(top) + 7.0;
-    let rect = ui.max_rect();
-    ui.painter().hline(
-        rect.x_range(),
-        bottom,
-        Stroke::new(1.0_f32, theme::card_stroke(ui).color),
-    );
-    ui.add_space(theme::LG);
-    changed
 }

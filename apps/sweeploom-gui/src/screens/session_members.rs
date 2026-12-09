@@ -9,11 +9,23 @@ use crate::format::format_bytes;
 use crate::nav::Nav;
 use crate::widgets::pointer;
 
-pub fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
+/// Member list. Returns the member whose row was clicked.
+pub fn draw(
+    app: &mut SweepLoomApp,
+    ui: &mut egui::Ui,
+    session: &LiveSession,
+) -> Option<ProcessKey> {
     let root = session.processes.first().copied();
     let mut selected = std::mem::take(&mut app.helper_keys);
     let mut open_browser = false;
-    let stoppable = paint_members(app, ui, session, root, &mut selected, &mut open_browser);
+    let mut clicked = None;
+    let stoppable = paint_members(
+        app,
+        ui,
+        session,
+        (root, &mut selected, &mut open_browser),
+        &mut clicked,
+    );
     app.helper_keys = selected;
     if open_browser {
         app.nav = Nav::Browser;
@@ -21,15 +33,19 @@ pub fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
     if stoppable {
         draw_stop(app, ui, session);
     }
+    clicked
 }
 
 fn paint_members(
     app: &SweepLoomApp,
     ui: &mut egui::Ui,
     session: &LiveSession,
-    root: Option<ProcessKey>,
-    selected: &mut std::collections::HashSet<ProcessKey>,
-    open_browser: &mut bool,
+    (root, selected, open_browser): (
+        Option<ProcessKey>,
+        &mut std::collections::HashSet<ProcessKey>,
+        &mut bool,
+    ),
+    clicked: &mut Option<ProcessKey>,
 ) -> bool {
     let Some(snapshot) = &app.snapshot else {
         return false;
@@ -52,20 +68,26 @@ fn paint_members(
             *open_browser = true;
         }
         for process in members.iter().take(16) {
-            ui.label(format!(
-                "{}  pid {}  {}  {}",
-                process.name,
-                process.pid,
-                format_bytes(process.rss_bytes),
-                crate::format::cpu_percent_label(
-                    process.cpu_percent,
-                    crate::widgets::logical_cores(ui.ctx()),
-                )
-            ))
-            .on_hover_text(crate::format::cpu_hover(
+            let line = ui.add(
+                egui::Label::new(format!(
+                    "{}  pid {}  {}  {}",
+                    process.name,
+                    process.pid,
+                    format_bytes(process.rss_bytes),
+                    crate::format::cpu_percent_label(
+                        process.cpu_percent,
+                        crate::widgets::logical_cores(ui.ctx()),
+                    )
+                ))
+                .sense(egui::Sense::click()),
+            );
+            let line = pointer(line).on_hover_text(crate::format::cpu_hover(
                 process.cpu_percent,
                 crate::widgets::logical_cores(ui.ctx()),
             ));
+            if line.clicked() {
+                *clicked = Some(process.key);
+            }
         }
         return false;
     }
@@ -74,7 +96,7 @@ fn paint_members(
         "Largest resident memory first. Shared pages are counted in each process. Check a helper to stop it without ending the session. Root is the session itself.",
     );
     ui.add_space(crate::theme::SM);
-    paint_member_list(ui, session.id.0, &members, root, selected);
+    paint_member_list(ui, session.id.0, &members, (root, selected), clicked);
     true
 }
 
@@ -82,8 +104,11 @@ fn paint_member_list(
     ui: &mut egui::Ui,
     session_id: u64,
     members: &[&ProcessSnapshot],
-    root: Option<ProcessKey>,
-    selected: &mut std::collections::HashSet<ProcessKey>,
+    (root, selected): (
+        Option<ProcessKey>,
+        &mut std::collections::HashSet<ProcessKey>,
+    ),
+    clicked: &mut Option<ProcessKey>,
 ) {
     const ROW: f32 = 72.0;
     let height = (members.len() as f32 * (ROW + ui.spacing().item_spacing.y)).min(320.0);
@@ -93,7 +118,7 @@ fn paint_member_list(
         .auto_shrink([false, true])
         .show_rows(ui, ROW, members.len(), |ui, range| {
             for index in range {
-                draw_member_row(ui, members[index], root, selected);
+                draw_member_row(ui, members[index], root, selected, clicked);
             }
         });
 }
@@ -103,6 +128,7 @@ fn draw_member_row(
     process: &ProcessSnapshot,
     root: Option<ProcessKey>,
     selected: &mut std::collections::HashSet<ProcessKey>,
+    clicked: &mut Option<ProcessKey>,
 ) {
     let blocked = process.safety_class == ProcessSafetyClass::SystemCritical;
     let mut on = selected.contains(&process.key);
@@ -113,40 +139,51 @@ fn draw_member_row(
         .map(|id| format!("Node · {}", id.workload))
         .unwrap_or_else(|| process.name.clone());
     let cores = crate::widgets::logical_cores(ui.ctx());
-    let response = crate::widgets::panel_frame(ui).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            if crate::widgets::check_enabled(ui, &mut on, !blocked).changed() {
-                if on {
-                    selected.insert(process.key);
-                } else {
-                    selected.remove(&process.key);
+    // The row opens the member; the checkbox inside keeps its own clicks.
+    let row = ui.scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()), |ui| {
+        crate::widgets::panel_frame(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                if crate::widgets::check_enabled(ui, &mut on, !blocked).changed() {
+                    if on {
+                        selected.insert(process.key);
+                    } else {
+                        selected.remove(&process.key);
+                    }
                 }
-            }
-            ui.label(RichText::new(title).strong());
-            let tone = if role == "root" {
-                crate::theme::Tone::Info
-            } else {
-                crate::theme::Tone::Muted
-            };
-            crate::widgets::pill(ui, role, tone);
-            ui.label(
-                RichText::new(format!(
-                    "PID {} · {} · {}",
-                    process.pid,
-                    format_bytes(process.rss_bytes),
-                    crate::format::cpu_percent_label(process.cpu_percent, cores),
-                ))
-                .size(12.5)
-                .color(crate::theme::muted(ui)),
-            );
+                ui.label(RichText::new(title).strong());
+                let tone = if role == "root" {
+                    crate::theme::Tone::Info
+                } else {
+                    crate::theme::Tone::Muted
+                };
+                crate::widgets::pill(ui, role, tone);
+                ui.label(
+                    RichText::new(format!(
+                        "PID {} · {} · {}",
+                        process.pid,
+                        format_bytes(process.rss_bytes),
+                        crate::format::cpu_percent_label(process.cpu_percent, cores),
+                    ))
+                    .size(12.5)
+                    .color(crate::theme::muted(ui)),
+                );
+            });
         });
     });
-    response
-        .response
-        .on_hover_text(member_tip(process, &identity, cores));
+    let response = pointer(row.response).on_hover_text(member_tip(process, &identity, cores));
+    if response.hovered() {
+        ui.painter().rect_stroke(
+            response.rect,
+            8.0,
+            egui::Stroke::new(1.0_f32, crate::theme::accent()),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if response.clicked() {
+        *clicked = Some(process.key);
+    }
 }
-
 fn member_tip(
     process: &ProcessSnapshot,
     identity: &Option<sweeploom_session::NodeIdentity>,

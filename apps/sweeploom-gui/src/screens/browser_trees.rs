@@ -118,17 +118,15 @@ fn draw_table(
     rows: &[TreeRow],
     sort: &mut Sort,
 ) {
-    let reserve = if app.browser.selected_tree.is_some() {
-        (ui.available_height() * 0.45).clamp(180.0, 380.0)
-    } else {
-        40.0
-    };
+    // Room for the stop bar under the table; the detail lives in the Inspector.
+    let reserve = 64.0;
     // Header sits outside the scroll body, same as the other tables.
     let header_height = 30.0 + ui.spacing().item_spacing.y;
     let height = (ui.available_height() - reserve - header_height).max(140.0);
     let count = rows.len();
     let mut selected = std::mem::take(&mut app.browser.tree_ids);
-    let mut opened = app.browser.selected_tree;
+    let mut opened: Option<(SessionId, eframe::egui::Id)> = None;
+    let highlighted = app.browser.selected_tree;
     crate::widgets::table(ui, "browser-trees-grid")
         .striped(true)
         .resizable(true)
@@ -167,21 +165,28 @@ fn draw_table(
                 let Some(item) = rows.get(row.index()) else {
                     return;
                 };
-                fill_row(&mut row, item, &mut selected, &mut opened);
+                fill_row(&mut row, item, (&mut selected, highlighted), &mut opened);
             });
         });
     app.browser.tree_ids = selected;
-    app.browser.selected_tree = opened;
+    if let Some((id, focus)) = opened {
+        app.browser.selected_tree = Some(id);
+        app.inspect.open(
+            crate::inspect::Subject::Session(id),
+            crate::inspect::InspectTab::Overview,
+            Some(focus),
+        );
+    }
 }
 
 fn fill_row(
     row: &mut egui_extras::TableRow<'_, '_>,
     item: &TreeRow,
-    selected: &mut std::collections::HashSet<SessionId>,
-    opened: &mut Option<SessionId>,
+    (selected, highlighted): (&mut std::collections::HashSet<SessionId>, Option<SessionId>),
+    opened: &mut Option<(SessionId, eframe::egui::Id)>,
 ) {
     let mut on = selected.contains(&item.id);
-    row.set_selected(*opened == Some(item.id));
+    row.set_selected(highlighted == Some(item.id));
     row.col(|ui| {
         if crate::widgets::check_enabled(ui, &mut on, item.stoppable).changed() {
             if on {
@@ -192,17 +197,7 @@ fn fill_row(
         }
     });
     row.col(|ui| {
-        if pointer(
-            ui.add(
-                eframe::egui::Label::new(RichText::new(&item.role))
-                    .truncate()
-                    .sense(eframe::egui::Sense::click()),
-            ),
-        )
-        .clicked()
-        {
-            *opened = Some(item.id);
-        }
+        ui.add(eframe::egui::Label::new(RichText::new(&item.role)).truncate());
     });
     row.col(|ui| {
         ui.label(item.family);
@@ -224,8 +219,9 @@ fn fill_row(
     row.col(|ui| {
         crate::widgets::status_pill(ui, &item.status);
     });
-    if row.response().clicked() {
-        *opened = Some(item.id);
+    let response = pointer(row.response());
+    if response.clicked() {
+        *opened = Some((item.id, response.id));
     }
 }
 

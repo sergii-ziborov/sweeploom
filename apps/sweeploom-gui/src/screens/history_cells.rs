@@ -1,6 +1,6 @@
 //! History table rows (groups and member processes) and their cells.
 
-use sweeploom_core::SessionId;
+use sweeploom_core::ProcessKey;
 
 use super::super::history_rows::{HistRow, Line};
 use crate::format::format_bytes;
@@ -74,8 +74,7 @@ pub(super) fn fill_group(
 pub(super) fn fill_item(
     row: &mut egui_extras::TableRow<'_, '_>,
     item: &HistRow,
-    go: &mut Option<SessionId>,
-    raw: &mut bool,
+    open: &mut Option<(ProcessKey, egui::Id)>,
 ) {
     row.col(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
@@ -107,9 +106,9 @@ pub(super) fn fill_item(
     row.col(|ui| {
         ui.label(item.samples.to_string());
     });
-    if row.response().clicked() {
-        *go = item.session;
-        *raw = item.session.is_none();
+    let response = crate::widgets::pointer(row.response());
+    if response.clicked() {
+        *open = Some((item.key, response.id));
     }
 }
 

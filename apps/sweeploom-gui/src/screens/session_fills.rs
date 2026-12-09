@@ -3,8 +3,17 @@
 use super::session_plan;
 use super::session_rows::{Line, SessionRow};
 use crate::format::format_bytes;
-use eframe::egui::RichText;
-use sweeploom_core::LiveSession;
+use eframe::egui::{self, RichText};
+use sweeploom_core::{LiveSession, SessionId};
+
+/// What the user did in the table this frame.
+#[derive(Default)]
+pub(super) struct Clicks {
+    /// Group whose disclosure was toggled.
+    pub toggle: Option<String>,
+    /// Session row to open in the Inspector, and the id to give focus back to.
+    pub open: Option<(SessionId, egui::Id)>,
+}
 
 pub(super) fn fill_line(
     lines: &[Line],
@@ -13,17 +22,24 @@ pub(super) fn fill_line(
     planned: &mut std::collections::HashSet<sweeploom_core::ProcessKey>,
     row: &mut egui_extras::TableRow<'_, '_>,
     selected: &mut Option<sweeploom_core::SessionId>,
-    toggle: &mut Option<String>,
+    clicks: &mut Clicks,
 ) {
     match lines.get(row.index()) {
         Some(line @ Line::Group { key, .. }) => {
-            fill_group(row, sessions, planned, line, toggle);
+            fill_group(row, sessions, planned, line, &mut clicks.toggle);
             if row.response().clicked() {
-                *toggle = Some(key.clone());
+                clicks.toggle = Some(key.clone());
             }
         }
         Some(line @ Line::Session { .. }) => {
-            fill_session(sessions, presentations, planned, row, selected, line);
+            fill_session(
+                sessions,
+                presentations,
+                planned,
+                row,
+                (selected, &mut clicks.open),
+                line,
+            );
         }
         None => {}
     }
@@ -93,7 +109,7 @@ fn fill_session(
     presentations: &[SessionRow],
     planned: &mut std::collections::HashSet<sweeploom_core::ProcessKey>,
     row: &mut egui_extras::TableRow<'_, '_>,
-    selected: &mut Option<sweeploom_core::SessionId>,
+    (selected, open): (&mut Option<SessionId>, &mut Option<(SessionId, egui::Id)>),
     line: &Line,
 ) {
     let Line::Session {
@@ -146,9 +162,32 @@ fn fill_session(
     row.col(|ui| {
         project_label(ui, &presentation.project, Some(&presentation.source_tip));
     });
-    if row.response().clicked() {
-        *selected = Some(id);
+    let response = crate::widgets::pointer(row.response());
+    if response.hovered() {
+        paint_chevron(&response);
     }
+    if response.clicked() {
+        *selected = Some(id);
+        *open = Some((id, response.id));
+    }
+}
+
+/// A small > at the right edge: the row opens the Inspector.
+fn paint_chevron(response: &egui::Response) {
+    let painter = response
+        .ctx
+        .layer_painter(response.layer_id)
+        .with_clip_rect(response.rect);
+    let c = egui::pos2(response.rect.right() - 16.0, response.rect.center().y);
+    let stroke = egui::Stroke::new(1.6_f32, crate::theme::accent());
+    painter.line_segment(
+        [c + egui::vec2(-2.5, -4.5), c + egui::vec2(2.0, 0.0)],
+        stroke,
+    );
+    painter.line_segment(
+        [c + egui::vec2(2.0, 0.0), c + egui::vec2(-2.5, 4.5)],
+        stroke,
+    );
 }
 
 fn rss_cell(ui: &mut egui::Ui, bytes: u64, hold: &str, tip: &str) {

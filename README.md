@@ -113,7 +113,9 @@ On macOS, build the signed `.app` so folder permissions survive updates:
   reclaim opportunities.
 - **Sessions** — processes grouped into logical sessions (agents,
   terminals, dev servers, MCP helpers) with members and project; stopping
-  one is an explicit, confirmed action.
+  one is an explicit, confirmed action. A row opens the *Inspector*: facts and
+  history graphs, connections, and the files a process holds open, with live
+  read and write rates.
 - **History** — *Process activity*: observed CPU and memory per session
   since SweepLoom started, never back-filled; *Disk scans*: saved scans and
   folder growth over time.

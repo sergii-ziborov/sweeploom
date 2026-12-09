@@ -1,7 +1,8 @@
-//! Selected session summary, activity and member actions in a separate card.
+//! Session Overview body for the Inspector: stats, launch origin, activity,
+//! member processes and the explicit terminate action.
 
-use eframe::egui::{self, RichText};
-use sweeploom_core::LiveSession;
+use eframe::egui;
+use sweeploom_core::{LiveSession, ProcessKey};
 
 use crate::app::SweepLoomApp;
 use crate::format::format_bytes;
@@ -17,33 +18,13 @@ use super::session_observe;
 #[path = "session_detail_info.rs"]
 mod info;
 
-pub fn draw_details(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let session = app
-        .selected_session
-        .and_then(|id| app.sessions.iter().find(|item| item.id == id).cloned());
-    let Some(session) = session else {
-        ui.add_space(theme::SM);
-        widgets::caption(
-            ui,
-            "Select a session to see its activity, launch origin and member processes that can be stopped on their own.",
-        );
-        return;
-    };
-    ui.add_space(theme::SM);
-    let area = egui::ScrollArea::vertical()
-        .id_salt(("session-details", session.id.0))
-        .auto_shrink([false, true]);
-    #[cfg(debug_assertions)]
-    let area = match crate::chrome::shots::scroll(ui.ctx()) {
-        Some(offset) => area.vertical_scroll_offset(offset),
-        None => area,
-    };
-    area.show(ui, |ui| {
-        widgets::card(ui, |ui| session_details(app, ui, &session));
-    });
-}
-
-fn session_details(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
+/// Everything below the modal header for one session. Returns the member the
+/// user clicked, so the modal can narrow its scope to it.
+pub(super) fn body(
+    app: &mut SweepLoomApp,
+    ui: &mut egui::Ui,
+    session: &LiveSession,
+) -> Option<ProcessKey> {
     {
         let processes = app
             .snapshot
@@ -51,19 +32,6 @@ fn session_details(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSess
             .map(|item| item.processes.as_slice())
             .unwrap_or(&[]);
         let index = ProcessIndex::new(processes);
-        let title = session_label::title(session, &index);
-        ui.horizontal(|ui| {
-            let icon = session
-                .processes
-                .first()
-                .and_then(|key| index.get(*key))
-                .and_then(|process| crate::icon_path::for_process(process, index.all()));
-            crate::brand::show_marked(ui, &title, Some(session.kind), icon.as_deref(), 22.0);
-            ui.label(RichText::new(&title).size(20.0).strong());
-            widgets::status_pill(ui, session_label::status(session));
-            widgets::caption(ui, session.kind.label());
-        });
-        ui.add_space(theme::MD);
         let (memory_hold, memory_tip) = super::session_memory::note(session, &index);
         widgets::stat_row(ui, &stat_tiles(app, session, &index, &memory_hold), 170.0);
         ui.add_space(theme::XS);
@@ -73,17 +41,50 @@ fn session_details(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSess
     ui.add_space(theme::LG);
     widgets::section_heading(ui, "Activity");
     session_observe::draw(app, ui, session);
-    session_members::draw(app, ui, session);
+    let opened = session_members::draw(app, ui, session);
     ui.add_space(theme::MD);
     ui.separator();
     ui.add_space(theme::XS);
     if session.safety.terminate_disabled {
         ui.label(
-            RichText::new("Terminate disabled (system-critical).")
+            egui::RichText::new("Terminate disabled (system-critical).")
                 .color(theme::tone(ui, Tone::Warn)),
         );
     }
     session_actions::draw(app, ui, session);
+    let _ = session_actions::draw_force(app, ui);
+    opened
+}
+
+/// Stat tiles of a session that has left the sample: the last numbers seen.
+pub(super) fn frozen(ui: &mut egui::Ui, session: &LiveSession) {
+    let tile = |label: &str, value: String, sub: String| StatTile {
+        icon: None,
+        label: label.into(),
+        value,
+        sub,
+        tone: Tone::Neutral,
+        viz: TileViz::None,
+    };
+    let cores = crate::widgets::logical_cores(ui.ctx());
+    let tiles = [
+        tile(
+            "Memory",
+            format_bytes(session.rss_bytes),
+            "last sample".to_owned(),
+        ),
+        tile(
+            "CPU",
+            crate::format::cpu_percent_label(session.cpu_percent, cores),
+            "last sample".to_owned(),
+        ),
+        tile(
+            "Processes",
+            session.processes.len().to_string(),
+            session.kind.label().to_owned(),
+        ),
+    ];
+    widgets::stat_row(ui, &tiles, 170.0);
 }
 
 fn stat_tiles(
@@ -150,7 +151,7 @@ fn stat_tiles(
 }
 
 pub(super) fn field(ui: &mut egui::Ui, label: &str, value: impl Into<String>) {
-    ui.label(RichText::new(label).color(theme::muted(ui)));
+    ui.label(egui::RichText::new(label).color(theme::muted(ui)));
     ui.add(egui::Label::new(value.into()).wrap().selectable(true));
     ui.end_row();
 }

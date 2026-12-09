@@ -183,26 +183,6 @@ pub fn action_note(ui: &mut egui::Ui, message: Option<&str>) {
     ui.label(text);
 }
 
-/// Compact "?" that shows `help` on hover. ASCII so it cannot tofu.
-pub fn help_mark(ui: &mut egui::Ui, help: &str) {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::hover());
-    let color = if response.hovered() {
-        theme::accent()
-    } else {
-        theme::muted(ui)
-    };
-    ui.painter()
-        .circle_stroke(rect.center(), 7.5, egui::Stroke::new(1.2_f32, color));
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        "?",
-        egui::FontId::proportional(11.0),
-        color,
-    );
-    response.on_hover_text(help);
-}
-
 fn hover_stroke(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, hovered: bool, radius: f32) {
     let t = ui.ctx().animate_bool_with_time(id, hovered, 0.12);
     if t > 0.02 {

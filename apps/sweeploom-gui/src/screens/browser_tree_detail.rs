@@ -1,69 +1,15 @@
-//! Process-tree member list. The Browser process stays Keep.
+//! Stop bar for checked browser helper trees. The tree detail is in the Inspector.
 
 use sweeploom_core::{ProcessKey, SessionId};
 
 use crate::app::SweepLoomApp;
-use crate::format::format_bytes;
 use crate::widgets::pointer;
-use eframe::egui::{self, RichText};
 
 use super::browser_trees::TreeRow;
 
 pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui, rows: &[TreeRow]) {
-    draw_tree_detail(app, ui);
     draw_stop(app, ui, rows);
     let _ = super::session_actions::draw_force(app, ui);
-}
-
-fn draw_tree_detail(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui) {
-    let Some(id) = app.browser.selected_tree else {
-        ui.label("Select a row for RAM/CPU vs the machine and member processes.");
-        return;
-    };
-    let Some(session) = app.sessions.iter().find(|item| item.id == id).cloned() else {
-        return;
-    };
-    egui::ScrollArea::vertical()
-        .id_salt("browser-tree-detail")
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            ui.separator();
-            let root = app.snapshot.as_ref().and_then(|snapshot| {
-                session.processes.first().and_then(|key| {
-                    snapshot
-                        .processes
-                        .iter()
-                        .find(|process| process.key == *key)
-                })
-            });
-            if let Some(root) = root {
-                ui.label(RichText::new(format!("{} · PID {}", root.name, root.pid)).strong());
-                if let Some(exe) = &root.exe {
-                    ui.label(exe.display().to_string());
-                }
-            }
-            super::session_observe::draw(app, ui, &session);
-            let processes = app
-                .snapshot
-                .as_ref()
-                .map(|item| item.processes.as_slice())
-                .unwrap_or(&[]);
-            ui.add_space(6.0);
-            ui.label(RichText::new("Member processes").strong());
-            for key in &session.processes {
-                if let Some(process) = processes.iter().find(|item| item.key == *key) {
-                    let cores = crate::widgets::logical_cores(ui.ctx());
-                    ui.label(format!(
-                        "{}  pid {}  {}  {}",
-                        process.name,
-                        process.pid,
-                        format_bytes(process.rss_bytes),
-                        crate::format::cpu_percent_label(process.cpu_percent, cores)
-                    ))
-                    .on_hover_text(crate::format::cpu_hover(process.cpu_percent, cores));
-                }
-            }
-        });
 }
 
 fn draw_stop(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui, rows: &[TreeRow]) {

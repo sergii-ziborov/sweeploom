@@ -1,30 +1,21 @@
-//! Logical session table. Details sit in reserved space under the table.
+//! Logical session table. A row opens the Inspector for that session.
 
-use super::session_detail;
-use super::session_fills;
+use super::session_fills::{self, Clicks};
 use super::session_plan;
 use super::session_raw;
+use super::session_rows::Line;
 use crate::app::SweepLoomApp;
+use crate::inspect::{InspectTab, Subject};
 use crate::sort::{Col, header_cell, header_cell_with_tip};
 use crate::theme;
 use crate::widgets;
-use eframe::egui::{self, RichText};
+use eframe::egui::{self, Key, Modifiers};
 use egui_extras::Column;
-
-const HELP: &str = "Logical sessions sit on the OS process tree. Click a row for members. A forgotten shell under Claude can be stopped without ending the agent.";
 
 const MEMORY_TIP: &str = "Sum of each process's resident memory. Shared pages are counted in every process, so several simulators can each show the same runtime and the column adds up past the RAM actually in use. The line under a number is the largest process, or how many processes share that sum.";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum View {
-    Spotlight,
-    All,
-    Raw,
-}
-
 pub fn ui_sessions(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     if crate::edition::STORE {
-        widgets::page_title(ui, "Sessions", HELP);
         crate::edition::full_only(
             ui,
             "Live sessions need the full open-source edition",
@@ -37,33 +28,9 @@ pub fn ui_sessions(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             .poll(&snapshot.processes, snapshot.captured_at, ui.ctx());
     }
     sync_board(app);
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Sessions").size(22.0).strong());
-        widgets::help_mark(ui, HELP);
-    });
-    ui.add_space(2.0);
     widgets::caption(ui, &app.session_board.caption);
-    ui.add_space(theme::LG);
+    ui.add_space(theme::MD);
     widgets::toolbar(ui, |ui| {
-        let hidden = app.session_board.hidden;
-        let mut view = match (app.group_raw, app.show_all_apps) {
-            (true, _) => View::Raw,
-            (false, true) => View::All,
-            (false, false) => View::Spotlight,
-        };
-        let all = format!("All apps +{hidden}");
-        if widgets::segmented(
-            ui,
-            &mut view,
-            &[
-                (View::Spotlight, "Dev sessions"),
-                (View::All, all.as_str()),
-                (View::Raw, "Process tree"),
-            ],
-        ) {
-            app.group_raw = view == View::Raw;
-            app.show_all_apps = view == View::All;
-        }
         if !app.group_raw {
             widgets::search_field(
                 ui,
@@ -106,9 +73,58 @@ fn sync_board(app: &mut SweepLoomApp) {
     app.session_board.ensure(&view);
 }
 
+/// Up / Down / Home / End / PageUp / PageDown move the cursor over session
+/// rows; Enter opens the Inspector. Returns the line to scroll to.
+fn cursor_keys(
+    app: &mut SweepLoomApp,
+    ctx: &egui::Context,
+    selected: &mut Option<sweeploom_core::SessionId>,
+) -> Option<usize> {
+    if app.inspect.is_open() || ctx.wants_keyboard_input() {
+        return None;
+    }
+    let rows: Vec<(usize, sweeploom_core::SessionId)> = app
+        .session_board
+        .lines
+        .iter()
+        .enumerate()
+        .filter_map(|(at, line)| match line {
+            Line::Session { index, .. } => app.sessions.get(*index).map(|s| (at, s.id)),
+            Line::Group { .. } => None,
+        })
+        .collect();
+    let last = rows.len().checked_sub(1)?;
+    let here = (*selected).and_then(|id| rows.iter().position(|(_, row)| *row == id));
+    let pressed = |key| ctx.input_mut(|input| input.consume_key(Modifiers::NONE, key));
+    let next = if pressed(Key::ArrowDown) {
+        here.map_or(0, |at| (at + 1).min(last))
+    } else if pressed(Key::ArrowUp) {
+        here.map_or(0, |at| at.saturating_sub(1))
+    } else if pressed(Key::PageDown) {
+        here.map_or(0, |at| (at + 10).min(last))
+    } else if pressed(Key::PageUp) {
+        here.map_or(0, |at| at.saturating_sub(10))
+    } else if pressed(Key::Home) {
+        0
+    } else if pressed(Key::End) {
+        last
+    } else {
+        if pressed(Key::Enter)
+            && let Some(id) = *selected
+        {
+            app.inspect
+                .open(Subject::Session(id), InspectTab::Overview, None);
+        }
+        return None;
+    };
+    *selected = Some(rows[next].1);
+    Some(rows[next].0)
+}
+
 fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let mut sort = app.session_sort;
-    let mut selected = app.selected_session;
+    let before = app.selected_session;
+    let mut selected = before;
     if selected.is_some_and(|id| {
         !app.session_board.rows.iter().any(|row| {
             app.sessions
@@ -118,15 +134,11 @@ fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     }) {
         selected = None;
     }
+    let jump = cursor_keys(app, ui.ctx(), &mut selected);
     let mut planned = std::mem::take(&mut app.planned_keys);
-    let mut toggle = None;
-    let reserve = if selected.is_some() {
-        (ui.available_height() * 0.55).clamp(240.0, 520.0)
-    } else {
-        40.0
-    };
+    let mut clicks = Clicks::default();
     let header_height = 30.0 + ui.spacing().item_spacing.y;
-    let height = (ui.available_height() - reserve - header_height).max(140.0);
+    let height = (ui.available_height() - header_height - theme::SM).max(140.0);
     let row_count = app.session_board.lines.len();
     ui.allocate_ui(
         egui::vec2(ui.available_width(), height + header_height),
@@ -134,7 +146,7 @@ fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             // TableBuilder paints resize guides using the containing UI's bottom.
             // Keep both their paint and hit area inside the reserved table region.
             ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
-            let scrolled = crate::widgets::table(ui, "sessions-workloads-v3")
+            let mut table = crate::widgets::table(ui, "sessions-workloads-v3")
                 .striped(true)
                 .resizable(true)
                 .sense(egui::Sense::click())
@@ -147,7 +159,11 @@ fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 .column(Column::exact(132.0).clip(true))
                 .column(Column::exact(72.0).clip(true))
                 .column(Column::exact(168.0).clip(true))
-                .column(Column::initial(240.0).at_least(120.0).clip(true))
+                .column(Column::initial(240.0).at_least(120.0).clip(true));
+            if let Some(line) = jump {
+                table = table.scroll_to_row(line, None);
+            }
+            let scrolled = table
                 .header(30.0, |mut header| {
                     header.col(|ui| {
                         ui.strong("");
@@ -172,7 +188,7 @@ fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                             &mut planned,
                             &mut row,
                             &mut selected,
-                            &mut toggle,
+                            &mut clicks,
                         );
                     });
                 });
@@ -181,15 +197,18 @@ fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     );
     app.planned_keys = planned;
     app.session_sort = sort;
-    if let Some(key) = toggle
+    if let Some(key) = clicks.toggle
         && !app.expanded_sessions.remove(&key)
     {
         app.expanded_sessions.insert(key);
     }
-    if app.selected_session != selected {
+    if before != selected {
         app.helper_keys.clear();
         app.confirm_helpers = false;
     }
     app.selected_session = selected;
-    session_detail::draw_details(app, ui);
+    if let Some((id, focus)) = clicks.open {
+        app.inspect
+            .open(Subject::Session(id), InspectTab::Overview, Some(focus));
+    }
 }
