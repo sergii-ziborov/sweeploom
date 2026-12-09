@@ -2,13 +2,18 @@
 //!
 //! Contract module. `chrome` calls `declare` before it paints the header; the
 //! per-screen `top_tabs` and `pick_tab` functions own the state they read.
-#![allow(dead_code)]
 
 use std::borrow::Cow;
 
 use crate::app::SweepLoomApp;
 use crate::icons::Glyph;
 use crate::nav::Nav;
+
+#[path = "top_tabs_help.rs"]
+mod help;
+#[cfg(test)]
+#[path = "top_tabs_tests.rs"]
+mod tests;
 
 /// Cleanup sub-tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -143,10 +148,6 @@ pub(crate) fn declare(app: &SweepLoomApp) -> Header {
             let (tabs, key) = crate::native_cleanup::top_tabs(app);
             (tabs, Some(key))
         }
-        Nav::Explorer => {
-            let (tabs, _) = crate::native_cleanup::top_tabs(app);
-            (tabs, Some(TabKey::Cleanup(CleanupTab::Explorer)))
-        }
         Nav::History if crate::edition::STORE => (Vec::new(), None),
         Nav::History => {
             let (tabs, key) = crate::screens::history_top_tabs(app);
@@ -169,7 +170,7 @@ pub(crate) fn declare(app: &SweepLoomApp) -> Header {
     Header {
         title: app.nav.label(),
         glyph: app.nav.glyph(),
-        help: Cow::Borrowed(""),
+        help: help::help(app),
         tabs,
         selected,
     }
@@ -201,47 +202,4 @@ pub(crate) fn cycle(app: &mut SweepLoomApp, forward: bool) {
         (at + count - 1) % count
     };
     pick(app, header.tabs[next].key);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sessions_declare_three_tabs_and_pick_routes_back() {
-        let mut app = crate::app::for_tests();
-        app.nav = Nav::Sessions;
-        let header = declare(&app);
-        assert_eq!(header.tabs.len(), 3);
-        assert_eq!(header.selected, Some(TabKey::Sessions(SessionsView::Dev)));
-        pick(&mut app, TabKey::Sessions(SessionsView::AllApps));
-        assert!(app.show_all_apps && !app.group_raw);
-        cycle(&mut app, true);
-        assert!(app.group_raw);
-        cycle(&mut app, false);
-        assert!(app.show_all_apps);
-    }
-
-    #[test]
-    fn tabless_screens_declare_a_title() {
-        let mut app = crate::app::for_tests();
-        app.nav = Nav::Settings;
-        let header = declare(&app);
-        assert!(header.tabs.is_empty() && header.selected.is_none());
-        assert_eq!(header.title, "Settings");
-    }
-
-    #[test]
-    fn network_and_cleanup_tabs_round_trip() {
-        let mut app = crate::app::for_tests();
-        app.nav = Nav::Network;
-        pick(&mut app, TabKey::Network(NetView::Flows));
-        assert_eq!(app.net.view, NetView::Flows);
-        pick(&mut app, TabKey::Cleanup(CleanupTab::Explorer));
-        assert_eq!(app.nav, Nav::Explorer);
-        assert_eq!(
-            declare(&app).selected,
-            Some(TabKey::Cleanup(CleanupTab::Explorer))
-        );
-    }
 }

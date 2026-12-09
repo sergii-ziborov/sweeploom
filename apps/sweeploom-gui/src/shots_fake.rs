@@ -1,0 +1,113 @@
+//! `SWEEPLOOM_SHOTS_FAKE=net,disk`: synthetic data for the shot tour. Debug builds only.
+
+use std::time::Instant;
+
+use sweeploom_core::ProcessKey;
+use sweeploom_procio::{Access, Listing, OpenFile, OpenKind};
+
+use crate::app::SweepLoomApp;
+use crate::inspect::DiskEntry;
+
+/// Which synthetic data sets the tour asked for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Fake {
+    /// Deterministic flows for the Network screen and the modal.
+    pub net: bool,
+    /// Disk tab listings.
+    pub disk: bool,
+}
+
+impl Fake {
+    /// Read the variable. Empty or unset means no fake data.
+    pub(super) fn from_env() -> Self {
+        Self::parse(&std::env::var("SWEEPLOOM_SHOTS_FAKE").unwrap_or_default())
+    }
+
+    fn parse(text: &str) -> Self {
+        let has = |name: &str| text.split(',').any(|part| part.trim() == name);
+        Self {
+            net: has("net"),
+            disk: has("disk"),
+        }
+    }
+}
+
+/// Seed deterministic flows. Runs once, after the first live sample.
+pub(super) fn apply_net(app: &mut SweepLoomApp, fake: Fake) {
+    if fake.net {
+        app.net.inject_fake();
+    }
+}
+
+fn file(path: &str, write: bool) -> OpenFile {
+    OpenFile {
+        path: path.into(),
+        kind: OpenKind::File,
+        read: true,
+        write,
+    }
+}
+
+/// A partial listing for `key`: a few files and a timed-out batch.
+pub(super) fn partial_disk(app: &mut SweepLoomApp, key: ProcessKey) {
+    let items = vec![
+        file("/var/log/sweeploom/app.log", true),
+        file("/home/user/project/src/main.rs", false),
+        file("/home/user/project/target/debug/deps/app.d", true),
+        OpenFile {
+            path: "/home/user/project".into(),
+            kind: OpenKind::Dir,
+            read: false,
+            write: false,
+        },
+    ];
+    let listing = Listing::Files {
+        items,
+        truncated: false,
+        timed_out: true,
+        skipped: 12,
+    };
+    app.inspect.inject_fake_disk(
+        key,
+        DiskEntry {
+            listing,
+            at: Instant::now(),
+        },
+    );
+}
+
+/// A denied listing for `key`, as for a process that needs administrator rights.
+pub(super) fn denied_disk(app: &mut SweepLoomApp, key: ProcessKey) {
+    app.inspect.inject_fake_disk(
+        key,
+        DiskEntry {
+            listing: Listing::Denied(Access::Elevated),
+            at: Instant::now(),
+        },
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_variable_names_data_sets() {
+        assert_eq!(Fake::parse(""), Fake::default());
+        assert_eq!(
+            Fake::parse("net"),
+            Fake {
+                net: true,
+                disk: false
+            }
+        );
+        assert_eq!(
+            Fake::parse("disk, net"),
+            Fake {
+                net: true,
+                disk: true
+            }
+        );
+        assert_eq!(Fake::parse("network"), Fake::default());
+    }
+}

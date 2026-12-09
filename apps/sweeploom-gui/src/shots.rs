@@ -1,6 +1,7 @@
 //! Debug-only screen tour: `SWEEPLOOM_SHOTS=<dir>` saves every screen as PNG, then quits.
 //! Optional `SWEEPLOOM_SHOTS_ONLY=sessions,cleanup`, `SWEEPLOOM_SHOTS_PREFIX=final`,
-//! `SWEEPLOOM_SHOTS_THEMES=dark` and `SWEEPLOOM_SHOTS_FPS=1` (log frame times).
+//! `SWEEPLOOM_SHOTS_THEMES=dark,light,cyber`, `SWEEPLOOM_SHOTS_FAKE=net,disk` (synthetic data)
+//! and `SWEEPLOOM_SHOTS_FPS=1` (log frame times).
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -9,56 +10,45 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, ViewportCommand};
 
 use crate::app::SweepLoomApp;
-use crate::nav::Nav;
 use crate::prefs::ThemeMode;
+
+#[path = "shots_fake.rs"]
+mod fake;
+#[path = "shots_list.rs"]
+mod list;
+
+use list::{ShotSpec, TourPicks};
 
 const PANE_KEY: &str = "sweeploom-shot-pane";
 /// Requested 16:10 window; the OS may keep a larger (zoomed) frame.
 const SIZE: egui::Vec2 = egui::vec2(1374.0, 858.75);
-/// Pane marker that scrolls the Sessions detail instead of picking a Cleanup pane.
+/// Marker that scrolls the Sessions detail.
 const SCROLL: usize = 99;
 /// Marker that scrolls the whole page down (Overview below the fold).
 const PAGE: usize = 98;
 
 struct Shot {
     name: String,
-    nav: Nav,
-    pane: Option<usize>,
+    spec: usize,
     theme: ThemeMode,
 }
 
 struct Tour {
     dir: PathBuf,
+    specs: Vec<ShotSpec>,
     shots: Vec<Shot>,
     index: usize,
+    /// Shot whose setup already ran.
+    prepared: Option<usize>,
     since: Instant,
     asked: bool,
     theme: ThemeMode,
+    size: egui::Vec2,
+    picks: TourPicks,
+    fake_applied: bool,
 }
 
 static TOUR: Mutex<Option<Option<Tour>>> = Mutex::new(None);
-
-const SCREENS: [(&str, Nav, Option<usize>); 19] = [
-    ("overview", Nav::Overview, None),
-    ("overview-lower", Nav::Overview, Some(PAGE)),
-    ("sessions", Nav::Sessions, None),
-    ("sessions-activity", Nav::Sessions, Some(SCROLL)),
-    ("history", Nav::History, Some(0)),
-    ("history-scans", Nav::History, Some(1)),
-    ("cleanup-project", Nav::Cleanup, Some(0)),
-    ("cleanup-docker", Nav::Cleanup, Some(1)),
-    ("cleanup-ios", Nav::Cleanup, Some(2)),
-    ("cleanup-build", Nav::Cleanup, Some(3)),
-    ("cleanup-apps", Nav::Cleanup, Some(4)),
-    ("cleanup-models", Nav::Cleanup, Some(5)),
-    ("cleanup-data", Nav::Cleanup, Some(6)),
-    ("projects", Nav::Cleanup, Some(7)),
-    ("explorer", Nav::Explorer, None),
-    ("browser", Nav::Browser, None),
-    ("ai", Nav::Ai, None),
-    ("vault", Nav::Vault, None),
-    ("settings", Nav::Settings, None),
-];
 
 fn start(app: &SweepLoomApp) -> Option<Tour> {
     let dir = PathBuf::from(std::env::var_os("SWEEPLOOM_SHOTS")?);
@@ -66,27 +56,23 @@ fn start(app: &SweepLoomApp) -> Option<Tour> {
     let only = std::env::var("SWEEPLOOM_SHOTS_ONLY").unwrap_or_default();
     let prefix = std::env::var("SWEEPLOOM_SHOTS_PREFIX").unwrap_or_else(|_| "shot".into());
     let themes = std::env::var("SWEEPLOOM_SHOTS_THEMES").unwrap_or_else(|_| "dark,light".into());
+    let specs = list::table();
     let mut shots = Vec::new();
-    for (theme, label) in [(ThemeMode::Dark, "dark"), (ThemeMode::Light, "light")] {
-        if !themes.contains(label) {
+    for (theme, label) in [
+        (ThemeMode::Dark, "dark"),
+        (ThemeMode::Light, "light"),
+        (ThemeMode::Cyberpunk, "cyber"),
+    ] {
+        if !themes.split(',').any(|part| part.trim() == label) {
             continue;
         }
-        for (name, nav, pane) in SCREENS {
-            // The App Store edition hides these screens.
-            let hidden = [
-                "sessions-activity",
-                "cleanup-docker",
-                "cleanup-ios",
-                "browser",
-            ];
-            if crate::edition::STORE && hidden.contains(&name) {
-                continue;
-            }
-            if only.is_empty() || only.split(',').any(|part| name.contains(part.trim())) {
+        for (spec, item) in specs.iter().enumerate() {
+            let wanted =
+                only.is_empty() || only.split(',').any(|part| item.name.contains(part.trim()));
+            if wanted && (item.store || !crate::edition::STORE) {
                 shots.push(Shot {
-                    name: format!("{prefix}-{label}-{name}"),
-                    nav,
-                    pane,
+                    name: format!("{prefix}-{label}-{}", item.name),
+                    spec,
                     theme,
                 });
             }
@@ -94,18 +80,20 @@ fn start(app: &SweepLoomApp) -> Option<Tour> {
     }
     Some(Tour {
         dir,
+        specs,
         shots,
         index: 0,
+        prepared: None,
         since: Instant::now() + Duration::from_secs(3),
         asked: false,
         theme: app.prefs.theme,
+        size: SIZE,
+        picks: TourPicks {
+            fake: fake::Fake::from_env(),
+            ..TourPicks::default()
+        },
+        fake_applied: false,
     })
-}
-
-/// Cleanup pane forced by the tour, if any.
-pub fn pane(ctx: &egui::Context) -> Option<usize> {
-    ctx.data(|data| data.get_temp::<usize>(egui::Id::new(PANE_KEY)))
-        .filter(|pane| *pane != SCROLL && *pane != PAGE)
 }
 
 /// Detail scroll offset forced by the tour, if any.
@@ -120,6 +108,26 @@ pub fn page_scroll(ctx: &egui::Context) -> Option<f32> {
     ctx.data(|data| data.get_temp::<usize>(egui::Id::new(PANE_KEY)))
         .filter(|pane| *pane == PAGE)
         .map(|_| 760.0)
+}
+
+/// Close the modal, restore the size, then run the shot's setup once.
+/// True when the shot cannot be taken and the tour should move on.
+fn prepare(tour: &mut Tour, ctx: &egui::Context, app: &mut SweepLoomApp) -> bool {
+    let spec = &tour.specs[tour.shots[tour.index].spec];
+    app.inspect.close();
+    let size = spec.size.unwrap_or(SIZE);
+    if size != tour.size {
+        ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+        tour.size = size;
+    }
+    ctx.data_mut(|data| data.remove::<usize>(egui::Id::new(PANE_KEY)));
+    tour.picks.skip = false;
+    app.nav = spec.nav;
+    (spec.setup)(app, ctx, &mut tour.picks);
+    tour.prepared = Some(tour.index);
+    tour.since = Instant::now();
+    tour.asked = false;
+    tour.picks.skip
 }
 
 /// Advance the tour by one frame. No-op unless `SWEEPLOOM_SHOTS` is set.
@@ -148,49 +156,29 @@ pub fn drive(ctx: &egui::Context, app: &mut SweepLoomApp) {
     }
     ctx.request_repaint_after(Duration::from_millis(60));
 
-    let Some(shot) = tour.shots.get(tour.index) else {
+    if tour.index >= tour.shots.len() {
         app.prefs.theme = tour.theme;
         app.force_quit = true;
         ctx.send_viewport_cmd(ViewportCommand::Close);
         return;
-    };
-    app.nav = shot.nav;
-    if shot.nav == Nav::History {
-        app.history_view = if shot.pane == Some(1) {
-            crate::screens::HistoryView::DiskScans
-        } else {
-            crate::screens::HistoryView::Activity
-        };
     }
+    if !tour.fake_applied && app.snapshot.is_some() {
+        fake::apply_net(app, tour.picks.fake);
+        tour.fake_applied = true;
+    }
+    if tour.since > Instant::now() {
+        return;
+    }
+    if tour.prepared != Some(tour.index) && prepare(tour, ctx, app) {
+        tour.index += 1;
+        return;
+    }
+    let shot = &tour.shots[tour.index];
+    let spec = &tour.specs[shot.spec];
+    app.nav = spec.nav;
     app.prefs.theme = shot.theme;
-    ctx.data_mut(|data| match shot.pane {
-        Some(pane) => data.insert_temp(egui::Id::new(PANE_KEY), pane),
-        None => data.remove::<usize>(egui::Id::new(PANE_KEY)),
-    });
-    if shot.nav == Nav::Sessions && app.selected_session.is_none() {
-        app.selected_session = app
-            .sessions
-            .iter()
-            .filter(|session| session.kind.is_known_dev())
-            .max_by_key(|session| session.rss_bytes)
-            .map(|session| session.id);
-    }
-    // The App Store tour has no saved scan to show: walk the first granted folder.
-    if crate::edition::STORE
-        && shot.nav == Nav::Explorer
-        && app.inventory.is_none()
-        && app.scan_rx.is_none()
-        && !app.scan_root.is_empty()
-    {
-        app.run_scan();
-    }
-    let settle = match (shot.nav, shot.pane) {
-        (Nav::Explorer, _) if crate::edition::STORE => 12,
-        (Nav::Ai, _) => 60,
-        (Nav::Cleanup, Some(0 | 7)) => 8,
-        (_, Some(_)) => 5,
-        _ => 3,
-    };
+    let slow_store = crate::edition::STORE && spec.name.starts_with("cleanup-explorer");
+    let settle = if slow_store { 12 } else { spec.settle_s };
     if !tour.asked && tour.since.elapsed() >= Duration::from_secs(settle) {
         ctx.send_viewport_cmd(ViewportCommand::Screenshot(egui::UserData::new(tour.index)));
         tour.asked = true;

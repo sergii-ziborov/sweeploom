@@ -19,11 +19,6 @@ mod board;
 mod tiles;
 
 pub fn ui_overview(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    widgets::page_title(
-        ui,
-        "Overview",
-        "Live pressure across memory, CPU and disk. Click a tile or a session to open it.",
-    );
     crate::folder_access_ui::onboarding(app, ui);
     let cores = cpu_cores::history(ui.ctx());
     if let Some(dest) = widgets::metric_grid(ui, &tiles::overview_cards(app, &cores)) {

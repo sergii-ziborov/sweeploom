@@ -1,11 +1,6 @@
 //! Saved scans and path measurements, independent of live process history.
 
-use crate::{
-    app::SweepLoomApp,
-    format::format_bytes,
-    nav::{Dest, Nav},
-    scan_history, theme, widgets,
-};
+use crate::{app::SweepLoomApp, format::format_bytes, nav::Dest, scan_history, theme, widgets};
 use eframe::egui::{self, RichText};
 use egui_extras::Column;
 
@@ -68,7 +63,7 @@ pub(crate) fn open_scan(app: &mut SweepLoomApp, index: usize) {
     app.inventory_error = None;
     app.selected_explorer.clear();
     app.expanded_explorer.clear();
-    app.nav = Nav::Explorer;
+    app.go(Dest::Explorer);
 }
 
 pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {

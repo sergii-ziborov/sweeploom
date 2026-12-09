@@ -2,6 +2,10 @@
 
 use eframe::egui::{self, Color32, Pos2, Stroke};
 
+#[path = "icons_more.rs"]
+mod more;
+pub(crate) use more::TabGlyph;
+
 /// Small geometric glyph used in chrome and cards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Glyph {
@@ -37,6 +41,8 @@ pub enum Glyph {
     SortDesc,
     /// Sort ascending.
     SortAsc,
+    /// Header and modal tab glyphs.
+    Tab(TabGlyph),
 }
 
 /// Allocate a square and paint `glyph`.
@@ -65,6 +71,7 @@ pub fn paint(painter: &egui::Painter, glyph: Glyph, rect: egui::Rect, color: Col
         Glyph::Network => link(painter, rect, stroke),
         Glyph::SortDesc => triangle(painter, rect, color, true),
         Glyph::SortAsc => triangle(painter, rect, color, false),
+        Glyph::Tab(tab) => more::paint(painter, tab, rect, color),
     }
 }
 

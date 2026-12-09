@@ -41,7 +41,7 @@ fn command_from_id(id: &str) -> Option<TrayCommand> {
         "vault" => TrayCommand::Open(Dest::Screen(Nav::Vault)),
         "browser" => TrayCommand::Open(Dest::Screen(Nav::Browser)),
         "ai" => TrayCommand::Open(Dest::Screen(Nav::Ai)),
-        "explorer" => TrayCommand::Open(Dest::Screen(Nav::Explorer)),
+        "explorer" => TrayCommand::Open(Dest::Explorer),
         "history" => TrayCommand::Open(Dest::Screen(Nav::History)),
         "rebuild" => TrayCommand::Rebuild,
         "quit" => TrayCommand::Quit,
@@ -134,12 +134,12 @@ mod native {
         }
         append_item(menu, items, "review", "Cleanup")?;
         append_item(menu, items, "projects", "Projects")?;
+        append_item(menu, items, "explorer", "Explorer")?;
         if !crate::edition::STORE {
             append_item(menu, items, "browser", "Browser")?;
         }
         append_item(menu, items, "ai", "AI")?;
         append_item(menu, items, "vault", "Vault")?;
-        append_item(menu, items, "explorer", "Explorer")?;
         append_item(menu, items, "history", "History")?;
         append_sep(menu, seps)?;
         append_item(menu, items, "rebuild", "Rebuild project output")?;
@@ -252,6 +252,10 @@ mod tests {
         assert_eq!(
             command_from_id("review"),
             Some(TrayCommand::Open(Dest::ProjectOutput))
+        );
+        assert_eq!(
+            command_from_id("explorer"),
+            Some(TrayCommand::Open(Dest::Explorer))
         );
         assert_eq!(command_from_id("rebuild"), Some(TrayCommand::Rebuild));
         assert_eq!(command_from_id("quit"), Some(TrayCommand::Quit));

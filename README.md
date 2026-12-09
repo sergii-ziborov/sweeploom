@@ -121,10 +121,10 @@ On macOS, build the signed `.app` so folder permissions survive updates:
   output* (generated builds and dependencies, applied after revalidation),
   Docker, *iOS & Xcode* (simulators, runtimes, DerivedData and caches with
   Git-aware Keep / Review / Suggested verdicts), build and package caches,
-  app and browser caches, AI models, archives and large data.
+  app and browser caches, AI models, archives and large data, and the
+  *Explorer* tab (folder inspector tree and disk map).
 - **Projects** — every project under your developer folders: heat, Git
   state, artifact sizes, group actions.
-- **Explorer** — folder inspector tree; collapsing never re-walks the disk.
 - **Browser** — browser process trees, companion tab heat, the Later shelf.
 - **AI** — inspect-first Claude, Codex, Cursor, OpenCode, Gemini, and Grok
   stores with always-on token estimates.

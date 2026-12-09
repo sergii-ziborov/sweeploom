@@ -37,6 +37,8 @@ pub struct BrowserUi {
     pub confirm_helpers: bool,
     /// Confirm close of the selected tab process.
     pub confirm_tab: bool,
+    /// Entries on the Later shelf, as last read.
+    pub later_count: usize,
 }
 
 impl Default for BrowserUi {
@@ -51,6 +53,7 @@ impl Default for BrowserUi {
             later_urls: HashSet::new(),
             confirm_helpers: false,
             confirm_tab: false,
+            later_count: 0,
         }
     }
 }

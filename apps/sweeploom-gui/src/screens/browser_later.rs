@@ -9,6 +9,7 @@ use egui_extras::Column;
 
 pub fn draw(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui) {
     let mut shelf = load_later(&app.locations.app_data).unwrap_or_default();
+    app.browser.later_count = shelf.entries.len();
     ui.label(
         RichText::new(
             "Later is a local URL shelf. Saving does not close tabs. Reopen uses the default browser.",

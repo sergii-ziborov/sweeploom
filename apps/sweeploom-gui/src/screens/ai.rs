@@ -11,7 +11,7 @@ use crate::app::SweepLoomApp;
 use crate::format::{format_bytes, short_path};
 use crate::sort::{Col, header_cell};
 use crate::theme;
-use crate::widgets::{self, page_title, table_scroll_height};
+use crate::widgets::{self, table_scroll_height};
 
 use super::ai_rows::{self, Line};
 
@@ -19,11 +19,6 @@ use super::ai_rows::{self, Line};
 mod bar;
 
 pub fn ui_ai(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    page_title(
-        ui,
-        "AI",
-        "Select rows to inspect in Finder. Clean regenerable caches/logs or explicitly move history and generated media to Trash. Credentials, databases and managed worktrees remain protected.",
-    );
     bar::toolbar(app, ui);
     if app.ai_offers.is_none() && !app.ai_listing {
         app.run_ai_listing();

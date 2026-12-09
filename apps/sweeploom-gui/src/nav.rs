@@ -13,8 +13,6 @@ pub enum Nav {
     Cleanup,
     /// Project heat. Opens as a Cleanup tab; hidden from the sidebar.
     Projects,
-    /// Folder inspector.
-    Explorer,
     /// Browser process trees.
     Browser,
     /// Live sockets and per-process traffic.
@@ -40,18 +38,19 @@ pub enum Dest {
     Projects,
     /// History → Disk scans (the former Scan history screen).
     DiskScans,
+    /// Cleanup → Explorer (the former Explorer screen).
+    Explorer,
 }
 
 impl Nav {
     /// Sidebar order.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 10] = [
         Self::Overview,
         Self::Sessions,
         Self::History,
         Self::Network,
         Self::Advisories,
         Self::Cleanup,
-        Self::Explorer,
         Self::Browser,
         Self::Ai,
         Self::Vault,
@@ -67,7 +66,6 @@ impl Nav {
             Self::History => "History",
             Self::Cleanup => "Cleanup",
             Self::Projects => "Projects",
-            Self::Explorer => "Explorer",
             Self::Browser => "Browser",
             Self::Network => "Network",
             Self::Advisories => "Advisories",
@@ -84,7 +82,7 @@ impl Nav {
             Self::Overview | Self::Sessions | Self::History | Self::Network | Self::Advisories => {
                 "LIVE"
             }
-            Self::Cleanup | Self::Projects | Self::Explorer => "DISK",
+            Self::Cleanup | Self::Projects => "DISK",
             Self::Browser | Self::Ai => "WORKSPACE",
             Self::Vault | Self::Settings => "APP",
         }
@@ -99,7 +97,6 @@ impl Nav {
             Self::History => crate::icons::Glyph::History,
             Self::Cleanup => crate::icons::Glyph::Review,
             Self::Projects => crate::icons::Glyph::Projects,
-            Self::Explorer => crate::icons::Glyph::Explorer,
             Self::Browser => crate::icons::Glyph::Browser,
             Self::Network => crate::icons::Glyph::Network,
             Self::Advisories => crate::icons::Glyph::Review,
@@ -141,7 +138,7 @@ impl Dest {
     pub const fn nav(self) -> Nav {
         match self {
             Self::Screen(nav) => nav,
-            Self::ProjectOutput | Self::Projects => Nav::Cleanup,
+            Self::ProjectOutput | Self::Projects | Self::Explorer => Nav::Cleanup,
             Self::DiskScans => Nav::History,
         }
     }
@@ -153,7 +150,8 @@ mod tests {
 
     #[test]
     fn merged_screens_route_to_their_parent() {
-        assert_eq!(Nav::ALL.len(), 11);
+        assert_eq!(Nav::ALL.len(), 10);
+        assert_eq!(Dest::Explorer.nav(), Nav::Cleanup);
         assert_eq!(Dest::ProjectOutput.nav(), Nav::Cleanup);
         assert_eq!(Dest::Projects.nav(), Nav::Cleanup);
         assert_eq!(Dest::DiskScans.nav(), Nav::History);
@@ -174,7 +172,6 @@ mod tests {
         assert!(Nav::Browser.needs_live_sample());
         assert!(!Nav::Cleanup.needs_live_sample());
         assert!(!Nav::Projects.needs_live_sample());
-        assert!(!Nav::Explorer.needs_live_sample());
         assert!(!Nav::Ai.needs_live_sample());
         assert!(!Nav::Settings.needs_live_sample());
     }

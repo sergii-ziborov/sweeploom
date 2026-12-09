@@ -1,0 +1,38 @@
+//! Static help behind the header `?` mark. Live status lines stay in the screens.
+
+use std::borrow::Cow;
+
+use crate::app::SweepLoomApp;
+use crate::nav::Nav;
+
+const CLEANUP: &str = "Reclaim disk by source. Project output covers generated builds, dependencies and temp files across your projects; the other sources list native tool storage. Every cleanup shows its exact targets before confirmation.";
+const EXPLORER: &str = "Folder inspector. Symlinks are not followed. Scan runs in the background. Use the arrow to expand, checkbox to select, or right-click for actions. Double-click to scan a folder. Size shows allocated disk blocks.";
+const SESSIONS: &str = "Logical sessions sit on the OS process tree. Click a row for members. A forgotten shell under Claude can be stopped without ending the agent.";
+const NETWORK: &str =
+    "To is where the process connects. From is who connected to it. Select a row for every peer.";
+const BROWSER: &str = "Process trees group a browser. Tabs is one process per row: the address when the OS has it, sockets, and close.";
+const OVERVIEW: &str =
+    "Live pressure across memory, CPU and disk. Click a tile or a session to open it.";
+const ADVISORIES: &str = "Known vulnerabilities from OSV for packages this machine can name. That covers system packages on Debian, Ubuntu, Alpine, AlmaLinux and Rocky, plus pip, npm, Cargo, RubyGems and Composer.";
+const AI: &str = "Select rows to inspect in Finder. Clean regenerable caches/logs or explicitly move history and generated media to Trash. Credentials, databases and managed worktrees remain protected.";
+const SETTINGS: &str = "Local-only. Telemetry stays off.";
+const VAULT_STORE: &str = "The folder stays encrypted. A passphrase opens it. Sync fast-forwards pinned files and stops if the copies diverge.";
+const VAULT_FULL: &str = "The folder stays encrypted. A passphrase or a platform passkey opens it. Sync fast-forwards pinned files and stops if the copies diverge.";
+
+/// Help text for the current screen. History has none: its hints are tab tips.
+pub(super) fn help(app: &SweepLoomApp) -> Cow<'static, str> {
+    Cow::Borrowed(match app.nav {
+        Nav::Cleanup | Nav::Projects if app.native_cleanup.shows_explorer() => EXPLORER,
+        Nav::Cleanup | Nav::Projects => CLEANUP,
+        Nav::Sessions => SESSIONS,
+        Nav::Network => NETWORK,
+        Nav::Browser => BROWSER,
+        Nav::Overview => OVERVIEW,
+        Nav::Advisories => ADVISORIES,
+        Nav::Ai => AI,
+        Nav::Settings => SETTINGS,
+        Nav::Vault if crate::edition::STORE => VAULT_STORE,
+        Nav::Vault => VAULT_FULL,
+        Nav::History => "",
+    })
+}

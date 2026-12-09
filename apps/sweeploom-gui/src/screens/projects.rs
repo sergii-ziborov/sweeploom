@@ -3,7 +3,6 @@ use super::project_rows::{Line, ProjectGroup, refresh_cards, sort_cards, table_l
 use crate::{
     app::SweepLoomApp,
     disk_actions,
-    nav::Nav,
     sort::{Col, header_cell},
     theme, widgets,
 };
@@ -165,7 +164,7 @@ fn draw_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     }
     if let Some(path) = scan {
         app.scan_root = path.display().to_string();
-        app.nav = Nav::Explorer;
+        app.go(crate::nav::Dest::Explorer);
         app.run_scan();
     }
 }

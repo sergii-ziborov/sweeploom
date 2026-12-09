@@ -9,29 +9,14 @@ mod table;
 mod toolbar;
 
 pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    widgets::page_title(
-        ui,
-        "Cleanup",
-        "Reclaim disk by source. Project output covers generated builds, dependencies and temp files across your projects; the other sources list native tool storage. Every cleanup shows its exact targets before confirmation.",
-    );
-    #[cfg(debug_assertions)]
-    if let Some(pane) = crate::chrome::shots::pane(ui.ctx()) {
-        app.native_cleanup.apply_shot(pane);
+    if app.native_cleanup.shows_explorer() {
+        crate::screens::ui_storage(app, ui);
+        return;
     }
     app.poll_native();
     crate::disk_history::history_link(app, ui);
     ui.add_space(theme::SM);
-    let mut tab = current_tab(app);
-    if widgets::tabs(ui, &mut tab, &tabs(app)) {
-        match tab {
-            Tab::Output => app.native_cleanup.show_project(),
-            Tab::Projects => app.native_cleanup.show_projects(),
-            Tab::Source(pane) => {
-                app.native_cleanup.focus = Focus::Source;
-                app.native_cleanup.pane = pane;
-            }
-        }
-    }
+    source_summary(app, ui);
     if crate::edition::STORE {
         crate::edition::full_only_note(
             ui,
@@ -51,40 +36,32 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     native(app, ui);
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tab {
-    Output,
-    Projects,
-    Source(Pane),
-}
-
-fn current_tab(app: &SweepLoomApp) -> Tab {
-    match app.native_cleanup.focus {
-        Focus::Output => Tab::Output,
-        Focus::Projects => Tab::Projects,
-        Focus::Source => Tab::Source(app.native_cleanup.pane),
+/// One chip per sized source while the header hides some badges, so no size is tooltip-only.
+fn source_summary(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    if !crate::chrome::badges_hidden(ui.ctx()) {
+        return;
     }
+    let (tabs, _) = tabs::top_tabs(app);
+    let mut picked = None;
+    ui.horizontal_wrapped(|ui| {
+        for tab in &tabs {
+            let Some(badge) = &tab.badge else { continue };
+            if badge.kind != crate::top_tabs::BadgeKind::Size {
+                continue;
+            }
+            let text = format!("{} {}", tab.label, badge.text);
+            if ui.small_button(text).on_hover_text(tab.long).clicked()
+                && let crate::top_tabs::TabKey::Cleanup(key) = tab.key
+            {
+                picked = Some(key);
+            }
+        }
+    });
+    if let Some(key) = picked {
+        tabs::pick_tab(app, key);
+    }
+    ui.add_space(theme::SM);
 }
-
-/// Segments: Project output, Projects, then each native source with its listed size.
-fn tabs(app: &SweepLoomApp) -> Vec<(Tab, String)> {
-    let project = match crate::screens::review_bytes(app) {
-        Some((bytes, complete)) if bytes > 0 => format!(
-            "Project output · {}",
-            crate::format::format_bytes_bound(bytes, complete)
-        ),
-        _ => "Project output".to_owned(),
-    };
-    std::iter::once((Tab::Output, project))
-        .chain(std::iter::once((Tab::Projects, "Projects".to_owned())))
-        .chain(
-            Pane::visible()
-                .iter()
-                .map(|&pane| (Tab::Source(pane), tab_label(&app.native_cleanup, pane))),
-        )
-        .collect()
-}
-
 fn native(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let processes = app
         .snapshot
@@ -118,20 +95,6 @@ fn native(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         );
     }
     table::draw(app, ui, processes.as_deref());
-}
-
-fn tab_label(cleanup: &NativeCleanup, pane: Pane) -> String {
-    let total = cleanup.panes[&pane].listing.as_ref().map(|listing| {
-        listing
-            .items
-            .iter()
-            .filter_map(|item| item.bytes)
-            .fold(0_u64, u64::saturating_add)
-    });
-    match total {
-        Some(bytes) if bytes > 0 => format!("{} · {}", pane.label(), format_bytes(bytes)),
-        _ => pane.label().to_owned(),
-    }
 }
 
 /// Size breakdown card: by kind, or by largest items when one kind fills the pane.

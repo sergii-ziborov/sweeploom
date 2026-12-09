@@ -1,12 +1,13 @@
 //! Header and sidebar chrome.
 
-use eframe::egui::{self, Color32, Margin, RichText, Stroke};
+use eframe::egui::{self, Color32, Margin, RichText};
 
 use crate::app::SweepLoomApp;
 use crate::icons;
 use crate::nav::Nav;
 use crate::screens;
 use crate::theme;
+use crate::top_tabs::{Header, TabKey};
 use crate::widgets;
 
 #[cfg(debug_assertions)]
@@ -15,6 +16,12 @@ pub(crate) mod shots;
 
 #[path = "chrome_paint.rs"]
 mod paint;
+
+#[path = "chrome_status.rs"]
+mod status;
+#[path = "chrome_tabs.rs"]
+mod tabs;
+pub(crate) use tabs::{badges_hidden, overflow_popup_id};
 
 pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
     #[cfg(debug_assertions)]
@@ -25,6 +32,9 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
     restore_if_tiny(ctx);
     let dark = ctx.style().visuals.dark_mode;
     let hairline = paint::rail_stroke(dark);
+    tabs::shortcuts(ctx, app);
+    let header = crate::top_tabs::declare(app);
+    let mut picked = None;
     egui::TopBottomPanel::top("header")
         .exact_height(52.0)
         .frame(
@@ -34,29 +44,13 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
                 .stroke(hairline),
         )
         .show(ctx, |ui| {
-            ui.horizontal_centered(|ui| {
-                crate::mark::show(ui, 24.0);
-                ui.add_space(4.0);
-                ui.heading(
-                    RichText::new("SweepLoom")
-                        .size(17.0)
-                        .strong()
-                        .color(paint::title_color(dark)),
-                );
-                ui.add_space(4.0);
-                if !crate::edition::STORE {
-                    widgets::chip(
-                        ui,
-                        "preview",
-                        Color32::from_rgb(36, 32, 24),
-                        theme::accent_soft(),
-                    );
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    header_status(ui, app);
-                });
-            });
+            picked = ui
+                .horizontal_centered(|ui| header_row(ui, app, &header))
+                .inner;
         });
+    if let Some(key) = picked {
+        crate::top_tabs::pick(app, key);
+    }
     egui::SidePanel::left("nav")
         .resizable(false)
         .exact_width(212.0)
@@ -98,73 +92,46 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
     crate::inspect::show(ctx, app);
 }
 
-fn header_status(ui: &mut egui::Ui, app: &SweepLoomApp) {
+/// One header row: mark, title, tab strip (or screen title), help mark and status pill.
+fn header_row(ui: &mut egui::Ui, app: &SweepLoomApp, header: &Header) -> Option<TabKey> {
     let dark = ui.visuals().dark_mode;
-    let (text, color, busy) = if app.apply_rx.is_some() {
-        (
-            "Cleaning up",
-            paint::status_color(dark, [133, 86, 15], [240, 196, 110]),
-            true,
-        )
-    } else if app.scanning {
-        (
-            "Scanning",
-            paint::status_color(dark, [29, 107, 71], [120, 220, 160]),
-            true,
-        )
-    } else if app.observation_gap() {
-        (
-            "Observation gap",
-            paint::status_color(dark, [166, 61, 39], [250, 150, 120]),
-            false,
-        )
-    } else {
-        (
-            "Live",
-            paint::status_color(dark, [29, 107, 71], [120, 220, 160]),
-            false,
-        )
-    };
-    let galley =
-        ui.painter()
-            .layout_no_wrap(text.to_owned(), egui::FontId::proportional(12.5), color);
-    let size = egui::vec2(galley.size().x + 34.0, 26.0);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
-    let painter = ui.painter();
-    painter.rect(
-        rect,
-        13.0,
-        theme::lerp(theme::chrome(), color, 0.14),
-        Stroke::new(1.0_f32, theme::lerp(theme::chrome(), color, 0.4)),
-        egui::StrokeKind::Inside,
+    let mut picked = None;
+    crate::mark::show(ui, 24.0);
+    ui.add_space(4.0);
+    ui.heading(
+        RichText::new("SweepLoom")
+            .size(17.0)
+            .strong()
+            .color(paint::title_color(dark)),
     );
-    let pulse = if busy {
-        let t = ui.input(|input| input.time) as f32;
-        0.55 + 0.45 * (t * 3.0).sin().abs()
-    } else {
-        1.0
-    };
-    painter.circle_filled(
-        egui::pos2(rect.left() + 14.0, rect.center().y),
-        3.5,
-        color.gamma_multiply(pulse),
-    );
-    painter.galley(
-        egui::pos2(rect.left() + 24.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        color,
-    );
-    let tip = format!(
-        "Theme: {} · Power: {}",
-        app.prefs.theme.label(),
-        app.prefs.power.label()
-    );
-    response.on_hover_text(tip);
-    if busy {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(80));
+    ui.add_space(4.0);
+    if !crate::edition::STORE {
+        widgets::chip(
+            ui,
+            "preview",
+            Color32::from_rgb(36, 32, 24),
+            theme::accent_soft(),
+        );
     }
+    let left = (ui.next_widget_position().x + 12.0).max(STRIP_LEFT);
+    ui.add_space(left - ui.next_widget_position().x);
+    let width = ui.ctx().input(|input| input.viewport_rect().width());
+    let available = width - 16.0 - status::pill_max(ui) - 12.0 - 20.0 - 8.0 - left;
+    if header.tabs.is_empty() {
+        tabs::title(ui, header);
+    } else {
+        picked = tabs::strip(ui, header, available);
+    }
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        status::header_status(ui, app);
+        ui.add_space(8.0);
+        tabs::help_mark(ui, &header.help);
+    });
+    picked
 }
+
+/// Left edge of the tab strip: sidebar 212 plus the page padding 24.
+const STRIP_LEFT: f32 = 236.0;
 
 fn draw_nav(ui: &mut egui::Ui, app: &mut SweepLoomApp) {
     ui.spacing_mut().item_spacing.y = 2.0;
@@ -227,7 +194,6 @@ fn draw_page(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         Nav::Sessions => screens::ui_sessions(app, ui),
         Nav::History => screens::ui_history(app, ui),
         Nav::Cleanup | Nav::Projects => crate::native_cleanup::ui(app, ui),
-        Nav::Explorer => screens::ui_storage(app, ui),
         Nav::Browser => screens::ui_browser(app, ui),
         Nav::Network => screens::ui_network(app, ui),
         Nav::Advisories => screens::ui_advisories(app, ui),

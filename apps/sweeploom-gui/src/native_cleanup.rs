@@ -30,7 +30,6 @@ use crossbeam_channel::Receiver;
 use docker::{docker_command, docker_listing};
 use ios::parse_devices;
 use std::{collections::BTreeMap, path::PathBuf};
-#[allow(unused_imports)]
 pub(crate) use tabs::{pick_tab, top_tabs};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
@@ -167,6 +166,8 @@ pub(crate) enum Focus {
     Projects,
     /// One native source tab.
     Source,
+    /// Folder explorer and disk map.
+    Explorer,
 }
 
 pub(crate) struct NativeCleanup {
@@ -209,13 +210,27 @@ impl NativeCleanup {
         self.focus = Focus::Projects;
     }
 
+    /// Land on the Explorer tab.
+    pub(crate) fn show_explorer(&mut self) {
+        self.focus = Focus::Explorer;
+    }
+
+    /// True while the Explorer tab is the one on screen.
+    pub(crate) fn shows_explorer(&self) -> bool {
+        self.focus == Focus::Explorer
+    }
+
     /// True while the Projects tab is the one on screen.
     pub(crate) fn shows_projects(&self) -> bool {
         self.focus == Focus::Projects
     }
 
-    /// Shot tour pane: 0 is project output, 7 is Projects, 1… are native sources.
+    /// Shot tour pane: 0 is project output, 7 is Projects, 8 is Explorer, 1… are native sources.
     pub(crate) fn apply_shot(&mut self, pane: usize) {
+        if pane == 8 {
+            self.show_explorer();
+            return;
+        }
         if pane == 7 {
             self.show_projects();
             return;

@@ -24,12 +24,8 @@ pub fn toggle(ui: &mut egui::Ui) -> bool {
     let id = egui::Id::new("sweeploom-disk-map");
     let mut on = ui.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
     ui.horizontal(|ui| {
-        if ui.selectable_label(!on, "List").clicked() {
-            on = false;
-        }
-        if ui.selectable_label(on, "Map").clicked() {
-            on = true;
-        }
+        crate::widgets::segmented(ui, &mut on, &[(false, "List"), (true, "Map")]);
+
         ui.label(
             egui::RichText::new("Map uses the last scan. It does not walk the disk again.")
                 .size(12.0)

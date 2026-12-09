@@ -8,16 +8,11 @@ use egui_extras::{Column, TableBuilder};
 use sweeploom_osv::Report;
 
 use crate::app::SweepLoomApp;
-use crate::widgets::{self, page_title};
+use crate::widgets;
 use eframe::egui;
 
 /// Advisories screen. The check runs only after Check is pressed.
 pub fn ui_advisories(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    page_title(
-        ui,
-        "Advisories",
-        "Known vulnerabilities from OSV for packages this machine can name. That covers system packages on Debian, Ubuntu, Alpine, AlmaLinux and Rocky, plus pip, npm, Cargo, RubyGems and Composer.",
-    );
     widgets::caption(
         ui,
         "Check sends the package name, version, and ecosystem to api.osv.dev. Paths stay on this machine. Homebrew formulae and Mac applications are not an OSV ecosystem and are not sent.",

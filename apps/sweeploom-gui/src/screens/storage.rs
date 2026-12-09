@@ -6,7 +6,7 @@ use egui_extras::Column;
 use crate::app::SweepLoomApp;
 use crate::format::format_bytes;
 use crate::sort::{Col, header_cell};
-use crate::widgets::{page_title, table_scroll_height};
+use crate::widgets::table_scroll_height;
 
 use super::disk_map;
 use super::explorer_rows::{self, Line};
@@ -15,11 +15,6 @@ use super::explorer_rows::{self, Line};
 mod header;
 
 pub fn ui_storage(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    page_title(
-        ui,
-        "Explorer",
-        "Folder inspector. Symlinks are not followed. Scan runs in the background. Use the arrow to expand, checkbox to select, or right-click for actions. Double-click to scan a folder. Size shows allocated disk blocks.",
-    );
     header::header(app, ui);
     crate::folder_access_ui::onboarding(app, ui);
     let map = disk_map::toggle(ui);

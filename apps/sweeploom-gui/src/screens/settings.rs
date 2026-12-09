@@ -6,7 +6,7 @@ use crate::app::SweepLoomApp;
 use crate::autostart;
 use crate::prefs::{PowerMode, SCALE_CHOICES, ThemeMode};
 use crate::tray;
-use crate::widgets::{self, page_title};
+use crate::widgets;
 
 #[path = "settings_fill.rs"]
 mod fill;
@@ -14,7 +14,6 @@ mod fill;
 mod marks;
 
 pub fn ui_settings(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    page_title(ui, "Settings", "Local-only. Telemetry stays off.");
     crate::folder_access_ui::settings(app, ui);
     if ui.available_width() < 920.0 {
         stack(app, ui);

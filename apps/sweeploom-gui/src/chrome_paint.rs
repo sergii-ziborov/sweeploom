@@ -98,3 +98,29 @@ fn picked(selected: bool, on: Color32, off: [u8; 3]) -> Color32 {
         Color32::from_rgb(off[0], off[1], off[2])
     }
 }
+
+/// Header tab colors: hover fill, selected fill, icon ink, label ink. Same as the sidebar.
+pub(super) fn tab_paint(dark: bool, selected: bool) -> (Color32, Color32, Color32, Color32) {
+    nav_paint(dark, selected)
+}
+
+/// Badge fill and text for a tab.
+pub(super) fn badge_colors(ui: &eframe::egui::Ui, selected: bool) -> (Color32, Color32) {
+    if selected {
+        (
+            theme::lerp(theme::chrome(), theme::accent(), 0.22),
+            theme::accent_soft(),
+        )
+    } else {
+        (theme::inset(ui), theme::muted(ui))
+    }
+}
+
+/// Outline of the selected tab in the light theme.
+pub(super) fn tab_outline(dark: bool, amount: f32) -> Stroke {
+    if dark {
+        Stroke::NONE
+    } else {
+        Stroke::new(1.0_f32, theme::accent().gamma_multiply(0.38 * amount))
+    }
+}

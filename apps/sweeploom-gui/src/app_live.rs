@@ -24,6 +24,7 @@ impl SweepLoomApp {
             Dest::ProjectOutput => self.native_cleanup.show_project(),
             Dest::Projects => self.native_cleanup.show_projects(),
             Dest::DiskScans => self.history_view = crate::screens::HistoryView::DiskScans,
+            Dest::Explorer => self.native_cleanup.show_explorer(),
             Dest::Screen(_) => {}
         }
     }

@@ -5,13 +5,12 @@ use std::time::Duration;
 use eframe::egui::{self, TextEdit};
 
 use crate::app::SweepLoomApp;
-use crate::widgets::{self, page_title};
+use crate::widgets;
 
 use super::vault_work::token_name;
 
 /// Encrypted folder, tokens, and fast-forward pins.
 pub fn ui_vault(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    page_title(ui, "Vault", vault_subtitle());
     widgets::caption(ui, vault_caption());
     app.vault.load_saved();
     if app.vault.poll() {
@@ -27,14 +26,6 @@ pub fn ui_vault(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         items_block(app, ui);
         super::vault_logins::logins_block(app, ui);
         pin_block(app, ui);
-    }
-}
-
-fn vault_subtitle() -> &'static str {
-    if crate::edition::STORE {
-        "The folder stays encrypted. A passphrase opens it. Sync fast-forwards pinned files and stops if the copies diverge."
-    } else {
-        "The folder stays encrypted. A passphrase or a platform passkey opens it. Sync fast-forwards pinned files and stops if the copies diverge."
     }
 }
 
