@@ -75,10 +75,8 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         inventory_cached: b.saved.is_some(),
         disk_history_filter: String::new(),
         disk_history_selected: None,
-        scan_root: b.saved.as_ref().map_or_else(
-            || default_root(&b.locations, &b.folder_access),
-            |saved| saved.report.root.display().to_string(),
-        ),
+        scan_root: initial_root(b.saved.as_ref(), &b.locations, &b.folder_access),
+
         scan_history: b.scan_history,
         locations: b.locations,
         confirm_terminate: false,
@@ -126,7 +124,21 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         advisory_error: None,
         advisory_rx: None,
         vault: crate::screens::VaultScreen::default(),
+        inspect: Default::default(),
+        net: Default::default(),
     }
+}
+
+/// Last scanned root, else the default root.
+fn initial_root(
+    saved: Option<&SavedScan>,
+    locations: &UserLocations,
+    access: &crate::folder_access::FolderAccess,
+) -> String {
+    saved.map_or_else(
+        || default_root(locations, access),
+        |saved| saved.report.root.display().to_string(),
+    )
 }
 
 /// Explorer starts at home, or at the first granted folder in the App Store edition.
@@ -138,4 +150,37 @@ fn default_root(locations: &UserLocations, access: &crate::folder_access::Folder
         .active()
         .first()
         .map_or_else(String::new, |path| path.display().to_string())
+}
+
+/// An app with default prefs, an empty snapshot, no threads and no disk reads.
+#[cfg(test)]
+pub(crate) fn for_tests() -> SweepLoomApp {
+    let scratch = std::env::temp_dir().join("sweeploom-test-app");
+    let locations = UserLocations {
+        home: scratch.clone(),
+        downloads: None,
+        temp: scratch.clone(),
+        cache: None,
+        app_config: scratch.join("config"),
+        app_data: scratch.join("data"),
+    };
+    let snapshot = ProcessSnapshotSet {
+        captured_at: std::time::SystemTime::now(),
+        processes: Vec::new(),
+        memory: Default::default(),
+        cpu: Default::default(),
+        total_rss_bytes: 0,
+    };
+    build(Boot {
+        sampler: ProcessSampler::new(),
+        snapshot,
+        sessions: Vec::new(),
+        saved: None,
+        cached_projects: Vec::new(),
+        scan_history: ScanHistory::load(scratch.join("data").join("scan-history.json")),
+        locations,
+        prefs: Prefs::default(),
+        folder_access: Default::default(),
+        start_hidden: false,
+    })
 }

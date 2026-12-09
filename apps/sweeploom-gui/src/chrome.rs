@@ -95,6 +95,7 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
                 });
             }
         });
+    crate::inspect::show(ctx, app);
 }
 
 fn header_status(ui: &mut egui::Ui, app: &SweepLoomApp) {

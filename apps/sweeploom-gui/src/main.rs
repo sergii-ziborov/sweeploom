@@ -17,10 +17,12 @@ mod icon_path;
 mod icons;
 #[cfg(feature = "mas")]
 mod iconset;
+mod inspect;
 mod live;
 mod mark;
 mod native_cleanup;
 mod nav;
+mod netview;
 mod node_versions;
 mod prefs;
 mod project_sizes;
@@ -36,6 +38,7 @@ mod scan_job;
 mod screens;
 mod sort;
 mod theme;
+mod top_tabs;
 mod tray;
 mod widgets;
 

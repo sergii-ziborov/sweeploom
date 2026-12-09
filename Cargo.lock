@@ -3776,6 +3776,7 @@ dependencies = [
  "sweeploom-osv",
  "sweeploom-platform",
  "sweeploom-process",
+ "sweeploom-procio",
  "sweeploom-session",
  "sweeploom-storage",
  "sweeploom-vault",
@@ -3835,6 +3836,14 @@ dependencies = [
  "sweeploom-core",
  "sweeploom-platform",
  "sysinfo",
+]
+
+[[package]]
+name = "sweeploom-procio"
+version = "0.1.0"
+dependencies = [
+ "sweeploom-core",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

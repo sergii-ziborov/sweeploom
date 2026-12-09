@@ -89,6 +89,8 @@ fn snapshot_from(
             .collect(),
         peers: peers::attach(endpoints),
         links: side_links(endpoints),
+        flows: Vec::new(),
+        flows_truncated: false,
     }
 }
 

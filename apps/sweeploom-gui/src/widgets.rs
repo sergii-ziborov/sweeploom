@@ -12,10 +12,14 @@ mod charts;
 mod controls;
 #[path = "cpu_cores.rs"]
 pub mod cpu_cores;
+#[path = "widgets_dual.rs"]
+mod dual;
 #[path = "widgets_layout.rs"]
 mod layout;
 #[path = "widgets_rows.rs"]
 mod rows;
+#[path = "widgets_tabbar.rs"]
+mod tabbar;
 #[cfg(test)]
 #[path = "widgets_tests.rs"]
 mod tests;
@@ -31,8 +35,12 @@ pub use crate::theme::Tone;
 pub use cards::*;
 pub use charts::*;
 pub use controls::*;
+#[allow(unused_imports)]
+pub use dual::*;
 pub use layout::*;
 pub use rows::*;
+#[allow(unused_imports)]
+pub use tabbar::*;
 
 /// Pointing hand on anything the user can click.
 pub fn pointer(response: egui::Response) -> egui::Response {

@@ -20,6 +20,7 @@ mod history_board;
 mod history_rows;
 mod network;
 mod network_detail;
+mod network_tabs;
 mod overview;
 mod project_facts;
 mod project_rows;
@@ -30,6 +31,7 @@ mod session_board;
 mod session_detail;
 mod session_fills;
 mod session_git;
+mod session_inspect;
 mod session_label;
 mod session_lookup;
 mod session_members;
@@ -40,6 +42,7 @@ mod session_pressure;
 mod session_raw;
 mod session_rows;
 mod sessions;
+mod sessions_tabs;
 mod settings;
 mod settings_about;
 #[path = "../cleanup_ios_session.rs"]
@@ -70,6 +73,16 @@ pub use storage::ui_storage;
 pub use vault::ui_vault;
 pub(crate) use vault_work::ClipHold;
 pub use vault_work::VaultScreen;
+#[allow(unused_imports)]
+pub(crate) use {
+    browser::{pick_tab as browser_pick_tab, top_tabs as browser_top_tabs},
+    browser_state::BrowserPane,
+    history::{pick_tab as history_pick_tab, top_tabs as history_top_tabs},
+    network_tabs::{pick_tab as network_pick_tab, top_tabs as network_top_tabs},
+    session_actions::apply_stop,
+    session_inspect::draw as draw_session_overview,
+    sessions_tabs::{pick_tab as sessions_pick_tab, top_tabs as sessions_top_tabs},
+};
 
 #[cfg(test)]
 mod history_board_tests;

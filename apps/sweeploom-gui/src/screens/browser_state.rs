@@ -7,7 +7,7 @@ use sweeploom_core::{ProcessKey, SessionId};
 use crate::sort::Sort;
 
 /// Sub-view on the Browser screen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum BrowserPane {
     /// OS process trees.
     Trees,

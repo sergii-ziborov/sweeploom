@@ -64,6 +64,7 @@ impl SweepLoomApp {
         self.history = HistoryStore::default();
         // Disk results (AI stores, Review, Projects, Explorer) survive the tray;
         // only live process state is dropped.
+        self.inspect.close();
         self.snapshot = None;
         self.sessions.clear();
         self.planned_keys.clear();
@@ -83,7 +84,7 @@ impl SweepLoomApp {
     pub(crate) fn refresh_live(&mut self, ctx: &egui::Context) {
         // Cleanup, Explorer, AI, and Settings do not paint the process table.
         // Regrouping every sample there kept a core busy on the UI thread.
-        if !self.nav.needs_live_sample() {
+        if !(self.nav.needs_live_sample() || self.inspect.wants_live()) {
             self.poll_live(ctx);
             return;
         }
@@ -225,6 +226,8 @@ impl SweepLoomApp {
                 ),
             );
         }
+        self.net.ingest(&snapshot);
+        self.inspect.on_sample(&snapshot);
         self.snapshot = Some(snapshot);
         self.last_sample = Instant::now();
     }

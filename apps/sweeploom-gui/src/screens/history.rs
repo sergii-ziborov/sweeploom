@@ -3,8 +3,10 @@
 use sweeploom_core::SessionId;
 
 use crate::app::SweepLoomApp;
+use crate::icons::Glyph;
 use crate::nav::Nav;
 use crate::sort::{Col, Sort, header_cell};
+use crate::top_tabs::{Badge, BadgeKind, TabKey, TopTab};
 use crate::widgets::{page_title, table_scroll_height};
 use eframe::egui;
 use egui_extras::Column;
@@ -15,7 +17,7 @@ use super::history_rows::Line;
 mod cells;
 
 /// History sub-view.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum HistoryView {
     /// Observed process CPU/RAM.
     #[default]
@@ -53,6 +55,35 @@ pub fn ui_history(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         HistoryView::Activity => activity(app, ui),
         HistoryView::DiskScans => crate::disk_history::ui(app, ui),
     }
+}
+
+/// Header tabs: process activity and saved disk scans.
+pub(crate) fn top_tabs(app: &SweepLoomApp) -> (Vec<TopTab>, TabKey) {
+    let mut activity = TopTab::plain(
+        TabKey::History(HistoryView::Activity),
+        Glyph::History,
+        "Activity",
+        "Process activity",
+    );
+    activity.tip = format!("Process activity. {}", hint_for(HistoryView::Activity));
+    let mut scans = TopTab::plain(
+        TabKey::History(HistoryView::DiskScans),
+        Glyph::Disk,
+        "Disk scans",
+        "Disk scans",
+    );
+    scans.tip = format!("Disk scans. {}", hint_for(HistoryView::DiskScans));
+    let count = app.scan_history.scans().len();
+    scans.badge = (count > 0).then(|| Badge {
+        text: count.to_string(),
+        kind: BadgeKind::Count,
+    });
+    (vec![activity, scans], TabKey::History(app.history_view))
+}
+
+/// Switch the History view.
+pub(crate) fn pick_tab(app: &mut SweepLoomApp, view: HistoryView) {
+    app.history_view = view;
 }
 
 fn hint_for(view: HistoryView) -> &'static str {

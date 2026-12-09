@@ -31,6 +31,8 @@ use crate::tray::{self, TrayIconHandle};
 mod build;
 #[path = "app_live.rs"]
 mod live_state;
+#[cfg(test)]
+pub(crate) use build::for_tests;
 
 /// Live UI application.
 pub struct SweepLoomApp {
@@ -128,6 +130,8 @@ pub struct SweepLoomApp {
     pub(crate) advisory_rx: Option<Receiver<Result<sweeploom_osv::Report, String>>>,
     pub(crate) vault: crate::screens::VaultScreen,
     pub(crate) quick_fill: crate::quick_fill::QuickFill,
+    pub(crate) inspect: crate::inspect::Inspect,
+    pub(crate) net: crate::netview::NetScreen,
 }
 
 impl SweepLoomApp {

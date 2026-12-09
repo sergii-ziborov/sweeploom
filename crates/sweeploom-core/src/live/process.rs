@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use super::flow::NetFlow;
 use crate::evidence::Confidence;
 use crate::ids::{ProcessKey, ProjectId, SessionId};
 
@@ -75,6 +76,12 @@ pub struct NetworkSnapshot {
     /// Interface or control names for sockets that are not a remote peer.
     #[cfg_attr(feature = "serde", serde(default))]
     pub links: Vec<String>,
+    /// Every socket of the process with protocol, state and addresses.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub flows: Vec<NetFlow>,
+    /// True when a platform cap cut the flow list short.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub flows_truncated: bool,
 }
 
 /// One sampled process.

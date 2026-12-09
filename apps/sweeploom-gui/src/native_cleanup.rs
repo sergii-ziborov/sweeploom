@@ -15,6 +15,8 @@ mod models;
 mod sources;
 #[path = "cleanup_state.rs"]
 mod state;
+#[path = "cleanup_tabs.rs"]
+mod tabs;
 #[path = "cleanup_toolchains.rs"]
 mod toolchains;
 #[path = "cleanup_ui.rs"]
@@ -28,6 +30,8 @@ use crossbeam_channel::Receiver;
 use docker::{docker_command, docker_listing};
 use ios::parse_devices;
 use std::{collections::BTreeMap, path::PathBuf};
+#[allow(unused_imports)]
+pub(crate) use tabs::{pick_tab, top_tabs};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Pane {
