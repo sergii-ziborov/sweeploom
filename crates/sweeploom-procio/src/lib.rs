@@ -1,7 +1,8 @@
 //! Open files and I/O totals of other processes. Read-only and bounded.
 //!
-//! This is the contract skeleton: the platform backends land later. Until
-//! then every listing is `Unsupported` and every I/O probe is denied.
+//! Windows reads one handle-table snapshot per batch and resolves each file
+//! handle on a watched worker; Linux reads `/proc`; macOS uses libproc. No
+//! call blocks its caller for longer than `Limits::budget` plus a short grace.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -102,42 +103,70 @@ pub struct IoTotals {
 }
 
 /// One handle-table snapshot for all keys. Members stream to `sink` as they finish.
+///
+/// Every member is checked against its start time first; a reused pid is `Gone`.
 pub fn open_files_many(
     keys: &[ProcessKey],
-    _limits: &Limits,
+    limits: &Limits,
     sink: &mut dyn FnMut(ProcessKey, Listing),
 ) {
-    for key in keys {
-        sink(*key, Listing::Unsupported("not implemented yet"));
+    #[cfg(windows)]
+    win_files::open_files_many(keys, limits, sink);
+    #[cfg(target_os = "linux")]
+    linux::open_files_many(keys, limits, sink);
+    #[cfg(target_os = "macos")]
+    macos::open_files_many(keys, limits, sink);
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    {
+        let _ = limits;
+        for key in keys {
+            sink(
+                *key,
+                Listing::Unsupported("Open files are not available on this system."),
+            );
+        }
     }
 }
 
 /// Cumulative I/O totals for each key.
+///
+/// A process that is gone, or whose pid was reused, reports `Access::Other`
+/// with the OS "no such process" code (Windows 87, Unix `ESRCH`).
 #[must_use]
 pub fn io_totals_many(keys: &[ProcessKey]) -> Vec<(ProcessKey, Result<IoTotals, Access>)> {
-    keys.iter()
+    #[cfg(windows)]
+    let out = win_io::io_totals_many(keys);
+    #[cfg(target_os = "linux")]
+    let out = linux::io_totals_many(keys);
+    #[cfg(target_os = "macos")]
+    let out = macos::io_totals_many(keys);
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    let out = keys
+        .iter()
         .map(|key| (*key, Err(Access::Other(0))))
-        .collect()
+        .collect();
+    out
 }
+
+// Each backend uses its own part of these pure helpers.
+#[allow(dead_code)]
+mod paths;
+mod watch;
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(windows)]
+mod win_access;
+#[cfg(windows)]
+mod win_files;
+#[cfg(windows)]
+mod win_handles;
+#[cfg(windows)]
+mod win_io;
+#[cfg(windows)]
+mod win_query;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stub_lists_unsupported_and_denies_io() {
-        let key = ProcessKey {
-            pid: 1,
-            started_at_unix_ms: 2,
-        };
-        let mut seen = Vec::new();
-        open_files_many(&[key], &Limits::default(), &mut |k, listing| {
-            seen.push((k, listing));
-        });
-        assert_eq!(
-            seen,
-            vec![(key, Listing::Unsupported("not implemented yet"))]
-        );
-        assert_eq!(io_totals_many(&[key])[0].1, Err(Access::Other(0)));
-    }
-}
+mod tests;

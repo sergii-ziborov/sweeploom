@@ -3719,6 +3719,7 @@ name = "sweeploom-core"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3807,6 +3808,7 @@ dependencies = [
 name = "sweeploom-network"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "netstat2",
  "sweeploom-core",
  "sweeploom-platform",
@@ -3842,6 +3844,7 @@ dependencies = [
 name = "sweeploom-procio"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "sweeploom-core",
  "windows-sys 0.61.2",
 ]

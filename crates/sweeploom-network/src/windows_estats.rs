@@ -2,10 +2,11 @@
 //!
 //! Enabling collection requires membership in Administrators (Microsoft Learn:
 //! SetPerTcpConnectionEStats). If that fails, byte rates stay unavailable and
-//! are never shown as zero. Kernel ETW is a later privileged backend.
+//! are never shown as zero. IPv6 rows come from `windows_estats6`.
 
 use std::collections::HashMap;
 use std::mem::size_of;
+use std::net::{IpAddr, Ipv4Addr};
 use std::ptr;
 use std::sync::Mutex;
 
@@ -17,10 +18,21 @@ use windows_sys::Win32::NetworkManagement::IpHelper::{
 };
 use windows_sys::Win32::Networking::WinSock::AF_INET;
 
-/// `TcpConnectionEstatsData` — Microsoft Learn `TCP_ESTATS_TYPE`.
-const TCP_ESTATS_DATA: TCP_ESTATS_TYPE = 1;
+use crate::flows::{ByteMaps, ConnKey};
 
-#[repr(C)]
+/// `TcpConnectionEstatsData` — Microsoft Learn `TCP_ESTATS_TYPE`.
+pub(crate) const TCP_ESTATS_DATA: TCP_ESTATS_TYPE = 1;
+
+/// `MIB_TCPROW_OWNER_PID`: six little-endian `DWORD`s.
+const ROW_SIZE: usize = 24;
+
+/// One connection row with its counters when ESTATS could read them.
+pub(crate) struct ConnRow {
+    pub(crate) pid: u32,
+    pub(crate) key: ConnKey,
+    pub(crate) bytes: Option<(u64, u64)>,
+}
+
 struct TcpRowOwnerPid {
     state: u32,
     local_addr: u32,
@@ -32,15 +44,32 @@ struct TcpRowOwnerPid {
 
 static BASELINE: Mutex<Option<HashMap<u32, (u64, u64)>>> = Mutex::new(None);
 
-/// Observed TCP payload bytes per PID since SweepLoom started watching.
+/// Per-pid payload bytes since SweepLoom started watching, and per-connection totals.
 ///
-/// `None` means ESTATS could not be enabled or no IPv4 TCP rows were readable.
-/// `Some` with an empty map is the first successful sample (deltas start next).
-pub fn load() -> Option<HashMap<u32, (u64, u64)>> {
-    let now = current_totals();
-    if now.is_empty() {
-        return None;
+/// The per-pid map is `None` when ESTATS could not be enabled on any row; it is
+/// `Some` and empty on the first successful sample (deltas start next).
+pub(crate) fn load() -> ByteMaps {
+    let mut now: HashMap<u32, (u64, u64)> = HashMap::new();
+    let mut per_conn = HashMap::new();
+    let rows = read_rows()
+        .into_iter()
+        .chain(super::windows_estats6::read_rows());
+    for row in rows {
+        let Some((rx, tx)) = row.bytes else {
+            continue;
+        };
+        per_conn.insert(row.key, (rx, tx));
+        let entry = now.entry(row.pid).or_insert((0, 0));
+        entry.0 = entry.0.saturating_add(rx);
+        entry.1 = entry.1.saturating_add(tx);
     }
+    if now.is_empty() {
+        return (None, HashMap::new());
+    }
+    (deltas(now), per_conn)
+}
+
+fn deltas(now: HashMap<u32, (u64, u64)>) -> Option<HashMap<u32, (u64, u64)>> {
     let Ok(mut guard) = BASELINE.lock() else {
         return None;
     };
@@ -61,65 +90,69 @@ pub fn load() -> Option<HashMap<u32, (u64, u64)>> {
     Some(out)
 }
 
-fn current_totals() -> HashMap<u32, (u64, u64)> {
-    let mut by_pid: HashMap<u32, (u64, u64)> = HashMap::new();
-    for row in read_owner_pid_table() {
-        let Some((rx, tx)) = row_bytes(&row) else {
-            continue;
-        };
-        let entry = by_pid.entry(row.owning_pid).or_insert((0, 0));
-        entry.0 = entry.0.saturating_add(rx);
-        entry.1 = entry.1.saturating_add(tx);
-    }
-    by_pid
-}
-
-fn win_ok(status: u32) -> bool {
+pub(crate) fn win_ok(status: u32) -> bool {
     status == NO_ERROR || status == ERROR_SUCCESS
 }
 
-fn tcp_row(row: &TcpRowOwnerPid) -> MIB_TCPROW_LH {
-    MIB_TCPROW_LH {
+fn read_rows() -> Vec<ConnRow> {
+    let buf = read_table(u32::from(AF_INET));
+    parse_owner_pid_table(&buf)
+        .into_iter()
+        .map(|row| ConnRow {
+            pid: row.owning_pid,
+            key: key_of(&row),
+            bytes: row_bytes(&row),
+        })
+        .collect()
+}
+
+fn key_of(row: &TcpRowOwnerPid) -> ConnKey {
+    (
+        IpAddr::V4(Ipv4Addr::from(row.local_addr.to_le_bytes())),
+        port_of(row.local_port),
+        IpAddr::V4(Ipv4Addr::from(row.remote_addr.to_le_bytes())),
+        port_of(row.remote_port),
+    )
+}
+
+/// Ports sit in network byte order in the low two bytes of the `DWORD`.
+pub(crate) fn port_of(raw: u32) -> u16 {
+    let bytes = raw.to_le_bytes();
+    u16::from_be_bytes([bytes[0], bytes[1]])
+}
+
+fn row_bytes(row: &TcpRowOwnerPid) -> Option<(u64, u64)> {
+    let mut tcp = MIB_TCPROW_LH {
         Anonymous: MIB_TCPROW_LH_0 { dwState: row.state },
         dwLocalAddr: row.local_addr,
         dwLocalPort: row.local_port,
         dwRemoteAddr: row.remote_addr,
         dwRemotePort: row.remote_port,
-    }
-}
-
-fn row_bytes(row: &TcpRowOwnerPid) -> Option<(u64, u64)> {
-    let mut tcp = tcp_row(row);
-    if !enable_estats(&mut tcp) {
-        return None;
-    }
-    read_rod(&mut tcp)
-}
-
-fn enable_estats(tcp: &mut MIB_TCPROW_LH) -> bool {
-    let mut enable = TCP_ESTATS_DATA_RW_v0 {
+    };
+    let enable = TCP_ESTATS_DATA_RW_v0 {
         EnableCollection: true,
     };
-    // SAFETY: `tcp` and `enable` are live stack values matching the IP Helper layout.
+    // SAFETY: `tcp` and `enable` are live stack values of the documented types;
+    // the size argument is exactly `size_of` the RW struct.
     let set = unsafe {
         SetPerTcpConnectionEStats(
-            tcp,
+            &tcp,
             TCP_ESTATS_DATA,
-            ptr::from_mut(&mut enable).cast(),
+            ptr::from_ref(&enable).cast(),
             0,
             size_of::<TCP_ESTATS_DATA_RW_v0>() as u32,
             0,
         )
     };
-    win_ok(set)
-}
-
-fn read_rod(tcp: &mut MIB_TCPROW_LH) -> Option<(u64, u64)> {
+    if !win_ok(set) {
+        return None;
+    }
     let mut rod = empty_rod();
-    // SAFETY: `rod` is a zeroed ROD buffer; IP Helper writes only `RodSize` bytes.
+    // SAFETY: `rod` is a live ROD struct and its exact size is passed; null
+    // RW/ROS pointers come with zero sizes as the API allows.
     let got = unsafe {
         GetPerTcpConnectionEStats(
-            tcp,
+            ptr::from_mut(&mut tcp),
             TCP_ESTATS_DATA,
             ptr::null_mut(),
             0,
@@ -135,7 +168,7 @@ fn read_rod(tcp: &mut MIB_TCPROW_LH) -> Option<(u64, u64)> {
     win_ok(got).then_some((rod.DataBytesIn, rod.DataBytesOut))
 }
 
-fn empty_rod() -> TCP_ESTATS_DATA_ROD_v0 {
+pub(crate) fn empty_rod() -> TCP_ESTATS_DATA_ROD_v0 {
     TCP_ESTATS_DATA_ROD_v0 {
         DataBytesOut: 0,
         DataSegsOut: 0,
@@ -154,74 +187,84 @@ fn empty_rod() -> TCP_ESTATS_DATA_ROD_v0 {
     }
 }
 
-fn query_tcp_table(buf: *mut core::ffi::c_void, size: &mut u32) -> u32 {
-    // SAFETY: caller owns `buf` for `*size` bytes, or passes null for a size probe.
-    unsafe {
-        GetExtendedTcpTable(
-            buf,
-            size,
-            0,
-            u32::from(AF_INET),
-            TCP_TABLE_OWNER_PID_CONNECTIONS,
-            0,
-        )
-    }
+fn query_tcp_table(buf: &mut [u32], family: u32, size: &mut u32) -> u32 {
+    let ptr = if buf.is_empty() {
+        ptr::null_mut()
+    } else {
+        buf.as_mut_ptr().cast()
+    };
+    // SAFETY: `ptr` is null with `*size == 0` (size probe) or points at `buf`,
+    // which is 4-aligned and holds at least `*size` bytes.
+    unsafe { GetExtendedTcpTable(ptr, size, 0, family, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) }
 }
 
-fn read_owner_pid_table() -> Vec<TcpRowOwnerPid> {
+/// Owner-pid connection table for `family` as bytes. Empty on any failure.
+pub(crate) fn read_table(family: u32) -> Vec<u8> {
     let mut size = 0_u32;
-    query_tcp_table(ptr::null_mut(), &mut size);
-    if size < 4 {
-        return Vec::new();
+    query_tcp_table(&mut [], family, &mut size);
+    for _ in 0..3 {
+        if size < 4 {
+            return Vec::new();
+        }
+        let mut words = vec![0_u32; (size as usize).div_ceil(4)];
+        let mut got = (words.len() * 4) as u32;
+        let status = query_tcp_table(&mut words, family, &mut got);
+        if win_ok(status) {
+            let len = (got as usize).min(words.len() * 4);
+            return words
+                .iter()
+                .flat_map(|word| word.to_le_bytes())
+                .take(len)
+                .collect();
+        }
+        if status != ERROR_INSUFFICIENT_BUFFER {
+            return Vec::new();
+        }
+        size = got.saturating_add(1024);
     }
-    let mut buf = vec![0_u8; size as usize];
-    let mut status = query_tcp_table(buf.as_mut_ptr().cast(), &mut size);
-    if status == ERROR_INSUFFICIENT_BUFFER {
-        buf.resize(size as usize, 0);
-        status = query_tcp_table(buf.as_mut_ptr().cast(), &mut size);
-    }
-    if !win_ok(status) {
-        return Vec::new();
-    }
-    parse_owner_pid_table(&buf)
+    Vec::new()
 }
 
 fn parse_owner_pid_table(buf: &[u8]) -> Vec<TcpRowOwnerPid> {
-    if buf.len() < 4 {
+    let Some(count) = buf.get(..4) else {
         return Vec::new();
-    }
-    let count = u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]) as usize;
-    let row_size = size_of::<TcpRowOwnerPid>();
+    };
+    let count = u32_le(count, 0) as usize;
     let mut rows = Vec::new();
     for index in 0..count {
-        let start = 4 + index * row_size;
-        let Some(row) = parse_row(buf.get(start..start.saturating_add(row_size))) else {
+        let start = 4 + index * ROW_SIZE;
+        let Some(slice) = buf.get(start..start + ROW_SIZE) else {
             break;
         };
-        rows.push(row);
+        rows.push(TcpRowOwnerPid {
+            state: u32_le(slice, 0),
+            local_addr: u32_le(slice, 4),
+            local_port: u32_le(slice, 8),
+            remote_addr: u32_le(slice, 12),
+            remote_port: u32_le(slice, 16),
+            owning_pid: u32_le(slice, 20),
+        });
     }
     rows
 }
 
-fn parse_row(slice: Option<&[u8]>) -> Option<TcpRowOwnerPid> {
-    let slice = slice.filter(|item| item.len() == size_of::<TcpRowOwnerPid>())?;
-    Some(TcpRowOwnerPid {
-        state: u32_le(slice, 0),
-        local_addr: u32_le(slice, 4),
-        local_port: u32_le(slice, 8),
-        remote_addr: u32_le(slice, 12),
-        remote_port: u32_le(slice, 16),
-        owning_pid: u32_le(slice, 20),
-    })
-}
-
-fn u32_le(slice: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes(slice[offset..offset + 4].try_into().unwrap_or([0; 4]))
+pub(crate) fn u32_le(slice: &[u8], offset: usize) -> u32 {
+    slice
+        .get(offset..offset + 4)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map_or(0, u32::from_le_bytes)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn row_layout_matches_windows_sys() {
+        use windows_sys::Win32::NetworkManagement::IpHelper::MIB_TCPROW_OWNER_PID;
+        assert_eq!(size_of::<MIB_TCPROW_OWNER_PID>(), ROW_SIZE);
+        assert_eq!(std::mem::offset_of!(MIB_TCPROW_OWNER_PID, dwOwningPid), 20);
+    }
 
     #[test]
     fn parse_skips_truncated_rows() {
@@ -231,17 +274,20 @@ mod tests {
     }
 
     #[test]
-    fn parse_one_row() {
+    fn v4_row_keys_by_host_order_ports() {
         let mut buf = vec![1, 0, 0, 0];
         buf.extend_from_slice(&5_u32.to_le_bytes());
-        buf.extend_from_slice(&0x0100007f_u32.to_le_bytes());
-        buf.extend_from_slice(&0x5000_u32.to_le_bytes());
-        buf.extend_from_slice(&0_u32.to_le_bytes());
-        buf.extend_from_slice(&0_u32.to_le_bytes());
+        buf.extend_from_slice(&[127, 0, 0, 1]);
+        buf.extend_from_slice(&[0x1f, 0x90, 0, 0]);
+        buf.extend_from_slice(&[140, 82, 112, 3]);
+        buf.extend_from_slice(&[0x01, 0xbb, 0, 0]);
         buf.extend_from_slice(&4242_u32.to_le_bytes());
         let rows = parse_owner_pid_table(&buf);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].owning_pid, 4242);
         assert_eq!(rows[0].state, 5);
+        let local: std::net::SocketAddr = "127.0.0.1:8080".parse().unwrap();
+        let remote: std::net::SocketAddr = "140.82.112.3:443".parse().unwrap();
+        assert_eq!(key_of(&rows[0]), crate::flows::conn_key(local, remote));
     }
 }

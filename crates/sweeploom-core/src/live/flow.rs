@@ -67,3 +67,37 @@ pub struct NetFlow {
     /// Interface or control name, only when the socket itself names it.
     pub link: Option<String>,
 }
+
+#[cfg(all(test, feature = "serde"))]
+mod tests {
+    use super::*;
+    use crate::NetworkSnapshot;
+
+    #[test]
+    fn net_flow_round_trips_through_json() {
+        let flow = NetFlow {
+            proto: NetProto::Tcp,
+            local: "[2001:db8::2]:51000".parse().unwrap(),
+            remote: Some("140.82.112.3:443".parse().unwrap()),
+            state: NetState::Established,
+            inbound: false,
+            host: "lb-1.github.com".to_owned(),
+            rx_bytes: Some(u64::from(u32::MAX) + 7),
+            tx_bytes: None,
+            link: Some("Wi-Fi".to_owned()),
+        };
+        let text = serde_json::to_string(&flow).unwrap();
+        let back: NetFlow = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, flow);
+    }
+
+    #[test]
+    fn snapshot_without_flow_fields_still_loads() {
+        let text = r#"{"connections_available":true,"byte_rate_available":false,
+            "observed_rx_bytes":0,"observed_tx_bytes":0,"listening_ports":[80],"remotes":[]}"#;
+        let snap: NetworkSnapshot = serde_json::from_str(text).unwrap();
+        assert!(snap.flows.is_empty());
+        assert!(!snap.flows_truncated);
+        assert_eq!(snap.listening_ports, vec![80]);
+    }
+}

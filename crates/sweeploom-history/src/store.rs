@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sweeploom_core::{ProcessKey, ProcessSnapshot};
 
-use crate::{ProcessHistory, Sample};
+use crate::{IoSample, ProcessHistory, Sample};
 
 const MAX_TRACKED: usize = 1_024;
 
@@ -26,11 +26,18 @@ impl HistoryStore {
                 .by_key
                 .entry(process.key)
                 .or_insert_with(|| ProcessHistory::new(process.key));
-            entry.push(Sample {
-                at_unix_ms: at,
-                cpu_percent: process.cpu_percent,
-                rss_bytes: process.rss_bytes,
-            });
+            entry.push(
+                Sample {
+                    at_unix_ms: at,
+                    cpu_percent: process.cpu_percent,
+                    rss_bytes: process.rss_bytes,
+                },
+                IoSample {
+                    at_unix_ms: at,
+                    read: process.disk_read_delta,
+                    write: process.disk_write_delta,
+                },
+            );
         }
         self.by_key.retain(|key, _| live.contains(key));
         if self.by_key.len() > MAX_TRACKED {
@@ -110,6 +117,27 @@ mod tests {
         let hist = store.get(key).unwrap();
         assert_eq!(hist.fast.len(), 3);
         assert_eq!(hist.slow.len(), 3);
+    }
+
+    #[test]
+    fn io_deltas_are_kept_as_u64_and_the_ring_caps() {
+        use std::time::Duration;
+        let mut store = HistoryStore::default();
+        let key = ProcessKey::new(1, Some(UNIX_EPOCH));
+        let big = u64::from(u32::MAX) * 3;
+        for sec in 0..(crate::IO_RING_CAP as u64 + 20) {
+            let mut snap = dummy(key, 10);
+            snap.disk_read_delta = big + sec;
+            snap.disk_write_delta = sec;
+            store.record(&[snap], UNIX_EPOCH + Duration::from_secs(sec));
+        }
+        let io = &store.get(key).unwrap().io;
+        assert_eq!(io.len(), crate::IO_RING_CAP);
+        let newest = io.recent(0).unwrap();
+        assert_eq!(newest.read, big + crate::IO_RING_CAP as u64 + 19);
+        assert_eq!(newest.at_unix_ms, (crate::IO_RING_CAP as u64 + 19) * 1000);
+        let oldest = io.iter().next().unwrap();
+        assert_eq!(oldest.write, 20);
     }
 
     fn dummy(key: ProcessKey, rss: u64) -> ProcessSnapshot {

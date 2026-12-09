@@ -66,28 +66,34 @@ fn split_remote(remote: &str) -> Option<(String, u16)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sweeploom_core::{NetProto, NetState};
+
+    fn tcp(local: &str, remote: Option<&str>, state: NetState, link: Option<&str>) -> Endpoint {
+        Endpoint::new(
+            NetProto::Tcp,
+            local.parse().unwrap(),
+            remote.map(|item| item.parse().unwrap()),
+            state,
+            link.map(str::to_owned),
+        )
+    }
 
     #[test]
     fn accepted_socket_is_inbound_and_a_dial_is_outbound() {
         let peers = classify(&[
-            Endpoint {
-                local_port: 8795,
-                remote: None,
-                listening: true,
-                link: None,
-            },
-            Endpoint {
-                local_port: 8795,
-                remote: Some("1.2.3.4:51000".to_owned()),
-                listening: false,
-                link: None,
-            },
-            Endpoint {
-                local_port: 54000,
-                remote: Some("[2001:db8::1]:443".to_owned()),
-                listening: false,
-                link: Some("Wi-Fi (en0)".to_owned()),
-            },
+            tcp("0.0.0.0:8795", None, NetState::Listen, None),
+            tcp(
+                "10.0.0.2:8795",
+                Some("1.2.3.4:51000"),
+                NetState::Established,
+                None,
+            ),
+            tcp(
+                "[2001:db8::2]:54000",
+                Some("[2001:db8::1]:443"),
+                NetState::Established,
+                Some("Wi-Fi (en0)"),
+            ),
         ]);
         assert!(
             peers
@@ -110,14 +116,14 @@ mod tests {
     }
 
     #[test]
-    fn loopback_is_this_mac_without_a_lookup() {
-        let peers = attach(&[Endpoint {
-            local_port: 40000,
-            remote: Some("127.0.0.1:443".to_owned()),
-            listening: false,
-            link: None,
-        }]);
-        assert_eq!(peers[0].host, "this Mac");
+    fn loopback_is_this_computer_without_a_lookup() {
+        let peers = attach(&[tcp(
+            "127.0.0.1:40000",
+            Some("127.0.0.1:443"),
+            NetState::Established,
+            None,
+        )]);
+        assert_eq!(peers[0].host, names::LOOPBACK);
         assert_eq!(peers[0].address, "127.0.0.1");
         assert!(!peers[0].inbound);
     }

@@ -5,6 +5,29 @@ use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+/// Label for this machine's own addresses.
+pub(crate) const LOOPBACK: &str = if cfg!(target_os = "macos") {
+    "this Mac"
+} else {
+    "this computer"
+};
+
+/// Reverse-DNS worker threads.
+const WORKERS: usize = 2;
+
+/// Where a displayed host name came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NameSource {
+    /// A fixed label: this computer or the local link.
+    Local,
+    /// A cached reverse DNS (PTR) answer.
+    ReverseDns,
+    /// The operator of a published address range.
+    Owner,
+    /// No name is known; the address itself is shown.
+    Address,
+}
+
 struct Hit {
     name: Option<String>,
     at: Instant,
@@ -20,14 +43,16 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 /// Display name. Starts a background lookup when the address is still numeric.
 pub(super) fn present(host: &str) -> String {
-    if let Some(label) = literal(host) {
-        return label;
+    match host.parse::<IpAddr>() {
+        Ok(ip) => present_ip(ip),
+        Err(_) => host.to_owned(),
     }
-    let Ok(ip) = host.parse::<IpAddr>() else {
-        return host.to_owned();
-    };
+}
+
+/// Display name of an address, as [`present`].
+pub(super) fn present_ip(ip: IpAddr) -> String {
     if let Some(label) = literal_ip(ip) {
-        return label;
+        return label.to_owned();
     }
     if let Some(name) = cached_name(ip) {
         return name;
@@ -38,16 +63,26 @@ pub(super) fn present(host: &str) -> String {
         .unwrap_or_else(|| ip.to_string())
 }
 
-fn literal(host: &str) -> Option<String> {
-    host.parse::<IpAddr>().ok().and_then(literal_ip)
+/// Which source the current display name of `ip` comes from. Never starts a lookup.
+#[must_use]
+pub fn name_source(ip: IpAddr) -> NameSource {
+    if literal_ip(ip).is_some() {
+        NameSource::Local
+    } else if cached_name(ip).is_some() {
+        NameSource::ReverseDns
+    } else if super::nets::owner(ip).is_some() {
+        NameSource::Owner
+    } else {
+        NameSource::Address
+    }
 }
 
-fn literal_ip(ip: IpAddr) -> Option<String> {
+fn literal_ip(ip: IpAddr) -> Option<&'static str> {
     if ip.is_loopback() {
-        return Some("this Mac".to_owned());
+        return Some(LOOPBACK);
     }
     if link_local(ip) {
-        return Some("local link".to_owned());
+        return Some("local link");
     }
     None
 }
@@ -73,10 +108,12 @@ fn enqueue(ip: IpAddr) {
         return;
     };
     let state = guard.get_or_insert_with(|| {
-        std::thread::Builder::new()
-            .name("sweeploom-ptr".into())
-            .spawn(worker)
-            .ok();
+        for _ in 0..WORKERS {
+            std::thread::Builder::new()
+                .name("sweeploom-ptr".into())
+                .spawn(worker)
+                .ok();
+        }
         State {
             cache: HashMap::new(),
             queue: Vec::new(),
@@ -99,6 +136,8 @@ fn fresh(hit: &Hit) -> bool {
 }
 
 fn worker() {
+    #[cfg(windows)]
+    super::names_win::init();
     loop {
         let next = STATE
             .lock()
@@ -124,73 +163,23 @@ fn worker() {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-fn lookup(_ip: IpAddr) -> Option<String> {
-    None
+fn lookup(ip: IpAddr) -> Option<String> {
+    #[cfg(windows)]
+    let raw = super::names_win::lookup(ip);
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let raw = super::names_unix::lookup(ip);
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    let raw: Option<String> = None;
+    clean(raw?)
 }
 
-#[cfg(target_os = "macos")]
-fn lookup(ip: IpAddr) -> Option<String> {
-    let (buf, len) = sockaddr(ip)?;
-    let mut host = [0_u8; 256];
-    let rc = unsafe {
-        getnameinfo(
-            buf.as_ptr(),
-            len,
-            host.as_mut_ptr(),
-            host.len() as u32,
-            std::ptr::null_mut(),
-            0,
-            4,
-        )
-    };
-    if rc != 0 {
-        return None;
-    }
-    let end = host
-        .iter()
-        .position(|byte| *byte == 0)
-        .unwrap_or(host.len());
-    let name = std::str::from_utf8(&host[..end])
-        .ok()?
-        .trim_end_matches('.');
+/// Trim the root dot; numeric answers are not names.
+pub(crate) fn clean(raw: String) -> Option<String> {
+    let name = raw.trim_end_matches('.');
     if name.is_empty() || name.parse::<IpAddr>().is_ok() {
         return None;
     }
     Some(name.to_owned())
-}
-
-#[cfg(target_os = "macos")]
-fn sockaddr(ip: IpAddr) -> Option<([u8; 28], u32)> {
-    let mut buf = [0_u8; 28];
-    match ip {
-        IpAddr::V4(addr) => {
-            buf[0] = 16;
-            buf[1] = 2;
-            buf[4..8].copy_from_slice(&addr.octets());
-            Some((buf, 16))
-        }
-        IpAddr::V6(addr) => {
-            buf[0] = 28;
-            buf[1] = 30;
-            buf[8..24].copy_from_slice(&addr.octets());
-            Some((buf, 28))
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-#[link(name = "c")]
-unsafe extern "C" {
-    fn getnameinfo(
-        sa: *const u8,
-        salen: u32,
-        host: *mut u8,
-        hostlen: u32,
-        serv: *mut u8,
-        servlen: u32,
-        flags: i32,
-    ) -> i32;
 }
 
 #[cfg(test)]
@@ -199,10 +188,35 @@ mod tests {
 
     #[test]
     fn special_addresses_do_not_start_a_lookup() {
-        assert_eq!(present("127.0.0.1"), "this Mac");
-        assert_eq!(present("::1"), "this Mac");
+        assert_eq!(present("127.0.0.1"), LOOPBACK);
+        assert_eq!(present("::1"), LOOPBACK);
         assert_eq!(present("fe80::1"), "local link");
         assert_eq!(present("169.254.1.1"), "local link");
         assert_eq!(present("api.example"), "api.example");
+        assert_eq!(name_source("127.0.0.1".parse().unwrap()), NameSource::Local);
+    }
+
+    #[test]
+    fn loopback_label_per_os() {
+        let expected = if cfg!(target_os = "macos") {
+            "this Mac"
+        } else {
+            "this computer"
+        };
+        assert_eq!(LOOPBACK, expected);
+    }
+
+    #[test]
+    fn owner_ranges_and_bare_addresses_name_their_source() {
+        assert_eq!(name_source("17.1.2.3".parse().unwrap()), NameSource::Owner);
+        assert_eq!(
+            name_source("192.0.2.7".parse().unwrap()),
+            NameSource::Address
+        );
+        assert_eq!(
+            clean("example.com.".to_owned()).as_deref(),
+            Some("example.com")
+        );
+        assert_eq!(clean("10.0.0.1".to_owned()), None);
     }
 }
