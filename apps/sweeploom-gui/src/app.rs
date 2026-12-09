@@ -127,6 +127,7 @@ pub struct SweepLoomApp {
     pub(crate) advisory_error: Option<String>,
     pub(crate) advisory_rx: Option<Receiver<Result<sweeploom_osv::Report, String>>>,
     pub(crate) vault: crate::screens::VaultScreen,
+    pub(crate) quick_fill: crate::quick_fill::QuickFill,
 }
 
 impl SweepLoomApp {
@@ -184,6 +185,8 @@ impl eframe::App for SweepLoomApp {
             self.enter_background(ctx);
         }
         self.handle_tray(ctx);
+        // Before the hidden early return: the hotkey works with the window hidden.
+        self.quick_fill_frame(ctx);
         if self.stay_background(ctx) {
             self.poll_live(ctx);
             self.poll_native();

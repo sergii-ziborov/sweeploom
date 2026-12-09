@@ -63,38 +63,27 @@ impl SweepLoomApp {
             self.leave_background(ctx);
             return false;
         }
-        let wait = if self.tray.is_some() {
-            Duration::from_secs(3)
-        } else {
-            Duration::from_secs(60)
-        };
-        if self.last_quiet.elapsed() >= wait {
+        if !(self.tray.is_some() && self.prefs.tray_meter) {
+            // Deep idle: no sampling. Tray clicks and the Quick fill hotkey wake
+            // the loop through `request_repaint`.
+            ctx.request_repaint_after(Duration::from_secs(60));
+            return true;
+        }
+        if self.last_quiet.elapsed() >= Duration::from_secs(3) {
             publish_meter(self);
             self.last_quiet = Instant::now();
         }
-        ctx.request_repaint_after(if self.tray.is_some() {
-            Duration::from_millis(200)
-        } else {
-            Duration::from_secs(60)
-        });
+        ctx.request_repaint_after(Duration::from_millis(200));
         true
     }
 }
 
 fn publish_meter(app: &mut crate::app::SweepLoomApp) {
-    let Some(sampler) = app.sampler.as_mut() else {
+    let (Some(sampler), Some(handle)) = (app.sampler.as_mut(), &app.tray) else {
         return;
     };
-    let (cpu, memory) = if app.tray.is_some() {
-        sampler.quiet_meter()
-    } else {
-        sampler.pump_quiet();
-        return;
-    };
-    let title = meter_title(cpu, memory.used_bytes);
-    if let Some(handle) = &app.tray {
-        crate::tray::set_meter(handle, &title);
-    }
+    let (cpu, memory) = sampler.quiet_meter();
+    crate::tray::set_meter(handle, &meter_title(cpu, memory.used_bytes));
 }
 
 /// Menu-bar label: machine CPU share and RAM in use.

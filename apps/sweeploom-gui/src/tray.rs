@@ -188,6 +188,11 @@ mod native {
         let _ = tray._icon.set_tooltip(Some(format!("SweepLoom · {title}")));
     }
 
+    /// Hover text for the icon.
+    pub fn set_tooltip(tray: &TrayIconHandle, text: &str) {
+        let _ = tray._icon.set_tooltip(Some(text));
+    }
+
     /// Forward tray/menu clicks into the GUI event loop.
     pub fn install_wake(ctx: eframe::egui::Context) {
         let _ = bridge().wake.set(ctx);
@@ -205,7 +210,7 @@ mod native {
 }
 
 #[cfg(any(windows, target_os = "macos"))]
-pub use native::{TrayIconHandle, create, install_wake, poll, set_meter};
+pub use native::{TrayIconHandle, create, install_wake, poll, set_meter, set_tooltip};
 
 #[cfg(not(any(windows, target_os = "macos")))]
 /// Placeholder when the OS has no tray backend.
@@ -230,6 +235,10 @@ pub fn install_wake(_ctx: eframe::egui::Context) {}
 #[cfg(not(any(windows, target_os = "macos")))]
 /// No menu bar text on this OS.
 pub fn set_meter(_tray: &TrayIconHandle, _title: &str) {}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+/// No tray on this OS.
+pub fn set_tooltip(_tray: &TrayIconHandle, _text: &str) {}
 
 #[cfg(test)]
 mod tests {

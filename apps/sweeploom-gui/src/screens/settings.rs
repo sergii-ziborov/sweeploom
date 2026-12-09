@@ -8,6 +8,8 @@ use crate::prefs::{PowerMode, SCALE_CHOICES, ThemeMode};
 use crate::tray;
 use crate::widgets::{self, page_title};
 
+#[path = "settings_fill.rs"]
+mod fill;
 #[path = "settings_marks.rs"]
 mod marks;
 
@@ -30,6 +32,7 @@ pub fn ui_settings(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         ui.vertical(|ui| {
             ui.set_width(column);
             background(app, ui);
+            fill::section(app, ui);
             about(app, ui);
             super::settings_about::edition(ui);
         });
@@ -40,6 +43,7 @@ fn stack(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     appearance(app, ui);
     power(app, ui);
     background(app, ui);
+    fill::section(app, ui);
     about(app, ui);
     super::settings_about::edition(ui);
 }

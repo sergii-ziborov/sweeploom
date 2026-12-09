@@ -1,17 +1,48 @@
-//! Token clipboard. The secret is cleared after 30 seconds if it is still there.
+//! Secret clipboard. The text is cleared after 30 seconds if it is still there.
 //! Passkey private keys are never copied. The secret is not written into the note.
+//! Vault tokens and Quick fill passwords share [`Hold`].
 
 use std::time::{Duration, Instant};
 
 use sweeploom_vault::Layout;
+use zeroize::Zeroizing;
 
 use super::VaultScreen;
 
 const CLEAR_AFTER: Duration = Duration::from_secs(30);
 
-pub(super) struct Hold {
-    secret: String,
+/// A secret on the clipboard and the moment it should be cleared.
+pub(crate) struct Hold {
+    secret: Zeroizing<String>,
     until: Instant,
+}
+
+impl Hold {
+    /// Put `secret` on the clipboard and start the 30 second timer.
+    pub(crate) fn copy(secret: &str) -> Result<Self, String> {
+        let mut board =
+            arboard::Clipboard::new().map_err(|_| "Could not use the clipboard.".to_owned())?;
+        set_secret(&mut board, secret).map_err(|_| "Could not use the clipboard.".to_owned())?;
+        Ok(Self {
+            secret: Zeroizing::new(secret.to_owned()),
+            until: Instant::now() + CLEAR_AFTER,
+        })
+    }
+
+    /// True once the 30 seconds are over.
+    pub(crate) fn due(&self) -> bool {
+        Instant::now() >= self.until
+    }
+
+    /// Time left before the clipboard is cleared.
+    pub(crate) fn remaining(&self) -> Duration {
+        self.until.saturating_duration_since(Instant::now())
+    }
+
+    /// Clear the clipboard if it still holds this secret. False when it changed.
+    pub(crate) fn release(self) -> bool {
+        clear_if_same(&self.secret)
+    }
 }
 
 /// First field when the row is a token. Passkey rows return none.
@@ -26,14 +57,26 @@ pub(crate) fn token_name(row: &str) -> Option<&str> {
 }
 
 pub(super) fn copy_token(screen: &mut VaultScreen, name: &str) {
-    let secret = match load_secret(name) {
+    copy_with(screen, name, load_secret);
+}
+
+pub(super) fn copy_login(screen: &mut VaultScreen, name: &str) {
+    copy_with(screen, name, load_password);
+}
+
+fn copy_with(
+    screen: &mut VaultScreen,
+    name: &str,
+    load: fn(&str) -> Result<Zeroizing<String>, String>,
+) {
+    let secret = match load(name) {
         Ok(secret) => secret,
         Err(message) => {
             screen.error = Some(message);
             return;
         }
     };
-    match hold_secret(&secret) {
+    match Hold::copy(&secret) {
         Ok(hold) => {
             screen.clip = Some(hold);
             screen.error = None;
@@ -44,14 +87,13 @@ pub(super) fn copy_token(screen: &mut VaultScreen, name: &str) {
 }
 
 pub(super) fn poll(screen: &mut VaultScreen) {
-    let expired = screen.clip.as_ref().is_some_and(due);
-    if !expired {
+    if !screen.clip.as_ref().is_some_and(Hold::due) {
         return;
     }
     let Some(hold) = screen.clip.take() else {
         return;
     };
-    screen.note = if clear_if_same(&hold.secret) {
+    screen.note = if hold.release() {
         "Clipboard cleared.".to_owned()
     } else {
         "Clipboard left unchanged.".to_owned()
@@ -60,32 +102,53 @@ pub(super) fn poll(screen: &mut VaultScreen) {
 
 pub(super) fn discard(screen: &mut VaultScreen) {
     if let Some(hold) = screen.clip.take() {
-        clear_if_same(&hold.secret);
+        hold.release();
     }
 }
 
-fn due(hold: &Hold) -> bool {
-    Instant::now() >= hold.until
-}
-
-fn load_secret(name: &str) -> Result<String, String> {
+fn load_secret(name: &str) -> Result<Zeroizing<String>, String> {
     let (folder, dek) = Layout::current()
         .load_session()
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "vault is locked".to_owned())?;
-    sweeploom_vault::token(&folder, &dek, name).map_err(|error| error.to_string())
+    sweeploom_vault::token(&folder, &dek, name)
+        .map(Zeroizing::new)
+        .map_err(|error| error.to_string())
 }
 
-fn hold_secret(secret: &str) -> Result<Hold, String> {
-    let mut board =
-        arboard::Clipboard::new().map_err(|_| "Could not use the clipboard.".to_owned())?;
+fn load_password(name: &str) -> Result<Zeroizing<String>, String> {
+    let (folder, dek) = Layout::current()
+        .load_session()
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "vault is locked".to_owned())?;
+    sweeploom_vault::login(&folder, &dek, name)
+        .map(|login| login.password)
+        .map_err(|error| error.to_string())
+}
+
+/// Put a secret on the clipboard, kept out of clipboard history and cloud sync.
+#[cfg(windows)]
+fn set_secret(board: &mut arboard::Clipboard, secret: &str) -> Result<(), arboard::Error> {
+    use arboard::SetExtWindows;
     board
-        .set_text(secret)
-        .map_err(|_| "Could not use the clipboard.".to_owned())?;
-    Ok(Hold {
-        secret: secret.to_owned(),
-        until: Instant::now() + CLEAR_AFTER,
-    })
+        .set()
+        .exclude_from_history()
+        .exclude_from_cloud()
+        .exclude_from_monitoring()
+        .text(secret)
+}
+
+/// Put a secret on the clipboard, kept out of third-party clipboard history.
+#[cfg(target_os = "macos")]
+fn set_secret(board: &mut arboard::Clipboard, secret: &str) -> Result<(), arboard::Error> {
+    use arboard::SetExtApple;
+    board.set().exclude_from_history().text(secret)
+}
+
+/// Put a secret on the clipboard.
+#[cfg(not(any(windows, target_os = "macos")))]
+fn set_secret(board: &mut arboard::Clipboard, secret: &str) -> Result<(), arboard::Error> {
+    board.set_text(secret)
 }
 
 fn clear_if_same(secret: &str) -> bool {
@@ -116,6 +179,7 @@ mod tests {
     fn copy_is_token_rows_only() {
         assert_eq!(token_name("openai  token"), Some("openai"));
         assert_eq!(token_name("site  passkey  example.com"), None);
+        assert_eq!(token_name("login  login"), None);
         assert_eq!(token_name("token"), None);
     }
 

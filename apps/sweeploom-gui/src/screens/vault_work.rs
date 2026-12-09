@@ -10,6 +10,8 @@ use sweeploom_vault::Layout;
 mod clip;
 #[path = "vault_jobs.rs"]
 mod jobs;
+#[path = "vault_logins_state.rs"]
+mod logins;
 #[path = "vault_poll.rs"]
 mod poll;
 
@@ -17,7 +19,7 @@ mod poll;
 #[path = "vault_ui_tests.rs"]
 mod ui_tests;
 
-pub(crate) use clip::token_name;
+pub(crate) use clip::{Hold as ClipHold, token_name};
 
 /// Form state for the Vault screen.
 #[derive(Default)]
@@ -53,6 +55,8 @@ pub struct VaultScreen {
     watch_stop: Option<Sender<()>>,
     watch_rx: Option<Receiver<String>>,
     clip: Option<clip::Hold>,
+    /// Stored logins and their form.
+    pub(crate) logins: logins::LoginsState,
 }
 
 enum Job {
@@ -78,6 +82,10 @@ enum Job {
     UnlockPrf {
         folder: PathBuf,
     },
+    Login(logins::Save),
+    Remove {
+        name: String,
+    },
 }
 
 struct Snap {
@@ -87,6 +95,8 @@ struct Snap {
     pins: Vec<String>,
     clear_pass: bool,
     clear_secret: bool,
+    logins: Vec<sweeploom_vault::LoginView>,
+    clear_login: bool,
 }
 
 enum Outcome {
@@ -110,7 +120,13 @@ impl VaultScreen {
         self.pins = jobs::pin_lines().unwrap_or_default();
         if let Some((folder, dek)) = Layout::current().load_session().ok().flatten() {
             self.items = jobs::item_lines(&folder, &dek).unwrap_or_default();
+            self.logins.views = sweeploom_vault::logins(&folder, &dek).unwrap_or_default();
         }
+    }
+
+    /// Re-read the session and rows on the next frame.
+    pub(crate) fn reload(&mut self) {
+        self.loaded = false;
     }
 
     /// True while create, unlock, or sync is still running.
@@ -175,6 +191,7 @@ impl VaultScreen {
         self.items.clear();
         self.passphrase.clear();
         self.token_secret.clear();
+        self.logins.clear();
         self.note = "Vault locked.".to_owned();
         self.error = None;
     }

@@ -125,6 +125,34 @@ pub struct Prefs {
     /// CPU and disk-walk cap. Missing in older files, so it defaults.
     #[serde(default)]
     pub power: PowerMode,
+    /// Global hotkey that types a vault login into the window in front.
+    #[serde(default = "yes")]
+    pub quick_fill: bool,
+    /// Hotkey text such as `Ctrl+Alt+P`.
+    #[serde(default = "default_hotkey")]
+    pub quick_fill_hotkey: String,
+    /// Skip the picker when exactly one login matches the window.
+    #[serde(default = "yes")]
+    pub fill_single_directly: bool,
+    /// Keep sampling CPU and RAM for the tray label while hidden.
+    #[serde(default = "default_meter")]
+    pub tray_meter: bool,
+}
+
+/// Default hotkey text.
+pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+P";
+
+const fn yes() -> bool {
+    true
+}
+
+fn default_hotkey() -> String {
+    DEFAULT_HOTKEY.to_owned()
+}
+
+/// The meter is the macOS menu-bar label. Elsewhere it only costs wakeups.
+const fn default_meter() -> bool {
+    cfg!(target_os = "macos")
 }
 
 impl Default for Prefs {
@@ -134,6 +162,10 @@ impl Default for Prefs {
             ui_scale: 1.0,
             tray_enabled: true,
             power: PowerMode::Balanced,
+            quick_fill: true,
+            quick_fill_hotkey: default_hotkey(),
+            fill_single_directly: true,
+            tray_meter: default_meter(),
         }
     }
 }
@@ -182,78 +214,5 @@ pub const SCALE_CHOICES: &[(&str, f32)] = &[
 ];
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn round_trip_json() {
-        let root = std::env::temp_dir().join(format!("sweeploom-prefs-{}", std::process::id()));
-        let _ = fs::create_dir_all(&root);
-        let path = root.join("prefs.json");
-        let prefs = Prefs {
-            theme: ThemeMode::Light,
-            ui_scale: 1.15,
-            tray_enabled: false,
-            power: PowerMode::Low,
-        };
-        prefs.save(&path);
-        let loaded = Prefs::load(&path);
-        let _ = fs::remove_dir_all(&root);
-        assert_eq!(loaded.theme, ThemeMode::Light);
-        assert!((loaded.ui_scale - 1.15).abs() < f32::EPSILON);
-        assert!(!loaded.tray_enabled);
-        assert_eq!(loaded.power, PowerMode::Low);
-    }
-
-    #[test]
-    fn missing_power_keeps_theme_and_defaults_to_balanced() {
-        let json = r#"{"theme":"light","ui_scale":1.3,"tray_enabled":false}"#;
-        let prefs: Prefs = serde_json::from_str(json).unwrap();
-        assert_eq!(prefs.theme, ThemeMode::Light);
-        assert!(!prefs.tray_enabled);
-        assert_eq!(prefs.power, PowerMode::Balanced);
-    }
-
-    #[test]
-    fn unknown_power_does_not_reset_prefs() {
-        let json = r#"{"theme":"dark","ui_scale":1.0,"tray_enabled":true,"power":"turbo"}"#;
-        let prefs: Prefs = serde_json::from_str(json).unwrap();
-        assert_eq!(prefs.theme, ThemeMode::Dark);
-        assert!(prefs.tray_enabled);
-        assert_eq!(prefs.power, PowerMode::Balanced);
-    }
-
-    #[test]
-    fn cyberpunk_round_trips_without_resetting_power() {
-        let json = r#"{"theme":"cyberpunk","ui_scale":1.0,"tray_enabled":true,"power":"low"}"#;
-        let prefs: Prefs = serde_json::from_str(json).unwrap();
-        assert_eq!(prefs.theme, ThemeMode::Cyberpunk);
-        assert_eq!(prefs.theme.label(), "Cyberpunk");
-        assert_eq!(prefs.power, PowerMode::Low);
-    }
-
-    #[test]
-    fn power_modes_cap_sampling_repaints_and_folder_walks() {
-        assert_eq!(PowerMode::Low.sample_interval(), Duration::from_secs(8));
-        assert_eq!(PowerMode::Low.repaint_interval(), Duration::from_secs(2));
-        assert_eq!(PowerMode::Low.measure_batch(), 1);
-        assert!(PowerMode::Low.measures_on_projects_only());
-        assert_eq!(
-            PowerMode::Balanced.sample_interval(),
-            Duration::from_secs(3)
-        );
-        assert_eq!(
-            PowerMode::Balanced.repaint_interval(),
-            Duration::from_secs(1)
-        );
-        assert_eq!(PowerMode::Balanced.measure_batch(), 1);
-        assert!(PowerMode::Balanced.measures_on_projects_only());
-        assert_eq!(PowerMode::High.sample_interval(), Duration::from_secs(1));
-        assert_eq!(
-            PowerMode::High.repaint_interval(),
-            Duration::from_millis(200)
-        );
-        assert_eq!(PowerMode::High.measure_batch(), 8);
-        assert!(!PowerMode::High.measures_on_projects_only());
-    }
-}
+#[path = "prefs_tests.rs"]
+mod tests;

@@ -213,6 +213,18 @@ mod tests {
         );
         assert!(refused.contains("invalid arguments"), "{refused}");
         assert!(!refused.contains("super-secret-token"));
+        let input = sweeploom_vault::LoginInput {
+            username: "ada".to_owned(),
+            password: zeroize::Zeroizing::new("login-secret-pw".to_owned()),
+            targets: Vec::new(),
+            sequence: None,
+        };
+        sweeploom_vault::put_login(&folder, &dek, "site", &input, false).unwrap();
+        let login = call_tool(
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"vault_token","arguments":{"name":"site"}}}"#,
+        );
+        assert!(login.contains("not a token"), "{login}");
+        assert!(!login.contains("login-secret-pw"));
         let _ = std::fs::remove_dir_all(root);
     }
 

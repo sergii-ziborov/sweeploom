@@ -10,7 +10,7 @@ use sweeploom_vault::{
     sync_pins, unlock_platform_prf, vault_file,
 };
 
-use super::{Job, Outcome, Snap, VaultScreen};
+use super::{Job, Outcome, Snap, VaultScreen, logins};
 
 pub(super) fn folder_of(text: &str) -> Option<PathBuf> {
     let trimmed = text.trim();
@@ -44,6 +44,8 @@ pub(super) fn execute(job: Job) -> Outcome {
         Job::Sync => sync_all(),
         Job::BindPrf => bind_passkey(),
         Job::UnlockPrf { folder } => open_passkey(&folder),
+        Job::Login(save) => logins::save(save),
+        Job::Remove { name } => logins::remove(&name),
     };
     match result {
         Ok(snap) => Outcome::Ready(snap),
@@ -57,6 +59,7 @@ pub(super) fn item_lines(
 ) -> sweeploom_vault::Result<Vec<String>> {
     Ok(items(folder, dek)?
         .into_iter()
+        .filter(|item| item.kind != "login")
         .map(|item| match item.rp_id {
             Some(rp) => format!("{}  {}  {rp}", item.name, item.kind),
             None => format!("{}  {}", item.name, item.kind),
@@ -147,7 +150,11 @@ fn sync_all() -> sweeploom_vault::Result<Snap> {
     finish_note(note, false, false)
 }
 
-fn finish(note: &str, clear_pass: bool, clear_secret: bool) -> sweeploom_vault::Result<Snap> {
+pub(super) fn finish(
+    note: &str,
+    clear_pass: bool,
+    clear_secret: bool,
+) -> sweeploom_vault::Result<Snap> {
     finish_note(note.to_owned(), clear_pass, clear_secret)
 }
 
@@ -162,17 +169,24 @@ fn finish_note(
         .map(|(folder, dek)| item_lines(folder, dek))
         .transpose()?
         .unwrap_or_default();
+    let opened_logins = opened
+        .as_ref()
+        .map(|(folder, dek)| sweeploom_vault::logins(folder, dek))
+        .transpose()?
+        .unwrap_or_default();
     Ok(Snap {
         note,
         unlocked: opened.is_some(),
         items: rows,
         pins: pin_lines()?,
+        logins: opened_logins,
         clear_pass,
         clear_secret,
+        clear_login: false,
     })
 }
 
-fn session() -> sweeploom_vault::Result<(PathBuf, sweeploom_vault::Dek)> {
+pub(super) fn session() -> sweeploom_vault::Result<(PathBuf, sweeploom_vault::Dek)> {
     Layout::current()
         .load_session()?
         .ok_or(sweeploom_vault::Error::Locked)

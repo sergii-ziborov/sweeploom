@@ -39,6 +39,8 @@ sweeploom-ai = { workspace = true }
 sweeploom-browser = { workspace = true }
 sweeploom-macos = { workspace = true }
 sweeploom-vault = { workspace = true }
+sweeploom-autofill = { workspace = true }
+zeroize = { version = "1.8.2", features = ["alloc"] }
 sweeploom-workstation = { workspace = true }
 weavatrix-git = { workspace = true, optional = true }
 crossbeam-channel = { workspace = true }
@@ -52,3 +54,4 @@ serde_json = { workspace = true }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon = { version = "0.24", default-features = false }
+global-hotkey = { version = "0.11", default-features = false }

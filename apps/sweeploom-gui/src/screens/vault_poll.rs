@@ -61,6 +61,11 @@ fn apply(screen: &mut VaultScreen, snap: super::Snap) {
     screen.unlocked = snap.unlocked;
     screen.items = snap.items;
     screen.pins = snap.pins;
+    screen.logins.views = snap.logins;
+    screen.logins.confirm = None;
+    if snap.clear_login {
+        screen.logins.form = Default::default();
+    }
     screen.error = None;
     screen.job = None;
 }

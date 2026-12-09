@@ -173,6 +173,8 @@ and the argument table:
 [docs/MCP-CHATS.md](docs/MCP-CHATS.md). Codex plugin (MCP + skills):
 [docs/PLUGIN.md](docs/PLUGIN.md).
 
+Tired of typing passwords? Quick fill types a vault login into the window in front, in apps and browsers, from a hotkey: [docs/QUICK-FILL.md](docs/QUICK-FILL.md).
+
 ## Safety model
 
 Generated cleanup — CLI, MCP, and the app's Cleanup → Project output — is always
@@ -229,6 +231,7 @@ and [docs/BENCHMARKS-LIVE.md](docs/BENCHMARKS-LIVE.md).
 | [LIBRARY-WORKSTATION.md](docs/LIBRARY-WORKSTATION.md) | Host load and space summary for embedding apps |
 | [SAFETY.md](docs/SAFETY.md) | Safety model, what the classes mean, MCP gate |
 | [CLEANUP.md](docs/CLEANUP.md) | Desktop Cleanup sources and actions |
+| [QUICK-FILL.md](docs/QUICK-FILL.md) | Vault logins and the hotkey that types them into other windows |
 | [MACOS.md](docs/MACOS.md) | Signed macOS app bundle; Mac App Store edition |
 | [BROWSER.md](docs/BROWSER.md) | Browser companion: install, what it sends, tab actions |
 | [BENCHMARKS.md](docs/BENCHMARKS.md) | With vs without: token tax, classify, live agents, MCP gate |

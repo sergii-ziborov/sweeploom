@@ -46,6 +46,7 @@ mod settings_about;
 mod simulator;
 mod storage;
 mod vault;
+mod vault_logins;
 mod vault_work;
 
 pub use advisories::ui_advisories;
@@ -67,6 +68,7 @@ pub use sessions::ui_sessions;
 pub use settings::ui_settings;
 pub use storage::ui_storage;
 pub use vault::ui_vault;
+pub(crate) use vault_work::ClipHold;
 pub use vault_work::VaultScreen;
 
 #[cfg(test)]

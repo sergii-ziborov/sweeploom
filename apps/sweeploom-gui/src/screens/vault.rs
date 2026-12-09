@@ -25,6 +25,7 @@ pub fn ui_vault(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     status(app, ui);
     if app.vault.unlocked {
         items_block(app, ui);
+        super::vault_logins::logins_block(app, ui);
         pin_block(app, ui);
     }
 }

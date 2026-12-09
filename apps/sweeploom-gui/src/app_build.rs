@@ -109,6 +109,7 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         scan_hint: String::new(),
         ai_offers: None,
         ai_listing: false,
+        quick_fill: crate::quick_fill::QuickFill::new(&b.prefs),
         prefs: b.prefs,
         folder_access: b.folder_access,
         hidden: false,

@@ -1,6 +1,7 @@
 //! One JSON file in the chosen folder. Header is KDF data. Body is ciphertext.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -37,7 +38,7 @@ impl Dek {
 pub struct ItemView {
     /// Stable name inside this vault.
     pub name: String,
-    /// `token` or `passkey`.
+    /// `token`, `login` or `passkey`.
     pub kind: String,
     /// Passkey relying party, when this row is a passkey.
     pub rp_id: Option<String>,
@@ -65,7 +66,7 @@ pub struct PasskeyCreated {
 }
 
 #[path = "store_body.rs"]
-mod body;
+pub(crate) mod body;
 
 /// Path of the vault file inside `folder`.
 #[must_use]
@@ -140,6 +141,7 @@ pub fn put_token(folder: &Path, dek: &Dek, name: &str, secret: &str) -> Result<(
             name: name.to_owned(),
             token: Some(secret.to_owned()),
             passkey: None,
+            login: None,
         });
         Ok(())
     })
@@ -178,6 +180,7 @@ pub fn create_passkey(
             name: name.to_owned(),
             token: None,
             passkey: Some(stored),
+            login: None,
         });
         Ok(())
     })?;
@@ -193,6 +196,8 @@ pub fn items(folder: &Path, dek: &Dek) -> Result<Vec<ItemView>> {
             name: item.name,
             kind: if item.token.is_some() {
                 "token"
+            } else if item.login.is_some() {
+                "login"
             } else {
                 "passkey"
             }
@@ -233,11 +238,15 @@ pub fn sign_passkey(folder: &Path, dek: &Dek, name: &str, message: &[u8]) -> Res
     passkey::sign(&pkcs8, message)
 }
 
-fn mutate(
+/// One writer at a time inside this process: the GUI has several workers.
+static BUSY: Mutex<()> = Mutex::new(());
+
+pub(crate) fn mutate(
     folder: &Path,
     dek: &Dek,
     change: impl FnOnce(&mut Vec<Record>) -> Result<()>,
 ) -> Result<()> {
+    let _guard = BUSY.lock().unwrap_or_else(PoisonError::into_inner);
     let mut records = load(folder, dek)?;
     change(&mut records.items)?;
     let plain = serde_json::to_vec(&records).map_err(|error| Error::Bad(error.to_string()))?;
@@ -248,7 +257,7 @@ fn mutate(
     body::write_file(&vault_file(folder), &file)
 }
 
-fn load(folder: &Path, dek: &Dek) -> Result<Records> {
+pub(crate) fn load(folder: &Path, dek: &Dek) -> Result<Records> {
     let file = body::read_file(folder)?;
     let plain = crypto::open(
         dek.as_bytes(),

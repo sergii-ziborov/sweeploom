@@ -11,6 +11,7 @@
 mod consent;
 mod crypto;
 mod files;
+mod login;
 mod passkey;
 mod pins;
 mod prf_sheet;
@@ -22,6 +23,9 @@ mod store;
 
 pub use consent::{Pending, approve, deny, pending, submit, wait};
 pub use crypto::KdfParams;
+pub use login::{
+    Login, LoginInput, LoginView, add_login_target, login, logins, put_login, remove_item,
+};
 pub use pins::{PinView, SyncBatch, format_report, list_pins, store_pin, sync_pins};
 pub use prf_sheet::{PrfOverride, bind_platform_prf, set_prf_override, unlock_platform_prf};
 pub use session::{Layout, set_app_data_override};
@@ -50,6 +54,9 @@ pub enum Error {
     /// The named item is not a token.
     #[error("item {0} is not a token")]
     NotToken(String),
+    /// The named item is not a login.
+    #[error("item {0} is not a login")]
+    NotLogin(String),
     /// The named item is not a passkey.
     #[error("item {0} is not a passkey")]
     NotPasskey(String),

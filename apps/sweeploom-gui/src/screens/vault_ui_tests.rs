@@ -4,13 +4,14 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use sweeploom_vault::{
-    KdfParams, PrfOverride, create_with, set_app_data_override, set_prf_override,
+    KdfParams, Layout, PrfOverride, create_with, set_app_data_override, set_prf_override,
 };
 
 use super::VaultScreen;
 
 const SECRET: &str = "gui-secret-value";
 const BODY: &str = "gui-pin-body";
+const LOGIN_PASSWORD: &str = "gui-login-password";
 
 struct Clean(PathBuf);
 
@@ -51,6 +52,7 @@ fn screen_opens_stores_syncs_and_binds_passkey() {
     assert!(screen.passphrase.is_empty());
 
     store_pin_sync(&mut screen, &root, &folder);
+    login_flow(&mut screen, &folder);
     bind_and_reopen(&mut screen, &root);
 }
 
@@ -94,6 +96,57 @@ fn store_pin_sync(screen: &mut VaultScreen, root: &Path, folder: &Path) {
     assert!(!idx.windows(BODY.len()).any(|part| part == BODY.as_bytes()));
 }
 
+fn ok(screen: &VaultScreen) {
+    assert!(
+        screen.error.is_none(),
+        "{}",
+        screen.error.as_deref().unwrap_or("")
+    );
+}
+
+fn login_flow(screen: &mut VaultScreen, folder: &Path) {
+    let form = &mut screen.logins.form;
+    form.name = "work-vpn".to_owned();
+    form.username = "me".to_owned();
+    form.password = LOGIN_PASSWORD.to_owned();
+    form.used_in = "app:FortiClient.exe, site:vpn.example.com".to_owned();
+    form.press_enter = true;
+    screen.save_login();
+    wait(screen);
+    ok(screen);
+    assert!(screen.logins.form.name.is_empty() && screen.logins.form.password.is_empty());
+    let view = screen.logins.views[0].clone();
+    assert_eq!(view.targets.len(), 2);
+    assert_eq!(
+        view.sequence.as_deref(),
+        Some(super::logins::ENTER_SEQUENCE)
+    );
+    assert!(!screen.items.iter().any(|row| row.contains("work-vpn")));
+    assert!(!screen.note.contains(LOGIN_PASSWORD));
+
+    // Editing with an empty password keeps the stored one.
+    screen.edit_login(&view);
+    assert!(screen.logins.form.password.is_empty());
+    screen.logins.form.username = "me2".to_owned();
+    screen.save_login();
+    wait(screen);
+    ok(screen);
+    let (dir, dek) = Layout::current().load_session().unwrap().unwrap();
+    let stored = sweeploom_vault::login(&dir, &dek, "work-vpn").unwrap();
+    assert_eq!(stored.username, "me2");
+    assert_eq!(stored.password.as_str(), LOGIN_PASSWORD);
+    let raw = std::fs::read(folder.join("vault.slv.json")).unwrap();
+    assert!(
+        !raw.windows(LOGIN_PASSWORD.len())
+            .any(|part| part == LOGIN_PASSWORD.as_bytes())
+    );
+    assert!(sweeploom_vault::token(&dir, &dek, "work-vpn").is_err());
+
+    screen.remove_item("work-vpn");
+    wait(screen);
+    ok(screen);
+    assert!(screen.logins.views.is_empty());
+}
 fn bind_and_reopen(screen: &mut VaultScreen, root: &Path) {
     set_prf_override(Some(PrfOverride {
         credential_id: b"cred-gui".to_vec(),

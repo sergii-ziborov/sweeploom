@@ -1,9 +1,11 @@
-//! `sweeploom vault` — create a folder vault and approve MCP calls.
+//! `sweeploom vault` â€” create a folder vault and approve MCP calls.
 
 use std::path::PathBuf;
 
 use sweeploom_vault::{Layout, create, items, put_token, unlock};
 
+#[path = "cmd_vault_login.rs"]
+mod login;
 #[path = "cmd_vault_prf.rs"]
 mod prf;
 #[path = "cmd_vault_sync.rs"]
@@ -16,6 +18,8 @@ pub fn run(args: impl Iterator<Item = String>) {
         Some("unlock") => unlock_cmd(args.get(1)),
         Some("lock") => lock(),
         Some("put-token") => put(args.get(1)),
+        Some("login-put") => login::put(&args[1..]),
+        Some("rm") => login::rm(args.get(1)),
         Some("items") => list_items(),
         Some("pending") => list_pending(),
         Some("approve") => decide(args.get(1), true),
@@ -40,6 +44,8 @@ usage:
   sweeploom vault unlock [folder]
   sweeploom vault lock
   sweeploom vault put-token <name>
+  sweeploom vault login-put <name> <username> [target...]
+  sweeploom vault rm <name>
   sweeploom vault items
   sweeploom vault pending
   sweeploom vault approve <id>
@@ -51,6 +57,8 @@ usage:
   sweeploom vault unlock-prf [folder]
 Passphrase: prompt, or stdin when not a terminal.
 SWEEPLOOM_VAULT_PASSPHRASE and SWEEPLOOM_VAULT_SECRET are local overrides.
+login-put reads the password like put-token reads the token. A target is a
+rule such as app:FortiClient.exe or site:github.com. Re-running replaces it.
 sync fast-forwards pinned files. It stops when the two sides diverge.
 watch syncs when the vault folder appears. bind-prf opens the system passkey sheet."
 }
@@ -154,6 +162,10 @@ fn read_secret() -> String {
         && !value.is_empty()
     {
         return value;
+    }
+    if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+        // A typed secret must not echo into the console scrollback.
+        return rpassword::prompt_password("Secret: ").unwrap_or_default();
     }
     read_line()
 }

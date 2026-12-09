@@ -77,6 +77,7 @@ impl SweepLoomApp {
         // Keep the window visible to winit so tray clicks still wake a frame.
         ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
         ctx.request_repaint();
+        sweeploom_autofill::trim_memory();
     }
 
     pub(crate) fn refresh_live(&mut self, ctx: &egui::Context) {
