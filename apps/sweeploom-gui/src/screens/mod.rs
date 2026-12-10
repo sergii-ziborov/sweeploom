@@ -17,7 +17,6 @@ mod history;
 mod history_board;
 mod history_rows;
 mod network;
-mod network_detail;
 mod network_tabs;
 mod overview;
 mod project_facts;

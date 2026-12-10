@@ -1,18 +1,50 @@
-//! Network UI state shared by the Network screen and the Inspector modal.
-//!
-//! Contract module: views are filled in by the Network package.
-#![allow(dead_code)]
+//! Network UI shared by the Network screen and the Inspector modal: flow
+//! history, the flows table with its details, and the Sankey map.
 
-use eframe::egui;
-use sweeploom_core::ProcessKey;
+mod ctx;
+mod domain;
+mod flow_detail;
+mod flow_filter;
+mod flow_history;
+mod flow_record;
+mod flow_rows;
+mod flow_timeline;
+mod flow_tint;
+mod flows_cells;
+mod flows_cols;
+mod flows_table;
+mod flows_view;
+mod fmt;
+mod modal_tab;
+mod sankey_assemble;
+mod sankey_draw;
+mod sankey_layout;
+mod sankey_model;
+mod sankey_paint;
+mod sankey_paths;
+mod sankey_view;
+mod screen_flows;
+mod screen_listen;
+mod screen_map;
+mod toolbar;
+
+#[cfg(any(test, debug_assertions))]
+mod fixtures;
+#[cfg(test)]
+mod flow_rows_tests;
+#[cfg(test)]
+mod sankey_tests;
+
 use sweeploom_process::ProcessSnapshotSet;
 
-use crate::app::SweepLoomApp;
 use crate::top_tabs::NetView;
 
-mod flow_history;
-
 pub(crate) use flow_history::{FlowHistory, FlowKey};
+pub(crate) use flow_rows::FlowSort;
+pub(crate) use modal_tab::modal_tab;
+pub(crate) use screen_flows::ui as ui_flows;
+pub(crate) use screen_listen::ui as ui_listening;
+pub(crate) use screen_map::ui as ui_map;
 
 /// Sub-view inside the modal's Network tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -24,19 +56,29 @@ pub(crate) enum ModalView {
     Map,
 }
 
-/// Network tab state kept while the modal is open.
+/// Flows and map state: the modal's Network tab and the Network screen each own one.
 #[derive(Clone, Debug)]
 pub(crate) struct ModalNet {
-    /// Flows or Map.
+    /// Flows or Map (the modal; the screen uses header tabs).
     pub view: ModalView,
     /// Selected connection.
     pub selected: Option<FlowKey>,
     /// Filter text such as `port:5173`.
     pub filter: String,
-    /// Include loopback traffic.
+    /// Include loopback in the table.
     pub loopback: bool,
-    /// Freeze the table.
+    /// Freeze rows, map and details.
     pub paused: bool,
+    /// Show closed flows in the table.
+    pub closed: bool,
+    /// Table order.
+    pub sort: FlowSort,
+    /// Weight the map by bytes when the OS counts them.
+    pub bytes_weight: bool,
+    /// Include loopback in the map.
+    pub map_loopback: bool,
+    /// `FlowHistory::next_no` when the view was paused.
+    pub pause_next_no: u32,
 }
 
 impl Default for ModalNet {
@@ -47,36 +89,70 @@ impl Default for ModalNet {
             filter: String::new(),
             loopback: true,
             paused: false,
+            closed: false,
+            sort: FlowSort::default(),
+            bytes_weight: true,
+            map_loopback: true,
+            pause_next_no: 0,
         }
     }
 }
 
 /// Network screen state.
-#[derive(Default)]
 pub(crate) struct NetScreen {
     /// Selected sub-view.
     pub view: NetView,
     /// Flow history fed by every sample.
     pub flows: FlowHistory,
+    /// Table and map settings of the Flows and Map tabs.
+    pub ui: ModalNet,
+    /// Seeded by the shot tour: live samples no longer replace the history.
+    fake: bool,
+}
+
+impl Default for NetScreen {
+    fn default() -> Self {
+        Self {
+            view: NetView::default(),
+            flows: FlowHistory::default(),
+            ui: ModalNet {
+                map_loopback: false,
+                ..ModalNet::default()
+            },
+            fake: false,
+        }
+    }
 }
 
 impl NetScreen {
     /// Fold one live sample in. O(flows); runs on the UI thread.
     pub(crate) fn ingest(&mut self, snapshot: &ProcessSnapshotSet) {
-        self.flows.ingest(snapshot);
+        if !self.fake {
+            self.flows.ingest(snapshot);
+        }
     }
 
-    /// Test and shot hook: seed deterministic flows.
-    #[cfg(debug_assertions)]
-    pub(crate) fn inject_fake(&mut self) {}
-}
+    /// Open flows and listening sockets, for the header badges.
+    pub(crate) fn counts(&self) -> (usize, usize) {
+        self.flows.counts()
+    }
 
-/// The modal's Network tab. Placeholder until the Network package lands.
-pub(crate) fn modal_tab(
-    _app: &SweepLoomApp,
-    ui: &mut egui::Ui,
-    _net: &mut ModalNet,
-    _scope: &[ProcessKey],
-) {
-    ui.label("Network details are not available yet.");
+    /// Test and shot hook: replace live ingest with a deterministic history of
+    /// `owners`, with or without bytes.
+    #[cfg(debug_assertions)]
+    pub(crate) fn inject_fake(
+        &mut self,
+        owners: &[(sweeploom_core::ProcessKey, String)],
+        bytes: bool,
+    ) {
+        self.flows = fixtures::history(owners, bytes);
+        self.fake = true;
+    }
+
+    /// The flow with the most traffic or, without bytes, the lowest number
+    /// among established ones, for shots.
+    #[cfg(debug_assertions)]
+    pub(crate) fn showcase_flow(&self) -> Option<FlowKey> {
+        fixtures::showcase(&self.flows)
+    }
 }

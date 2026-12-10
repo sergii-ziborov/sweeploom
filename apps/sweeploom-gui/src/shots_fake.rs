@@ -32,13 +32,6 @@ impl Fake {
     }
 }
 
-/// Seed deterministic flows. Runs once, after the first live sample.
-pub(super) fn apply_net(app: &mut SweepLoomApp, fake: Fake) {
-    if fake.net {
-        app.net.inject_fake();
-    }
-}
-
 fn file(path: &str, write: bool) -> OpenFile {
     OpenFile {
         path: path.into(),

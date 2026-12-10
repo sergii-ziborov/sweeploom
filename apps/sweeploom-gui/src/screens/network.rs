@@ -5,10 +5,9 @@ use sweeploom_core::{NetPeer, ProcessKey, ProcessSnapshot};
 use crate::app::SweepLoomApp;
 use crate::format::format_bytes;
 use crate::sort::Sort;
-use crate::widgets::{self, page_title};
+use crate::top_tabs::NetView;
+use crate::widgets;
 use eframe::egui;
-
-use super::network_detail::{self, After};
 
 #[path = "network_table.rs"]
 mod table;
@@ -33,12 +32,18 @@ struct Row {
     rss: u64,
 }
 
+/// The Network screen: one of four views, picked by the header tabs.
 pub fn ui_network(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    page_title(
-        ui,
-        "Network",
-        "To is where the process connects. From is who connected to it. Select a row for every peer.",
-    );
+    match app.net.view {
+        NetView::Processes => processes(app, ui),
+        NetView::Flows => crate::netview::ui_flows(app, ui),
+        NetView::Map => crate::netview::ui_map(app, ui),
+        NetView::Listening => crate::netview::ui_listening(app, ui),
+    }
+}
+
+/// One row per process. A click or Enter opens the Inspector on its Network tab.
+fn processes(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let (bytes, rows) = match prepare(ui, app) {
         Ok(ready) => ready,
         Err(text) => {
@@ -52,7 +57,7 @@ pub fn ui_network(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         if bytes {
             "Down and Up are bytes observed since SweepLoom started watching. A hostname or the network name replaces a bare address."
         } else {
-            "A hostname or the network name replaces a bare address. Byte totals are not available on this Mac."
+            "A hostname or the network name replaces a bare address. Byte totals are not available here."
         },
     );
     if rows.is_empty() {
@@ -62,31 +67,17 @@ pub fn ui_network(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     }
     let mut sort = sort_of(ui);
     let mut picked = picked_key(ui).filter(|key| rows.iter().any(|row| row.key == *key));
-    table::draw(ui, &rows, &mut sort, &mut picked, bytes);
+    let keys = !app.inspect.is_open() && !ui.ctx().wants_keyboard_input();
+    let opened = table::draw(ui, &rows, &mut sort, &mut picked, bytes, keys);
     ui.ctx().data_mut(|data| data.insert_temp(sort_id(), sort));
-    if picked != picked_key(ui) {
-        ui.ctx()
-            .data_mut(|data| data.insert_temp(confirm_id(), false));
-    }
-    match picked {
-        Some(key) => {
-            let cleared = egui::ScrollArea::vertical()
-                .id_salt("network-detail")
-                .auto_shrink([false, true])
-                .show(ui, |ui| network_detail::draw(app, ui, key) == After::Clear)
-                .inner;
-            if cleared {
-                picked = None;
-            }
-        }
-        None => {
-            widgets::caption(
-                ui,
-                "Select a process to see its path, command, parent, and every socket.",
-            );
-        }
-    }
     remember(ui, picked);
+    if let Some(key) = opened {
+        app.inspect.open(
+            crate::inspect::Subject::Process(key),
+            crate::inspect::InspectTab::Network,
+            None,
+        );
+    }
 }
 
 fn prepare(
@@ -180,7 +171,7 @@ fn peer_cell(peers: &[NetPeer], fallback: &[String], inbound: bool) -> (String, 
     (short, hover)
 }
 
-pub(super) fn direction_lines(peers: &[NetPeer], inbound: bool, with_address: bool) -> Vec<String> {
+fn direction_lines(peers: &[NetPeer], inbound: bool, with_address: bool) -> Vec<String> {
     let mut grouped: Vec<(NetPeer, usize)> = Vec::new();
     for peer in peers.iter().filter(|item| item.inbound == inbound) {
         if let Some(found) = grouped.iter_mut().find(|item| text::same(&item.0, peer)) {
@@ -238,10 +229,6 @@ fn sort_id() -> egui::Id {
     egui::Id::new("sweeploom-network-sort")
 }
 
-pub(super) fn pick_id() -> egui::Id {
+fn pick_id() -> egui::Id {
     egui::Id::new("sweeploom-network-pick")
-}
-
-pub(super) fn confirm_id() -> egui::Id {
-    egui::Id::new("sweeploom-network-confirm")
 }

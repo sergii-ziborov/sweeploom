@@ -37,6 +37,37 @@ pub(super) fn largest_session(app: &mut SweepLoomApp, picks: &mut TourPicks) -> 
     picks.session
 }
 
+/// SweepLoom itself, then the members of the largest dev session: the owners
+/// the synthetic flows are attributed to.
+pub(super) fn net_owners(
+    app: &mut SweepLoomApp,
+    picks: &mut TourPicks,
+) -> Vec<(sweeploom_core::ProcessKey, String)> {
+    let me = std::process::id();
+    let mut keys: Vec<_> = (app.snapshot.iter())
+        .flat_map(|snapshot| snapshot.processes.iter())
+        .filter(|process| process.pid == me)
+        .map(|process| process.key)
+        .collect();
+    if let Some(id) = largest_session(app, picks)
+        && let Some(session) = app.sessions.iter().find(|session| session.id == id)
+    {
+        keys.extend(session.processes.iter().copied());
+    }
+    let mut seen = std::collections::HashSet::new();
+    keys.retain(|key| seen.insert(*key));
+    let Some(snapshot) = app.snapshot.as_ref() else {
+        return Vec::new();
+    };
+    (keys.into_iter())
+        .filter_map(|key| {
+            let process = snapshot.processes.iter().find(|p| p.key == key)?;
+            Some((key, process.name.clone()))
+        })
+        .take(3)
+        .collect()
+}
+
 fn sessions(app: &mut SweepLoomApp, view: SessionsView, picks: &mut TourPicks) {
     pick(app, TabKey::Sessions(view));
     app.selected_session = largest_session(app, picks);
@@ -136,6 +167,13 @@ network_setup!(network_flows, NetView::Flows);
 network_setup!(network_map, NetView::Map);
 network_setup!(network_listening, NetView::Listening);
 
+/// The Flows tab with the busiest fixture flow selected.
+fn network_flows_selected(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    network(app, NetView::Flows);
+    super::seed_net(app, picks, false);
+    app.net.ui.selected = app.net.showcase_flow();
+}
+
 fn browser(app: &mut SweepLoomApp, pane: crate::screens::BrowserPane) {
     pick(app, TabKey::Browser(pane));
 }
@@ -184,7 +222,13 @@ pub(super) fn shots() -> Vec<ShotSpec> {
         shot("network-flows", network, network_flows, 6, true),
         shot("network-map", network, network_map, 6, true),
         shot("network-listening", network, network_listening, 6, true),
-        shot("network-flows-selected", network, network_flows, 6, true),
+        shot(
+            "network-flows-selected",
+            network,
+            network_flows_selected,
+            6,
+            true,
+        ),
         shot("browser-trees", Nav::Browser, browser_trees, 3, false),
         shot("browser-tabs", Nav::Browser, browser_tabs, 3, false),
         shot("browser-later", Nav::Browser, browser_later, 3, false),

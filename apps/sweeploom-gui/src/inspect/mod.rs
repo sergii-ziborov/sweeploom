@@ -213,8 +213,7 @@ impl Inspect {
         }
     }
 
-    /// Open the Network tab with one flow selected. Used by the Network package.
-    #[allow(dead_code)]
+    /// Open the Network tab with one flow selected.
     pub(crate) fn open_flow(
         &mut self,
         key: ProcessKey,
@@ -227,8 +226,7 @@ impl Inspect {
         }
     }
 
-    /// Open the Network tab with a filter such as `port:5173`. Used by the Network package.
-    #[allow(dead_code)]
+    /// Open the Network tab with a filter such as `port:5173`.
     pub(crate) fn open_filtered(
         &mut self,
         subject: Subject,
@@ -241,8 +239,7 @@ impl Inspect {
         }
     }
 
-    /// Open the Network tab on the Map view. Used by the Network package.
-    #[allow(dead_code)]
+    /// Open the Network tab on the Map view.
     pub(crate) fn open_map(&mut self, subject: Subject, from: Option<egui::Id>) {
         self.open(subject, InspectTab::Network, from);
         if let Some(open) = &mut self.open {

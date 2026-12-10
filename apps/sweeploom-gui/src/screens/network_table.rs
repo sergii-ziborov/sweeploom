@@ -1,4 +1,4 @@
-//! Network table: one flexible remote column, icons, and a pinned height.
+//! Process table of the Network screen: one flexible remote column, icons, full height.
 
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -36,44 +36,88 @@ fn cache_id() -> egui::Id {
     egui::Id::new("sweeploom-network-rows")
 }
 
-/// Draw the process table and leave the lower half of the page for the detail card.
+/// Draw the process table over the whole page. Returns the process a click or
+/// Enter asked to open. `keys` turns the arrow keys on.
 pub(super) fn draw(
     ui: &mut egui::Ui,
     rows: &[Row],
     sort: &mut Sort,
     picked: &mut Option<ProcessKey>,
     bytes: bool,
-) {
-    let reserve = if picked.is_some() {
-        (ui.available_height() * 0.5).clamp(240.0, 440.0)
-    } else {
-        28.0
-    };
+    keys: bool,
+) -> Option<ProcessKey> {
     let header_height = 30.0 + ui.spacing().item_spacing.y;
-    let height = (ui.available_height() - reserve - header_height).max(160.0);
+    let height = (ui.available_height() - header_height).max(160.0);
+    let order = order(rows, *sort);
+    let mut opened = None;
+    let scroll_to = if keys {
+        keyboard(ui, rows, &order, picked, &mut opened)
+    } else {
+        None
+    };
     ui.allocate_ui(
         egui::vec2(ui.available_width(), height + header_height),
         |ui| {
             ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
-            let scrolled = columns(widgets::table(ui, "network-grid-v3"), bytes, height)
+            let mut table = columns(widgets::table(ui, "network-grid-v4"), bytes, height)
                 .striped(true)
                 .resizable(true)
                 .sense(egui::Sense::click())
-                .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+                .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
+            if let Some(row) = scroll_to {
+                table = table.scroll_to_row(row, None);
+            }
+            let scrolled = table
                 .header(30.0, |mut header| headers(&mut header, sort, bytes))
                 .body(|body| {
-                    let order = order(rows, *sort);
                     body.rows(widgets::TABLE_ROW_TALL, rows.len(), |mut row| {
                         let Some(item) = order.get(row.index()).and_then(|&index| rows.get(index))
                         else {
                             return;
                         };
-                        fill_row(&mut row, item, picked, bytes);
+                        fill_row(&mut row, item, picked, bytes, &mut opened);
                     });
                 });
             crate::file_icon::note_motion(ui, scrolled.state.offset, scrolled.state.velocity());
         },
     );
+    opened
+}
+
+/// Arrow keys, PageUp/Down, Home and End move the cursor; Enter opens it.
+fn keyboard(
+    ui: &egui::Ui,
+    rows: &[Row],
+    order: &[usize],
+    picked: &mut Option<ProcessKey>,
+    opened: &mut Option<ProcessKey>,
+) -> Option<usize> {
+    let last = order.len().checked_sub(1)?;
+    let at = picked.and_then(|key| order.iter().position(|&index| rows[index].key == key));
+    let pressed =
+        |key: egui::Key| ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key));
+    let target = if pressed(egui::Key::ArrowDown) {
+        Some(at.map_or(0, |at| (at + 1).min(last)))
+    } else if pressed(egui::Key::ArrowUp) {
+        Some(at.map_or(last, |at| at.saturating_sub(1)))
+    } else if pressed(egui::Key::PageDown) {
+        Some(at.map_or(0, |at| (at + 8).min(last)))
+    } else if pressed(egui::Key::PageUp) {
+        Some(at.map_or(0, |at| at.saturating_sub(8)))
+    } else if pressed(egui::Key::Home) {
+        Some(0)
+    } else if pressed(egui::Key::End) {
+        Some(last)
+    } else {
+        None
+    };
+    if let Some(row) = target {
+        *picked = Some(rows[order[row]].key);
+    }
+    if pressed(egui::Key::Enter) {
+        *opened = *picked;
+    }
+    target
 }
 
 fn columns(
@@ -136,6 +180,7 @@ fn fill_row(
     item: &Row,
     picked: &mut Option<ProcessKey>,
     bytes: bool,
+    opened: &mut Option<ProcessKey>,
 ) {
     row.set_selected(*picked == Some(item.key));
     row.col(|ui| {
@@ -164,6 +209,7 @@ fn fill_row(
     });
     if row.response().clicked() {
         *picked = Some(item.key);
+        *opened = Some(item.key);
     }
 }
 

@@ -39,7 +39,34 @@ fn inspect_overview(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourP
 }
 
 fn inspect_network(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    super::seed_net(app, picks, false);
     inspect_own(app, picks, InspectTab::Network);
+}
+
+fn inspect_network_bytes(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    super::seed_net(app, picks, true);
+    inspect_own(app, picks, InspectTab::Network);
+}
+
+fn inspect_network_map(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    super::seed_net(app, picks, false);
+    if let Some(key) = own_key(app, picks) {
+        app.inspect.open_map(Subject::Process(key), None);
+    } else {
+        picks.skip = true;
+    }
+}
+
+/// The busiest fixture flow, selected in the modal.
+fn inspect_flow_selected(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    super::seed_net(app, picks, false);
+    match app.net.showcase_flow() {
+        Some(flow) => app.inspect.open_flow(flow.owner, flow, None),
+        None => {
+            eprintln!("shots: no fake flows; skipping");
+            picks.skip = true;
+        }
+    }
 }
 
 fn inspect_disk(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
@@ -98,6 +125,7 @@ fn inspect_session_overview(app: &mut SweepLoomApp, _: &egui::Context, picks: &m
 }
 
 fn inspect_session_network(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    super::seed_net(app, picks, false);
     inspect_session(app, picks, InspectTab::Network);
 }
 
@@ -120,9 +148,9 @@ pub(super) fn shots() -> Vec<ShotSpec> {
     vec![
         shot("inspect-process-overview", n, inspect_overview, 4, true),
         shot("inspect-network-counts", n, inspect_network, 4, true),
-        shot("inspect-network-bytes", n, inspect_network, 4, true),
-        shot("inspect-network-map", n, inspect_network, 4, true),
-        shot("inspect-flow-selected", n, inspect_network, 4, true),
+        shot("inspect-network-bytes", n, inspect_network_bytes, 4, true),
+        shot("inspect-network-map", n, inspect_network_map, 4, true),
+        shot("inspect-flow-selected", n, inspect_flow_selected, 4, true),
         shot("inspect-process-disk", n, inspect_disk, 6, true),
         shot("inspect-disk-loading", n, inspect_disk, 0, false),
         shot("inspect-disk-partial", n, inspect_disk_partial, 2, false),

@@ -163,7 +163,7 @@ pub fn drive(ctx: &egui::Context, app: &mut SweepLoomApp) {
         return;
     }
     if !tour.fake_applied && app.snapshot.is_some() {
-        fake::apply_net(app, tour.picks.fake);
+        list::seed_net(app, &mut tour.picks, false);
         tour.fake_applied = true;
     }
     if tour.since > Instant::now() {

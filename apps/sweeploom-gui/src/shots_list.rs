@@ -27,6 +27,20 @@ pub(super) struct TourPicks {
 
 type Setup = fn(&mut SweepLoomApp, &egui::Context, &mut TourPicks);
 
+/// Replace the live flow history with the deterministic one when the tour asked
+/// for `net`, with or without per-connection bytes.
+pub(super) fn seed_net(app: &mut SweepLoomApp, picks: &mut TourPicks, bytes: bool) {
+    if !picks.fake.net {
+        return;
+    }
+    let owners = setup::net_owners(app, picks);
+    if owners.is_empty() {
+        eprintln!("shots: no process to attribute fake flows to");
+        return;
+    }
+    app.net.inject_fake(&owners, bytes);
+}
+
 /// One screenshot of the tour.
 pub(super) struct ShotSpec {
     pub name: &'static str,

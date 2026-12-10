@@ -29,7 +29,12 @@ pub(super) fn body_for(
         InspectTab::Overview => overview(&mut child, inner, app, open, state, actions),
         InspectTab::Network => {
             let keys = scope::keys(open, app);
-            crate::netview::modal_tab(app, &mut child, &mut open.net, &keys);
+            actions.extend(crate::netview::modal_tab(
+                app,
+                &mut child,
+                &mut open.net,
+                &keys,
+            ));
         }
         InspectTab::Disk => {
             if let State::Gone(since) = state {

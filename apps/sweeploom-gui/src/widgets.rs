@@ -99,16 +99,6 @@ pub fn section_heading(ui: &mut egui::Ui, title: &str) {
     ui.add_space(theme::SM);
 }
 
-/// Screen title on its own line, then a readable subtitle.
-pub fn page_title(ui: &mut egui::Ui, title: &str, hint: &str) {
-    ui.label(RichText::new(title).size(22.0).strong());
-    if !hint.is_empty() {
-        ui.add_space(2.0);
-        ui.add(egui::Label::new(RichText::new(hint).size(13.0).color(theme::muted(ui))).wrap());
-    }
-    ui.add_space(theme::LG);
-}
-
 /// Muted one-line caption.
 pub fn caption(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
     ui.add(
