@@ -215,7 +215,9 @@ impl Inspect {
         }
     }
 
-    /// Open the Network tab on the Map view.
+    /// Open the Network tab on the Map view (shot tour only: a map click now
+    /// opens the node modal).
+    #[cfg(debug_assertions)]
     pub(crate) fn open_map(&mut self, subject: Subject, from: Option<egui::Id>) {
         self.open(subject, InspectTab::Network, from);
         if let Some(open) = &mut self.open {

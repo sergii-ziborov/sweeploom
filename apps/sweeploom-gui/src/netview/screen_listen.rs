@@ -12,7 +12,7 @@ use super::ctx::NetCtx;
 use super::flow_history::FlowKey;
 use crate::app::SweepLoomApp;
 use crate::inspect::Subject;
-use crate::widgets;
+use crate::widgets::{self, fit};
 
 #[derive(Clone, Debug)]
 struct Row {
@@ -116,7 +116,10 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut Ui) {
         } else {
             keyboard(ui, &list, &mut cursor, &mut open)
         };
-        table(ui, &ctx, &list, &mut cursor, &mut open, scroll_to);
+        // The table is the last block of the page: it takes what is left.
+        fit::trailing(ui, 0.0, |ui, body| {
+            table(ui, &ctx, &list, &mut cursor, &mut open, scroll_to, body);
+        });
     }
     ui.data_mut(|data| data.insert_temp(cursor_id, cursor));
     if let Some((owner, port)) = open {
@@ -167,8 +170,8 @@ fn table(
     cursor: &mut Option<FlowKey>,
     open: &mut Option<(ProcessKey, u16)>,
     scroll_to: Option<usize>,
+    height: f32,
 ) {
-    let height = widgets::table_scroll_height(ui);
     let mut builder = widgets::table(ui, "listening-grid")
         .striped(true)
         .resizable(false)

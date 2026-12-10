@@ -1,0 +1,128 @@
+//! What a click on the Sankey map asks for: a node modal, the Inspector or a filter.
+
+use sweeploom_core::ProcessKey;
+
+use super::flow_filter::term;
+use super::node::NodeRef;
+use super::sankey_model::Model;
+use super::sankey_paint::{Hit, Scene};
+/// What a click on the map asks for.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Click {
+    /// Single click on a bar or its visible label: open the node modal.
+    Node(NodeRef),
+    /// Ctrl/Cmd+click on an App bar or label: open the Inspector directly.
+    InspectApp(ProcessKey),
+    /// A band. `dest` is `None` for stage-1 (App -> Service) bands. `app` is
+    /// set only when the app is one process, so a pid can name it.
+    Band {
+        /// The app's process, when it is the only one.
+        app: Option<ProcessKey>,
+        /// The app's name.
+        app_name: String,
+        /// The service the band passes through.
+        service: String,
+        /// The destination of a stage-2 band.
+        dest: Option<String>,
+    },
+}
+
+impl Click {
+    /// The filter box text a band click sets: `pid:12 HTTPS` or
+    /// `"Google Chrome" HTTPS` for stage 1, the destination for stage 2.
+    #[must_use]
+    pub(crate) fn filter(&self) -> Option<String> {
+        let Self::Band {
+            app,
+            app_name,
+            service,
+            dest,
+        } = self
+        else {
+            return None;
+        };
+        Some(match (dest, app) {
+            (Some(dest), _) => term(dest),
+            (None, Some(key)) => format!("pid:{} {}", key.pid, term(service)),
+            (None, None) => format!("{} {}", term(app_name), term(service)),
+        })
+    }
+}
+
+/// The node of the model as the modal names it.
+fn node_ref(model: &Model, at: usize) -> Option<NodeRef> {
+    let node = &model.nodes[at];
+    if node.other {
+        let also = model
+            .nodes
+            .iter()
+            .filter(|named| named.col == 2 && !named.other)
+            .map(|named| &named.label)
+            .filter(|label| node.col == 2 && node.members.contains(label))
+            .cloned()
+            .collect();
+        return Some(NodeRef::Other {
+            col: node.col as u8,
+            label: node.label.clone(),
+            members: node.members.clone(),
+            also,
+        });
+    }
+    Some(match node.col {
+        0 => NodeRef::App {
+            name: node.label.clone(),
+            rep: node.process?,
+        },
+        1 => NodeRef::Service {
+            label: node.label.clone(),
+        },
+        _ => NodeRef::Dest {
+            group: node.label.clone(),
+        },
+    })
+}
+
+/// What clicking `hit` does. `ctrl` is Ctrl, or Cmd on macOS.
+#[must_use]
+pub(crate) fn click_of(scene: &Scene, hit: Hit, ctrl: bool) -> Option<Click> {
+    let model = &scene.model;
+    match hit {
+        Hit::Node(at) => {
+            let node = &model.nodes[at];
+            if let Some(key) = node
+                .process
+                .filter(|_| ctrl && node.col == 0 && !node.other)
+            {
+                return Some(Click::InspectApp(key));
+            }
+            node_ref(model, at).map(Click::Node)
+        }
+        Hit::Band(at) => {
+            let link = &model.links[at];
+            let (from, to) = (&model.nodes[link.from], &model.nodes[link.to]);
+            let app = &model.nodes[link.app];
+            // A band into or out of a folded node opens that node instead.
+            let folded = if from.col == 0 && from.other {
+                Some(link.from)
+            } else if to.other && (from.col == 0 || to.col == 2) {
+                Some(link.to)
+            } else {
+                None
+            };
+            if let Some(folded) = folded {
+                return node_ref(model, folded).map(Click::Node);
+            }
+            Some(Click::Band {
+                app: app.process.filter(|_| app.procs == 1 && !app.other),
+                app_name: app.label.clone(),
+                service: if from.col == 0 {
+                    &to.label
+                } else {
+                    &from.label
+                }
+                .clone(),
+                dest: (from.col != 0).then(|| to.label.clone()),
+            })
+        }
+    }
+}

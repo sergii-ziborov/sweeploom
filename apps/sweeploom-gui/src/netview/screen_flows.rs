@@ -14,7 +14,7 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut Ui) {
     // The view state is taken out so the draw can read the rest of the app.
     let mut state = std::mem::take(&mut app.net.ui);
     let event = {
-        let ctx = NetCtx::new(&app.net.flows, app.snapshot.as_ref(), None);
+        let ctx = NetCtx::new(&app.net.flows, app.snapshot.as_ref(), None).with_watch(&app.watch);
         let place = Place {
             table: "flows-screen",
             panel: "screen-flow-detail",
@@ -44,6 +44,7 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut Ui) {
             app.inspect
                 .open(Subject::Process(key), InspectTab::Network, None);
         }
+        Some(TableEvent::Alert(id)) => crate::watch::open_alert(app, id),
         None => {}
     }
 }

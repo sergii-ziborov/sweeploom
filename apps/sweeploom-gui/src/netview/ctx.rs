@@ -19,6 +19,9 @@ pub(crate) struct NetCtx<'a> {
     pub scope: Option<&'a HashSet<ProcessKey>>,
     /// Order-independent hash of the scope, for cache keys.
     pub scope_hash: u64,
+    /// Watch alerts for markers and the node modal's Alerts tab. `None` in the
+    /// App Store edition and in tests that do not set it.
+    pub watch: Option<&'a crate::watch::Watch>,
 }
 
 /// Order-independent hash of a set of keys.
@@ -45,7 +48,15 @@ impl<'a> NetCtx<'a> {
             snapshot,
             scope,
             scope_hash: hash_scope(scope),
+            watch: None,
         }
+    }
+
+    /// The same inputs with Watch markers on (full edition only).
+    #[must_use]
+    pub(crate) fn with_watch(mut self, watch: &'a crate::watch::Watch) -> Self {
+        self.watch = (!crate::edition::STORE).then_some(watch);
+        self
     }
 
     /// Records in scope.

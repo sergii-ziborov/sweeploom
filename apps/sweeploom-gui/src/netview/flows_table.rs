@@ -40,6 +40,8 @@ pub(crate) enum TableEvent {
     Open(FlowKey),
     /// Open this process.
     Process(ProcessKey),
+    /// Open this Watch alert.
+    Alert(crate::watch::AlertId),
 }
 
 /// Draw the table. Selection and sorting are written back through the
@@ -126,7 +128,9 @@ pub(crate) fn draw(
                     if out.hovered {
                         hover_now = Some(index);
                     }
-                    if out.process {
+                    if let Some(id) = out.alert {
+                        event = Some(TableEvent::Alert(id));
+                    } else if out.process {
                         event = Some(TableEvent::Process(row.owner));
                     } else if out.clicked {
                         *selected = Some(row.key);

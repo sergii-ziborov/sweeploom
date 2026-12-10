@@ -12,6 +12,7 @@ use super::flow_tint::{self, Tint, TintInput};
 use super::flows_cols::Slot;
 use super::fmt;
 use crate::theme;
+use crate::watch::{AlertBrief, AlertId, Query, Watch};
 use crate::widgets;
 
 /// Inputs that are the same for every row of a frame.
@@ -33,6 +34,8 @@ pub(super) struct RowOut {
     pub double: bool,
     /// The pointer is over the row.
     pub hovered: bool,
+    /// The Watch marker of the row was clicked: its top alert.
+    pub alert: Option<AlertId>,
 }
 
 /// The tint rule that applies to a row.
@@ -70,7 +73,7 @@ pub(super) fn paint_row(
             }
             ui.add_space(8.0);
             let ink = flow_tint::ink(ui, row.closed);
-            if slot_content(ui, slot.col, row, ink, env) {
+            if slot_content(ui, slot.col, row, ink, env, &mut out.alert) {
                 out.process = true;
             }
         });
@@ -78,7 +81,8 @@ pub(super) fn paint_row(
         out.double |= response.double_clicked();
         out.hovered |= response.hovered();
     }
-    out.clicked &= !out.process;
+    out.clicked &= !out.process && out.alert.is_none();
+    out.process &= out.alert.is_none();
     out
 }
 
@@ -96,11 +100,18 @@ fn mono(ui: &mut Ui, value: &str, ink: Color32) -> egui::Response {
 }
 
 /// Draw one cell. Returns true when the Process cell was clicked.
-fn slot_content(ui: &mut Ui, col: FlowCol, row: &FlowRow, ink: Color32, env: &Env) -> bool {
+fn slot_content(
+    ui: &mut Ui,
+    col: FlowCol,
+    row: &FlowRow,
+    ink: Color32,
+    env: &Env,
+    alert: &mut Option<AlertId>,
+) -> bool {
     match col {
         FlowCol::No => no_cell(ui, row, ink),
         FlowCol::First => first_cell(ui, row, ink, env),
-        FlowCol::Process => return process_cell(ui, row, ink, env),
+        FlowCol::Process => return process_cell(ui, row, ink, env, alert),
         FlowCol::Proto => {
             text(
                 ui,
@@ -169,8 +180,51 @@ fn first_cell(ui: &mut Ui, row: &FlowRow, ink: Color32, env: &Env) {
         "First seen {after} after SweepLoom started watching"
     ));
 }
-fn process_cell(ui: &mut Ui, row: &FlowRow, ink: Color32, env: &Env) -> bool {
+/// The alert to show for a row: the highest severity, then the newest.
+fn top_alert(watch: &Watch, owner: sweeploom_core::ProcessKey) -> Option<AlertBrief> {
+    let all = watch.alerts_for(Query::Process(&[owner]));
+    all.into_iter()
+        .max_by(|a, b| (a.severity, a.last_seen).cmp(&(b.severity, b.last_seen)))
+}
+
+/// A 3-px bar at the left of the process cell in the tone of the row's alert.
+/// Hover names the alert; a click opens it.
+fn marker(
+    ui: &mut Ui,
+    watch: &Watch,
+    row: &FlowRow,
+    tone: theme::Tone,
+    alert: &mut Option<AlertId>,
+) {
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(3.0, super::flows_table::ROW_H - 8.0),
+        Sense::click(),
+    );
+    let color = theme::tone(ui, tone);
+    ui.painter().rect_filled(rect, theme::RADIUS_SM, color);
+    let response = widgets::pointer(response).on_hover_ui(|ui| {
+        let title =
+            top_alert(watch, row.owner).map_or_else(|| "Watch alert".to_owned(), |a| a.title);
+        ui.label(title);
+    });
+    if response.clicked() {
+        *alert = top_alert(watch, row.owner).map(|a| a.id);
+    }
+}
+
+fn process_cell(
+    ui: &mut Ui,
+    row: &FlowRow,
+    ink: Color32,
+    env: &Env,
+    alert: &mut Option<AlertId>,
+) -> bool {
     ui.spacing_mut().item_spacing.x = 6.0;
+    if let Some(watch) = env.ctx.watch
+        && let Some(mark) = watch.mark_flow(row.owner, row.key.remote)
+    {
+        marker(ui, watch, row, mark.severity.tone(), alert);
+    }
     let icon = env.ctx.icon(row.owner);
     crate::brand::show_marked(ui, &row.process, None, icon.as_deref(), 14.0);
     let label = format!("{} {}", row.process, row.pid);

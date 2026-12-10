@@ -24,7 +24,8 @@ pub(crate) fn modal_tab(
     scope: &[ProcessKey],
 ) -> Option<Action> {
     let keys: HashSet<ProcessKey> = scope.iter().copied().collect();
-    let ctx = NetCtx::new(&app.net.flows, app.snapshot.as_ref(), Some(&keys));
+    let ctx =
+        NetCtx::new(&app.net.flows, app.snapshot.as_ref(), Some(&keys)).with_watch(&app.watch);
     let place = Place {
         table: "flows-modal",
         panel: "flow-detail",
@@ -54,16 +55,32 @@ pub(crate) fn modal_tab(
             Weight::Connections
         };
         match sankey_view::show(ui, &ctx, "map-modal", weight, net.map_loopback, net.paused) {
-            Some(Click::App(key)) => target = Some(key),
-            Some(Click::Dest(name)) => {
+            Some(Click::Node(node)) => {
+                net.open_node(node, net.bytes_weight && ctx.history.bytes_available());
+            }
+            Some(Click::InspectApp(key)) => target = Some(key),
+            Some(band) => {
                 net.view = ModalView::Flows;
-                net.filter = name;
+                net.filter = band.filter().unwrap_or_default();
                 net.selected = None;
+                // A stage-2 band of one process narrows the Inspector to it.
+                if let Click::Band {
+                    app: Some(key),
+                    dest: Some(_),
+                    ..
+                } = band
+                {
+                    target = Some(key);
+                }
             }
             None => {}
         }
-    } else if let Some(TableEvent::Process(key)) = flows_view::show(ui, &ctx, net, &set, &place) {
-        target = Some(key);
+    } else {
+        match flows_view::show(ui, &ctx, net, &set, &place) {
+            Some(TableEvent::Process(key)) => target = Some(key),
+            Some(TableEvent::Alert(id)) => return Some(Action::Alert(id)),
+            _ => {}
+        }
     }
     // Narrowing only means something when the subject has several processes.
     target

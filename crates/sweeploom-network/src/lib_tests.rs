@@ -116,3 +116,11 @@ fn zero_remote_is_no_remote() {
     assert_eq!(endpoint.remote_addr, None);
     assert!(!endpoint.listening);
 }
+
+#[test]
+fn owner_of_names_known_ranges_and_nothing_else() {
+    let apple: IpAddr = "17.0.0.1".parse().unwrap();
+    let test_net: IpAddr = "203.0.113.5".parse().unwrap();
+    assert_eq!(owner_of(apple), Some("Apple"));
+    assert_eq!(owner_of(test_net), None);
+}

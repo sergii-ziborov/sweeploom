@@ -4,32 +4,25 @@
 use std::sync::Arc;
 
 use eframe::egui::{self, CursorIcon, RichText, Sense, Ui, vec2};
-use sweeploom_core::ProcessKey;
 
 use super::ctx::NetCtx;
-use super::domain;
 use super::flow_history::WINDOW;
 use super::fmt;
-use super::sankey_draw::{app_label, paint};
+use super::sankey_click::click_of;
+use super::sankey_draw::paint;
 use super::sankey_layout::{HEADER, PAD};
+use super::sankey_marks;
 use super::sankey_model as model;
 use super::sankey_paint::{self as scene_mod, Hit, Scene, hit_test};
 use super::sankey_paths::{Weight, collect};
-use crate::format::format_bytes;
+use super::sankey_tip;
 use crate::theme;
 use crate::widgets;
 
+pub(crate) use super::sankey_click::Click;
+
 /// Shortest map that is worth drawing.
 const MIN_HEIGHT: f32 = 220.0;
-
-/// What a click on the map asks for.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Click {
-    /// Open this app's process.
-    App(ProcessKey),
-    /// Show the flows to this destination.
-    Dest(String),
-}
 
 #[derive(Clone, PartialEq)]
 struct SceneKey {
@@ -119,16 +112,20 @@ pub(crate) fn show(
     }
     let hover = response.hover_pos().and_then(|pos| hit_test(&scene, pos));
     paint(ui, &scene, hover, ctx);
+    let marks = sankey_marks::marks(ctx, &scene);
+    sankey_marks::paint(ui, &scene, &marks);
     let hit = hover?;
-    let click = click_of(&scene, hit);
-    if click.is_some() {
-        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    // Nodes, their labels and bands all answer a click.
+    ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    let alerts = match hit {
+        Hit::Node(at) => marks.get(at).copied().flatten(),
+        Hit::Band(_) => None,
+    };
+    sankey_tip::show(&response, &scene, hit, &window, alerts);
+    if !response.clicked() {
+        return None;
     }
-    let text = tooltip(&scene, hit, &window);
-    response.clone().on_hover_ui_at_pointer(|ui| {
-        ui.label(text);
-    });
-    if response.clicked() { click } else { None }
+    click_of(&scene, hit, ui.input(|input| input.modifiers.command))
 }
 
 fn empty_text(ctx: &NetCtx, bytes: bool) -> &'static str {
@@ -191,78 +188,4 @@ fn cached_scene(
         );
     });
     scene
-}
-
-/// What clicking `hit` does.
-#[must_use]
-pub(crate) fn click_of(scene: &Scene, hit: Hit) -> Option<Click> {
-    let nodes = &scene.model.nodes;
-    let dest = |at: usize| {
-        (!nodes[at].other && nodes[at].col == 2).then(|| Click::Dest(nodes[at].label.clone()))
-    };
-    match hit {
-        Hit::Node(at) if nodes[at].col == 0 => nodes[at].process.map(Click::App),
-        Hit::Node(at) => dest(at),
-        Hit::Band(at) => {
-            let link = &scene.model.links[at];
-            if nodes[link.from].col == 0 {
-                nodes[link.app].process.map(Click::App)
-            } else {
-                dest(link.to)
-            }
-        }
-    }
-}
-
-/// Tooltip text of a hover target.
-#[must_use]
-pub(crate) fn tooltip(scene: &Scene, hit: Hit, window: &str) -> String {
-    let m = &scene.model;
-    let (head, count, bytes, extra) = match hit {
-        Hit::Node(at) => {
-            let node = &m.nodes[at];
-            let name = if node.col == 0 {
-                app_label(node)
-            } else {
-                node.label.clone()
-            };
-            let extra = node
-                .source
-                .map(|source| format!(" \u{00b7} name from {}", domain::source_label(source)))
-                .unwrap_or_default();
-            (name, node.count, node.bytes, extra)
-        }
-        Hit::Band(at) => {
-            let link = &m.links[at];
-            let app = &m.nodes[link.app].label;
-            let (from, to) = (&m.nodes[link.from], &m.nodes[link.to]);
-            let route = if from.col == 0 {
-                format!("{} \u{203a} {}", from.label, to.label)
-            } else {
-                format!("{app} \u{203a} {} \u{203a} {}", from.label, to.label)
-            };
-            let extra = to
-                .source
-                .map(|source| format!(" \u{00b7} name from {}", domain::source_label(source)))
-                .unwrap_or_default();
-            (route, link.count, link.bytes, extra)
-        }
-    };
-    let noun = if count == 1 {
-        "connection"
-    } else {
-        "connections"
-    };
-    let mut text = format!(
-        "{head} \u{00b7} {count} {noun} ({})",
-        fmt::percent(f64::from(count), f64::from(m.total_count))
-    );
-    if scene.bytes {
-        text.push_str(&format!(
-            " \u{00b7} {} ({})",
-            format_bytes(bytes),
-            fmt::percent(bytes as f64, m.total_bytes as f64)
-        ));
-    }
-    format!("{text} \u{00b7} {window}{extra}")
 }
