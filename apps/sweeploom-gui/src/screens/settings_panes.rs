@@ -125,8 +125,19 @@ pub(super) fn background(app: &mut SweepLoomApp, ui: &mut egui::Ui, tier: Tier) 
             tray_style_row(app, ui);
             autostart_row(app, ui);
             crate::watch::settings_row(app, ui);
+            metrics_row(app, ui);
         },
     );
+}
+
+/// Keep metric history while the window is hidden in the tray.
+fn metrics_row(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    let mut keep = app.prefs.metrics_background;
+    let label = "Keep CPU, memory, disk and network history while hidden (one reading a minute)";
+    if widgets::check_label(ui, &mut keep, label).changed() {
+        app.prefs.metrics_background = keep;
+        app.persist_prefs();
+    }
 }
 
 /// Windows: the tray panel or the classic native menu.

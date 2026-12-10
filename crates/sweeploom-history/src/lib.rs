@@ -2,9 +2,11 @@
 
 #![cfg_attr(not(test), warn(missing_docs))]
 
+pub mod ringfile;
 mod rings;
 mod store;
 mod summary;
+pub mod tiered;
 
 use sweeploom_core::ProcessKey;
 

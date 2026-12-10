@@ -10,9 +10,11 @@ use eframe::egui::{
     self, Align, CornerRadius, Id, Layout, Rect, Sense, StrokeKind, UiBuilder, Vec2, vec2,
 };
 
-use super::Metric;
-use crate::nav::Dest;
+#[path = "widgets_fit_row.rs"]
+mod row;
 use crate::theme;
+#[allow(unused_imports)] // metric_row_pick is first used by the Overview tiles (package O).
+pub use row::{metric_row, metric_row_pick};
 
 #[cfg(test)]
 #[path = "widgets_fit_tests.rs"]
@@ -177,32 +179,6 @@ pub fn pair_fixed(
         card_fixed(ui, id.with(0u8), size, left);
         card_fixed(ui, id.with(1u8), size, right);
     });
-}
-
-/// A row of metric tiles, each `height` tall, always one row. A tile is never
-/// narrower than 140; tiles that do not fit are left out.
-pub fn metric_row(ui: &mut egui::Ui, tiles: &[Metric], height: f32) -> Option<Dest> {
-    let gap = theme::MD;
-    let room = ((ui.available_width() + gap) / (TILE_MIN_W + gap)).floor() as usize;
-    let shown = &tiles[..room.clamp(1, tiles.len().max(1)).min(tiles.len())];
-    if shown.is_empty() {
-        return None;
-    }
-    let width = (ui.available_width() - gap * (shown.len() - 1) as f32) / shown.len() as f32;
-    let mut clicked = None;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = gap;
-        for card in shown {
-            let id = ui.id().with(&card.tile.label);
-            let tile = super::fit_tile(ui, &card.tile, vec2(width, height));
-            let response = super::pointer(tile);
-            super::hover_stroke(ui, id, response.rect, response.hovered(), 10.0);
-            if response.clicked() {
-                clicked = Some(card.open);
-            }
-        }
-    });
-    clicked
 }
 
 /// Draw `draw` into `rect`, record the fit and flag overflow in debug builds.

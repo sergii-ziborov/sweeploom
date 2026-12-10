@@ -29,9 +29,13 @@ serde_json = { workspace = true }
 base64 = "0.22.1"
 crossbeam-channel = { workspace = true }
 sweeploom-storage = { workspace = true }
+sweeploom-history = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+sysinfo = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

@@ -32,6 +32,7 @@ mod io_series;
 mod io_track;
 mod keys;
 mod modal;
+mod over;
 mod overview_process;
 mod parts;
 mod scope;
@@ -126,6 +127,8 @@ struct Open {
     gone_since: Option<Instant>,
     confirm_stop: bool,
     return_focus: Option<egui::Id>,
+    /// Drawn over a metric modal: the lighter veil, and above it.
+    over: bool,
     opened_at: Instant,
     net: crate::netview::ModalNet,
     disk_ui: DiskUi,
@@ -157,6 +160,7 @@ impl Open {
             gone_since: None,
             confirm_stop: false,
             return_focus: from,
+            over: false,
             opened_at: Instant::now(),
             net: crate::netview::ModalNet::default(),
             disk_ui: DiskUi::default(),

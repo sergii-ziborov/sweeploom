@@ -3772,7 +3772,9 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "sweeploom-history",
  "sweeploom-storage",
+ "sysinfo",
  "windows-sys 0.61.2",
 ]
 
@@ -3832,6 +3834,7 @@ dependencies = [
  "sweeploom-exec",
  "sweeploom-general",
  "sweeploom-history",
+ "sweeploom-hostperf",
  "sweeploom-macos",
  "sweeploom-network",
  "sweeploom-oskit",
@@ -3854,6 +3857,14 @@ name = "sweeploom-history"
 version = "0.1.0"
 dependencies = [
  "sweeploom-core",
+]
+
+[[package]]
+name = "sweeploom-hostperf"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

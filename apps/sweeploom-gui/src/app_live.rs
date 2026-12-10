@@ -13,7 +13,6 @@ use sweeploom_process::{ProcessSampler, ProcessSnapshotSet};
 
 use super::SweepLoomApp;
 use crate::live;
-use crate::nav::Dest;
 use crate::tray;
 use crate::watch::{SampleInfo, SampleKind};
 
@@ -21,22 +20,6 @@ use crate::watch::{SampleInfo, SampleKind};
 mod watch_sample;
 
 impl SweepLoomApp {
-    /// Open a screen, landing on the sub-view a deep link asks for.
-    pub(crate) fn go(&mut self, dest: Dest) {
-        self.inspect.close();
-        self.net.ui.node = None;
-        self.nav = dest.nav();
-        match dest {
-            Dest::ProjectOutput => self.native_cleanup.show_project(),
-            Dest::Projects => self.native_cleanup.show_projects(),
-            Dest::DiskScans => self.history_view = crate::screens::HistoryView::DiskScans,
-            Dest::Explorer => self.native_cleanup.show_explorer(),
-            Dest::VaultView(view) => self.vault_view = view,
-            Dest::SettingsView(view) => self.settings_view = view,
-            Dest::Screen(_) => {}
-        }
-    }
-
     pub(crate) fn observation_gap(&self) -> bool {
         self.observation.has_gap()
     }
@@ -58,6 +41,7 @@ impl SweepLoomApp {
 
     pub(crate) fn leave_background(&mut self, ctx: &egui::Context) {
         self.hidden = false;
+        self.gate.set_hidden(false);
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(egui::vec2(1360.0, 860.0)));
         // Visible(false) stops Windows redraws, so restore both flags.
         ctx.send_viewport_cmd(ViewportCommand::Visible(true));
@@ -70,6 +54,7 @@ impl SweepLoomApp {
 
     pub(crate) fn enter_background(&mut self, ctx: &egui::Context) {
         self.hidden = true;
+        self.gate.set_hidden(true);
         self.hid_at = Instant::now();
         self.history = HistoryStore::default();
         // Disk results (AI stores, Review, Projects, Explorer) survive the tray;
@@ -101,7 +86,10 @@ impl SweepLoomApp {
         // Cleanup, Explorer, AI, and Settings do not paint the process table.
         // Regrouping every sample there kept a core busy on the UI thread, so
         // those screens take only Watch's light sample.
-        let full = self.nav.needs_live_sample() || self.inspect.wants_live();
+        let full = self.nav.needs_live_sample()
+            || self.inspect.wants_live()
+            || self.vitals.wants_live()
+            || crate::disks::activity::wants_live(self);
         let since_light = self.watch.last_light().map(|at| at.elapsed());
         let plan = watch_sample::sample_plan(
             &self.prefs,
@@ -254,6 +242,7 @@ impl SweepLoomApp {
         self.watch
             .on_sample(&snapshot, &self.net.flows, snapshot.captured_at, info);
         self.inspect.on_sample(&snapshot);
+        self.vitals.on_sample(&snapshot);
         self.snapshot = Some(snapshot);
         self.last_sample = Instant::now();
     }

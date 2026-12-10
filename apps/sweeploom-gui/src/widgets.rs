@@ -16,6 +16,8 @@ mod controls;
 pub mod cpu_cores;
 #[path = "widgets_dual.rs"]
 mod dual;
+#[path = "widgets_extra.rs"]
+mod extra;
 #[path = "widgets_fit.rs"]
 pub mod fit;
 #[path = "widgets_layout.rs"]
@@ -45,6 +47,8 @@ pub use charts::*;
 pub use controls::*;
 #[allow(unused_imports)]
 pub use dual::*;
+#[allow(unused_imports)] // First used by Disks Activity (D4) and the Overview modals (O).
+pub use extra::*;
 pub use layout::*;
 pub use legend::legend_line;
 pub use rows::*;

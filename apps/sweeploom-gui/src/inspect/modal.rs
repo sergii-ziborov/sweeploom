@@ -92,7 +92,7 @@ fn draw(ctx: &egui::Context, app: &mut SweepLoomApp, open: &mut Open, state: Sta
     }
     let modal = egui::Modal::new(egui::Id::new("sweeploom-inspect"))
         .frame(Frame::NONE)
-        .backdrop_color(backdrop(ctx, fade))
+        .backdrop_color(veil(ctx, fade, open.over))
         .show(ctx, |ui| {
             ui.multiply_opacity(fade);
             surface(ui).show(ui, |ui| {
@@ -102,10 +102,22 @@ fn draw(ctx: &egui::Context, app: &mut SweepLoomApp, open: &mut Open, state: Sta
                 content(ui, size, app, open, state, &mut actions);
             });
         });
+    if open.over && fade < 1.0 {
+        ctx.move_to_top(modal.response.layer_id);
+    }
     if modal.should_close() {
         actions.push(Action::Close);
     }
     actions
+}
+
+/// The veil behind the Inspector: the lighter 60-alpha one when it sits over a metric modal.
+pub(super) fn veil(ctx: &egui::Context, fade: f32, over: bool) -> Color32 {
+    if over {
+        crate::widgets::modal::backdrop(ctx, fade, true)
+    } else {
+        backdrop(ctx, fade)
+    }
 }
 
 pub(crate) fn hairline(ui: &egui::Ui, rect: Rect) {
@@ -178,4 +190,27 @@ fn network_badge(app: &SweepLoomApp, keys: &[ProcessKey]) -> Option<String> {
             .filter(|process| wanted.contains(&process.key)),
     );
     (count.ready && count.open > 0).then(|| count.open.to_string())
+}
+
+#[cfg(test)]
+mod over_tests {
+    use super::*;
+    use crate::inspect::tests::key;
+    use crate::inspect::{InspectTab, Subject};
+
+    #[test]
+    fn opening_over_a_metric_modal_uses_the_light_veil_and_a_plain_open_clears_it() {
+        let ctx = egui::Context::default();
+        assert_eq!(veil(&ctx, 1.0, true).a(), 60);
+        assert!(veil(&ctx, 1.0, false).a() > 60);
+        let mut inspect = crate::inspect::Inspect::default();
+        let subject = Subject::Process(key(7));
+        inspect.open_over(subject, InspectTab::Overview, None);
+        assert!(inspect.is_open() && inspect.is_over());
+        inspect.open(subject, InspectTab::Overview, None);
+        assert!(!inspect.is_over(), "a fresh open is a normal modal");
+        inspect.open_over(subject, InspectTab::Network, None);
+        inspect.close();
+        assert!(!inspect.is_open() && !inspect.is_over());
+    }
 }

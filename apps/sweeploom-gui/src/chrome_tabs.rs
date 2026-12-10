@@ -167,6 +167,7 @@ pub(super) fn shortcuts(ctx: &egui::Context, app: &mut SweepLoomApp) {
         || crate::netview::node_open(app)
         || crate::disks::dialog_open(app)
         || crate::drives::dialog_open(app)
+        || crate::vitals::is_open(app)
         || app.vault.blocks_shortcuts()
     {
         return;

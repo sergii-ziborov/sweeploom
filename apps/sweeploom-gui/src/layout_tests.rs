@@ -10,6 +10,8 @@ use crate::nav::Nav;
 use crate::top_tabs::{self, TabKey};
 use crate::widgets::fit::{self, PageFit, TABLE_HEAD, TABLE_MIN, Tier};
 
+#[path = "layout_tests_metrics.rs"]
+mod metrics;
 #[path = "layout_tests_rules.rs"]
 mod rules;
 #[path = "layout_tests_scroll.rs"]

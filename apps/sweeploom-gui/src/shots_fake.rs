@@ -25,6 +25,10 @@ pub(super) struct Fake {
     pub vault: bool,
     /// Fake drives for Drive Sync and the tray panel; no device is touched.
     pub sync: bool,
+    /// Fake host for the Overview metric modals: CPU, memory, network, GPU and 7 days of history.
+    pub vitals: bool,
+    /// Fake disk activity: counters, 28 days of hours and a backup at 02:00.
+    pub activity: bool,
 }
 
 impl Fake {
@@ -43,6 +47,8 @@ impl Fake {
             disks: has("disks"),
             vault: has("vault"),
             sync: has("sync"),
+            vitals: has("vitals"),
+            activity: has("activity"),
         }
     }
 }
@@ -112,6 +118,8 @@ mod tests {
                 disks: false,
                 vault: false,
                 sync: false,
+                vitals: false,
+                activity: false,
             }
         );
         assert_eq!(
@@ -124,6 +132,8 @@ mod tests {
                 disks: false,
                 vault: false,
                 sync: false,
+                vitals: false,
+                activity: false,
             }
         );
         assert!(Fake::parse("trash").trash && !Fake::parse("trash").net);
@@ -133,6 +143,9 @@ mod tests {
         assert!(Fake::parse("vault").vault && !Fake::parse("vault").sync);
         assert!(Fake::parse("sync").sync && !Fake::parse("sync").vault);
         assert!(Fake::parse("net,disk,disks,watch,vault,sync").sync);
+        assert!(Fake::parse("vitals").vitals && !Fake::parse("vitals").activity);
+        assert!(Fake::parse("activity").activity && !Fake::parse("activity").vitals);
+        assert!(Fake::parse("net,disk,disks,watch,vault,sync,vitals,activity").activity);
         assert_eq!(Fake::parse("network"), Fake::default());
     }
 }

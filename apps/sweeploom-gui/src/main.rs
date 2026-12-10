@@ -1,8 +1,10 @@
 //! SweepLoom desktop UI.
 
 mod app;
+mod app_go;
 mod app_hwnd;
 mod app_inputs;
+mod app_metrics;
 mod app_tray;
 mod app_tray_parts;
 mod autostart;
@@ -25,6 +27,7 @@ mod iconset;
 mod inspect;
 mod live;
 mod mark;
+mod metrics_gate;
 mod native_cleanup;
 mod nav;
 mod netview;
@@ -50,6 +53,7 @@ mod theme;
 mod top_tabs;
 mod tray;
 mod tray_panel;
+mod vitals;
 mod volumes_live;
 mod watch;
 mod widgets;

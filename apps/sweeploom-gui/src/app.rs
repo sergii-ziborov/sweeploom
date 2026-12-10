@@ -101,6 +101,10 @@ pub struct SweepLoomApp {
     pub(crate) volumes: Vec<(PathBuf, u64, u64)>,
     /// Timer and worker that keep `volumes` current.
     pub(crate) volumes_live: crate::volumes_live::VolumesLive,
+    /// Overview metric modals.
+    pub(crate) vitals: crate::vitals::Vitals,
+    /// One cadence table for both metric recorders.
+    pub(crate) gate: crate::metrics_gate::Gate,
     pub(crate) scanning: bool,
     /// True after the first review walk. Launch stays idle until Cleanup.
     pub(crate) review_started: bool,
@@ -189,6 +193,7 @@ impl eframe::App for SweepLoomApp {
         self.scan_history.flush();
         self.watch.flush();
         crate::disks::on_exit(self);
+        crate::app_metrics::on_exit(self);
         if self.prefs.vault.vault_lock_on_quit {
             self.vault.lock_now(crate::screens::LockReason::Quit);
         }
@@ -218,9 +223,9 @@ impl eframe::App for SweepLoomApp {
             return;
         }
         apply_theme(ctx, self.prefs.theme, self.prefs.ui_scale);
-        self.poll_volumes(ctx);
         self.refresh_live(ctx);
         crate::disks::tick(self, ctx);
+        crate::app_metrics::tick(self, ctx);
         let focused = ctx.input(|input| input.viewport().focused.unwrap_or(true));
         self.watch.tick(
             Some(ctx),

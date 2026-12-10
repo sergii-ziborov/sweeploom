@@ -14,6 +14,7 @@ use std::sync::atomic::AtomicBool;
 
 use crossbeam_channel::{Receiver, Sender};
 
+pub mod activity;
 pub mod clusters;
 pub mod ease;
 pub mod ease_rules;

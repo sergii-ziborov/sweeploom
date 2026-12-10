@@ -48,6 +48,9 @@ pub enum Dest {
     /// Settings → one of its tabs ("Settings…" links of Drive Sync).
     #[allow(dead_code)]
     SettingsView(crate::top_tabs::SettingsView),
+    /// A header tab of any screen: the screen and the tab in one value.
+    #[allow(dead_code)] // Built by the metric modals' footer links (package O).
+    Tab(crate::top_tabs::TabKey),
 }
 
 impl Nav {
@@ -141,6 +144,7 @@ impl Dest {
             Self::DiskScans => Nav::History,
             Self::VaultView(_) => Nav::Vault,
             Self::SettingsView(_) => Nav::Settings,
+            Self::Tab(key) => key.nav(),
         }
     }
 }

@@ -106,6 +106,23 @@ pub(crate) enum TabKey {
     Vault(VaultView),
 }
 
+impl TabKey {
+    /// The sidebar screen a tab belongs to.
+    pub(crate) const fn nav(self) -> Nav {
+        match self {
+            Self::Cleanup(_) => Nav::Cleanup,
+            Self::History(_) => Nav::History,
+            Self::Sessions(_) => Nav::Sessions,
+            Self::Network(_) => Nav::Network,
+            Self::Browser(_) => Nav::Browser,
+            Self::Watch(_) => Nav::Watch,
+            Self::Settings(_) => Nav::Settings,
+            Self::Disks(_) => Nav::Disks,
+            Self::Vault(_) => Nav::Vault,
+        }
+    }
+}
+
 /// How a badge is painted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BadgeKind {

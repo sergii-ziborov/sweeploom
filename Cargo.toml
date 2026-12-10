@@ -24,6 +24,7 @@ members = [
     "crates/sweeploom-devices",
     "crates/sweeploom-drivesync",
     "crates/sweeploom-oskit",
+    "crates/sweeploom-hostperf",
     "crates/sweeploom-cli",
     "apps/sweeploom-gui",
 ]
@@ -62,6 +63,7 @@ sweeploom-disks = { path = "crates/sweeploom-disks", version = "0.1.0" }
 sweeploom-devices = { path = "crates/sweeploom-devices", version = "0.1.0" }
 sweeploom-drivesync = { path = "crates/sweeploom-drivesync", version = "0.1.0" }
 sweeploom-oskit = { path = "crates/sweeploom-oskit", version = "0.1.0" }
+sweeploom-hostperf = { path = "crates/sweeploom-hostperf", version = "0.1.0" }
 
 weavatrix-scan = { version = "0.5.3", default-features = false }
 weavatrix-git = { version = "0.3.4", default-features = false }

@@ -146,6 +146,9 @@ pub struct Prefs {
     /// Watch keeps looking from the tray (light check every 30 s, no file checks).
     #[serde(default)]
     pub watch_background: bool,
+    /// Keep CPU, memory, disk and network history while hidden (one reading a minute).
+    #[serde(default = "yes")]
+    pub metrics_background: bool,
     /// File format version. A missing value means 1; every save writes 2.
     #[serde(default = "v1")]
     pub version: u32,
@@ -187,6 +190,7 @@ impl Default for Prefs {
             tray_meter: default_meter(),
             watch_live: true,
             watch_background: false,
+            metrics_background: true,
             version: 2,
             vault: VaultPrefs::default(),
         }

@@ -3,6 +3,8 @@
 use eframe::egui;
 use sweeploom_core::{ProcessKey, SessionId};
 
+#[path = "shots_activity.rs"]
+mod activity;
 #[path = "shots_dialog.rs"]
 mod dialog;
 #[path = "shots_disks.rs"]
@@ -21,6 +23,8 @@ mod sync;
 mod tray;
 #[path = "shots_vault.rs"]
 mod vault;
+#[path = "shots_vitals.rs"]
+mod vitals;
 #[path = "shots_watch.rs"]
 mod watch;
 
@@ -105,6 +109,8 @@ pub(super) fn table() -> Vec<ShotSpec> {
     all.extend(vault::list());
     all.extend(sync::list());
     all.extend(tray::list());
+    all.extend(vitals::list());
+    all.extend(activity::list());
     all.extend([shot("ai", Nav::Ai, none, 60, true)]);
     all
 }
@@ -129,6 +135,7 @@ mod tests {
                 || spec.name.starts_with("disks-layout")
                 || spec.name.starts_with("disks-health")
                 || spec.name.starts_with("sync-")
+                || (spec.name.starts_with("disks-activity") && spec.name != "disks-activity-store")
                 || spec.name.starts_with("tray-panel")
                 || (spec.name.starts_with("watch-") && !spec.name.starts_with("watch-store"))
                 || matches!(
@@ -136,6 +143,12 @@ mod tests {
                     "disks-drives-hdd"
                         | "disks-drives-free"
                         | "vault-hello"
+                        | "vitals-cpu-apps"
+                        | "vitals-disk-activity"
+                        | "vitals-network-apps"
+                        | "vitals-gpu"
+                        | "vitals-idle"
+                        | "disks-drives-spark"
                         | "vault-approval"
                         | "settings-drive-sync"
                         | "cleanup-docker"

@@ -14,6 +14,7 @@ use sweeploom_disks::{DiskId, Extent, Platform, VolumeId};
 use crate::app::SweepLoomApp;
 use crate::nav::Nav;
 
+pub(crate) mod activity;
 mod bar;
 mod colors;
 mod data;
@@ -30,12 +31,19 @@ mod view_state;
 
 pub(crate) use tabs::{pick_tab, top_tabs};
 
+/// The Activity tab: counters exist on this platform.
+fn activity_visible(app: &SweepLoomApp) -> bool {
+    activity::available(app)
+}
+
 /// Header tabs of the Disks screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub(crate) enum DisksView {
     /// Disks and partition bars, selection, actions.
     #[default]
     Drives,
+    /// Throughput, busy time, response time and temperature over time.
+    Activity,
     /// Treemap of a volume colored Easy, Review and Keep.
     SpaceMap,
     /// Physical cluster map.
@@ -47,7 +55,7 @@ pub(crate) enum DisksView {
 impl DisksView {
     /// Tabs this edition shows. The Mac App Store edition has no Layout or Health.
     pub(crate) const fn visible(self) -> bool {
-        !crate::edition::STORE || matches!(self, Self::Drives | Self::SpaceMap)
+        !crate::edition::STORE || matches!(self, Self::Drives | Self::Activity | Self::SpaceMap)
     }
 }
 
@@ -96,10 +104,12 @@ pub(crate) struct DisksScreen {
     pub(crate) ops: ops::Ops,
     /// Zoom path, overlays and hover (D3).
     pub(crate) ui: view_state::ViewState,
+    /// Throughput and temperature history (D4).
+    pub(crate) activity: activity::Activity,
 }
 
 impl DisksScreen {
-    fn with(data: data::Data, ops: ops::Ops) -> Self {
+    fn with(data: data::Data, ops: ops::Ops, activity: activity::Activity) -> Self {
         Self {
             view: DisksView::default(),
             selection: None,
@@ -107,12 +117,17 @@ impl DisksScreen {
             data,
             ops,
             ui: view_state::ViewState::default(),
+            activity,
         }
     }
 
     /// The real backend. No thread starts and nothing is read until the screen opens.
     pub(crate) fn new() -> Self {
-        Self::with(data::Data::new(platform()), ops::Ops::new())
+        Self::with(
+            data::Data::new(platform()),
+            ops::Ops::new(),
+            activity::Activity::new(),
+        )
     }
 
     /// Fake disks and a fake runner over one shared layout, ready at once. For shots.
@@ -121,6 +136,7 @@ impl DisksScreen {
         Self::with(
             data::Data::with_backend(Box::new(backend)),
             ops::Ops::with_runner(Box::new(runner)),
+            activity::Activity::fake(),
         )
     }
 
@@ -161,6 +177,7 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     }
     match shown(app.disks.view) {
         DisksView::Drives => drives::ui(app, ui),
+        DisksView::Activity => activity::ui(app, ui),
         DisksView::SpaceMap => space::ui(app, ui),
         DisksView::Layout => layout_view::ui(app, ui),
         DisksView::Health => health_view::ui(app, ui),
@@ -172,6 +189,7 @@ pub(crate) fn tick(app: &mut SweepLoomApp, ctx: &egui::Context) {
     let visible = app.nav == Nav::Disks && !app.hidden;
     app.disks.data.poll(ctx, visible);
     ops::poll(app, ctx);
+    activity::tick(app, ctx);
 }
 
 /// The operation dialog, drawn over the page.
@@ -187,4 +205,5 @@ pub(crate) fn dialog_open(app: &SweepLoomApp) -> bool {
 /// Window closing: stop jobs and note an unfinished operation.
 pub(crate) fn on_exit(app: &mut SweepLoomApp) {
     ops::on_exit(app);
+    activity::on_exit(app);
 }

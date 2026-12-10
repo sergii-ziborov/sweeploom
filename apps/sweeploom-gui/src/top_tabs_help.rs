@@ -23,6 +23,7 @@ fn ai() -> String {
     )
 }
 const DISKS: &str = "Disks and partitions on this computer. Looking never changes anything. Changes run in a separate admin helper after Windows asks for permission; each one shows a before-and-after preview and asks you to type the drive letter. Easy to delete means a cleanup tool can remove it and it comes back by itself or is not needed.";
+const DISKS_ACTIVITY: &str = "How hard your disks work, now and over the last weeks. SweepLoom reads the disks' own counters once a second while this tab is open and once a minute otherwise. History stays on this computer; blank cells mean SweepLoom was not running.";
 const DISKS_STORE: &str = "Mounted volumes and where their space goes. Partition changes are in the full open-source edition.";
 const SETTINGS: &str = "Local-only. Telemetry stays off.";
 const DRIVE_SYNC: &str = "Copies chosen folders onto a chosen drive when it is plugged in, and keeps dated archive copies of anything it replaces. A drive can also lock this computer when it is pulled out. Copy mode never deletes on the drive.";
@@ -35,6 +36,14 @@ pub(super) fn help(app: &SweepLoomApp) -> Cow<'static, str> {
     if app.nav == Nav::Ai {
         return Cow::Owned(ai());
     }
+    if app.nav == Nav::Disks {
+        let base = if crate::edition::STORE {
+            DISKS_STORE
+        } else {
+            DISKS
+        };
+        return Cow::Owned(format!("{base} {DISKS_ACTIVITY}"));
+    }
     Cow::Borrowed(match app.nav {
         Nav::Cleanup | Nav::Projects if app.native_cleanup.shows_explorer() => EXPLORER,
         Nav::Cleanup | Nav::Projects => CLEANUP,
@@ -45,12 +54,10 @@ pub(super) fn help(app: &SweepLoomApp) -> Cow<'static, str> {
         Nav::Watch if app.watch.view() == crate::watch::WatchView::Packages => ADVISORIES,
         Nav::Watch => WATCH,
         Nav::Settings => SETTINGS,
-        Nav::Disks if crate::edition::STORE => DISKS_STORE,
-        Nav::Disks => DISKS,
         Nav::Vault if app.vault_view == crate::top_tabs::VaultView::Sync => DRIVE_SYNC,
         Nav::Vault if app.vault_view == crate::top_tabs::VaultView::Pins => PINS,
         Nav::Vault if crate::edition::STORE => VAULT_STORE,
         Nav::Vault => VAULT_FULL,
-        Nav::Ai | Nav::History => "",
+        Nav::Ai | Nav::History | Nav::Disks => "",
     })
 }

@@ -1,4 +1,6 @@
 use super::*;
+use crate::nav::Dest;
+use crate::widgets::Metric;
 use crate::widgets::{StatTile, TileViz, Tone};
 
 /// Run two frames of a bare central panel of `width` x `height`.

@@ -25,6 +25,12 @@ pub(crate) fn top_tabs(app: &SweepLoomApp) -> (Vec<TopTab>, TabKey) {
             kind: BadgeKind::Count,
         });
     }
+    let activity = tab(
+        DisksView::Activity,
+        Glyph::Tab(TabGlyph::Flows),
+        "Activity",
+        "Disk throughput, busy time and temperature over time",
+    );
     let mut space = tab(
         DisksView::SpaceMap,
         Glyph::Tab(TabGlyph::Layers),
@@ -62,9 +68,13 @@ pub(crate) fn top_tabs(app: &SweepLoomApp) -> (Vec<TopTab>, TabKey) {
             kind: BadgeKind::Warn,
         });
     }
-    let tabs = [drives, space, layout, health]
+    let tabs = [drives, activity, space, layout, health]
         .into_iter()
-        .filter(|tab| matches!(tab.key, TabKey::Disks(view) if view.visible()))
+        .filter(|tab| match tab.key {
+            TabKey::Disks(DisksView::Activity) => super::activity_visible(app),
+            TabKey::Disks(view) => view.visible(),
+            _ => false,
+        })
         .collect();
     (tabs, TabKey::Disks(super::shown(disks.view)))
 }

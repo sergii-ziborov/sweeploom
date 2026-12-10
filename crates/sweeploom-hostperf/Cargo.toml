@@ -1,0 +1,46 @@
+[package]
+name = "sweeploom-hostperf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Host CPU, memory, network and GPU readings for the Overview metric modals"
+
+# Workspace rust.unsafe_code is forbid and cannot be overridden. This crate is the FFI surface for
+# system times, performance counters, adapter tables and the Wi-Fi API.
+[lints.rust]
+unsafe_code = "allow"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = "allow"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+undocumented_unsafe_blocks = "warn"
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Performance",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+    # Wider readings for the detailed modals: CPU name, power plan, clock limits and throttling,
+    # Wi-Fi association, and the interrupt and DPC split.
+    "Win32_System_Registry",
+    "Win32_System_Power",
+    "Win32_NetworkManagement_WiFi",
+    "Wdk_System_SystemInformation",
+] }

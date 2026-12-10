@@ -85,6 +85,7 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
             ui.set_width(ui.available_width());
             widgets::fit::page(ui, |ui| draw_page(app, ui));
         });
+    crate::vitals::show(ctx, app);
     crate::inspect::show(ctx, app);
     crate::netview::show_node(ctx, app);
     crate::watch::toast(ctx, app);

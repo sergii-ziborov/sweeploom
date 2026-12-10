@@ -11,9 +11,12 @@ fn the_tabs_are_the_four_views_of_the_spec_and_store_drops_two() {
     let header = top_tabs::declare(&app);
     let labels: Vec<_> = header.tabs.iter().map(|tab| tab.label).collect();
     if crate::edition::STORE {
-        assert_eq!(labels, ["Drives", "Space map"]);
+        assert_eq!(labels, ["Drives", "Activity", "Space map"]);
     } else {
-        assert_eq!(labels, ["Drives", "Space map", "Layout", "Health"]);
+        assert_eq!(
+            labels,
+            ["Drives", "Activity", "Space map", "Layout", "Health"]
+        );
     }
     assert_eq!(header.selected, Some(TabKey::Disks(DisksView::Drives)));
     assert_eq!(
@@ -67,6 +70,7 @@ fn drawing_every_tab_in_a_layout_app_starts_nothing() {
     let ctx = egui::Context::default();
     for view in [
         DisksView::Drives,
+        DisksView::Activity,
         DisksView::SpaceMap,
         DisksView::Layout,
         DisksView::Health,

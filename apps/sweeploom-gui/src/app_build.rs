@@ -99,6 +99,8 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         last_busy: HashMap::new(),
         volumes: volume_space(),
         volumes_live: crate::volumes_live::VolumesLive::new(),
+        vitals: crate::vitals::Vitals::new(),
+        gate: crate::metrics_gate::Gate::new(),
         scanning: false,
         review_started: false,
         scan_entries: 0,
@@ -182,6 +184,7 @@ pub(crate) fn for_tests() -> SweepLoomApp {
     app.watch = crate::watch::Watch::inert();
     app.volumes_live = crate::volumes_live::VolumesLive::inert();
     app.disks = crate::disks::DisksScreen::for_tests();
+    app.vitals = crate::vitals::Vitals::for_tests();
     app.drives = crate::drives::Drives::inert();
     app.vault = crate::screens::VaultScreen::for_tests();
     app

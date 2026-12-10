@@ -13,15 +13,15 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, TryRecvError};
 use eframe::egui;
 
-use crate::app::SweepLoomApp;
-
 /// Mount point, total bytes, available bytes.
 pub(crate) type Volumes = Vec<(PathBuf, u64, u64)>;
 
-type Reader = Arc<dyn Fn() -> Volumes + Send + Sync>;
+/// How the volumes are read. Tests pass their own.
+pub(crate) type Reader = Arc<dyn Fn() -> Volumes + Send + Sync>;
 
 /// How often a visible window reads the volumes.
-pub(crate) const VISIBLE_EVERY: Duration = Duration::from_secs(5);
+#[cfg(test)]
+pub(crate) const VISIBLE_EVERY: Duration = crate::metrics_gate::VOLUMES_EVERY;
 /// A read slower than this is dropped.
 pub(crate) const ABANDON_AFTER: Duration = Duration::from_secs(5);
 /// Pause after an abandoned read, so a dead drive costs one thread a minute.
@@ -58,7 +58,7 @@ impl VolumesLive {
         }
     }
 
-    fn with_reader(reader: Reader) -> Self {
+    pub(crate) fn with_reader(reader: Reader) -> Self {
         Self {
             reader: Some(reader),
             inflight: None,
@@ -83,7 +83,7 @@ impl VolumesLive {
     /// Take a finished read and start the next one when it is due. `every` is the
     /// wanted interval, `None` while nothing is on screen. Returns the volumes of a
     /// read that finished since the last poll.
-    pub(crate) fn poll(
+    pub(crate) fn poll_every(
         &mut self,
         ctx: &egui::Context,
         every: Option<Duration>,
@@ -97,6 +97,17 @@ impl VolumesLive {
             self.start(ctx, now);
         }
         done
+    }
+
+    /// [poll_every](Self::poll_every) at the pace the gate sets for volumes: every 5 seconds while
+    /// the window is visible, never while it is hidden in the tray or minimized.
+    pub(crate) fn poll(
+        &mut self,
+        ctx: &egui::Context,
+        gate: &crate::metrics_gate::Gate,
+        now: Instant,
+    ) -> Option<Volumes> {
+        self.poll_every(ctx, gate.interval(crate::metrics_gate::Who::Volumes), now)
     }
 
     fn take_finished(&mut self, now: Instant) -> Option<Volumes> {
@@ -153,21 +164,6 @@ impl VolumesLive {
         self.forced = false;
         if spawned.is_ok() {
             self.inflight = Some(Inflight { rx, since: now });
-        }
-    }
-}
-
-impl SweepLoomApp {
-    /// Fold a finished volume read into `volumes`; start the next one when due.
-    /// Visible window: every [`VISIBLE_EVERY`]. Minimized or hidden to the tray:
-    /// nothing starts, so tray deep idle stays free of disk reads.
-    pub(crate) fn poll_volumes(&mut self, ctx: &egui::Context) {
-        let minimized = ctx.input(|input| input.viewport().minimized) == Some(true);
-        let every = (!self.hidden && !minimized).then_some(VISIBLE_EVERY);
-        if let Some(fresh) = self.volumes_live.poll(ctx, every, Instant::now())
-            && fresh != self.volumes
-        {
-            self.volumes = fresh;
         }
     }
 }
