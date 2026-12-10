@@ -83,8 +83,6 @@ pub(crate) trait Build {
     fn writes(self, bytes: u64) -> Self;
     /// Set the sockets.
     fn flows(self, flows: Vec<NetFlow>) -> Self;
-    /// Set the working directory.
-    fn cwd(self, dir: &str) -> Self;
 }
 
 impl Build for ProcessSnapshot {
@@ -115,10 +113,6 @@ impl Build for ProcessSnapshot {
     fn flows(mut self, flows: Vec<NetFlow>) -> Self {
         self.network.byte_rate_available = flows.iter().any(|flow| flow.tx_bytes.is_some());
         self.network.flows = flows;
-        self
-    }
-    fn cwd(mut self, dir: &str) -> Self {
-        self.cwd = Some(PathBuf::from(demo(dir)));
         self
     }
 }

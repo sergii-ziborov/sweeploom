@@ -88,7 +88,7 @@ impl Checks {
 impl Watch {
     /// Per-frame work: file batches, persistence checks, saving. Never blocks.
     pub(crate) fn tick(&mut self, ctx: Option<&egui::Context>, now: SystemTime, gate: TickGate) {
-        if self.inert || !self.enabled {
+        if self.inert || !self.enabled || self.fake {
             return;
         }
         let mut arrived = false;

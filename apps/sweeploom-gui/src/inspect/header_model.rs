@@ -9,6 +9,7 @@ use super::view::SessionLink;
 use super::{Open, Scope, Subject, facts, ghost};
 use crate::app::SweepLoomApp;
 use crate::theme::Tone;
+use crate::watch::{AlertId, Query, Severity};
 
 /// Process or session icon inputs.
 pub(super) struct Icon {
@@ -30,14 +31,35 @@ pub(super) struct HeaderModel {
     pub subtitle: String,
     pub combo: Option<(Scope, Vec<(ProcessKey, String)>)>,
     pub target: Option<ProcessKey>,
+    /// Watch alerts about the subject: chip text, tone and the alert to open.
+    pub alert: Option<(String, Tone, AlertId)>,
 }
 
 /// Gather the header inputs for the current subject and scope.
 pub(super) fn model(app: &SweepLoomApp, open: &Open, state: State) -> HeaderModel {
-    match open.subject {
+    let mut model = match open.subject {
         Subject::Process(_) => process_model(app, open, state),
         Subject::Session(id) => session_model(app, open, state, id),
-    }
+    };
+    model.alert = alert_chip(app, open);
+    model
+}
+
+/// "N alerts" for the processes in scope: Warn when any is High, else Caution.
+fn alert_chip(app: &SweepLoomApp, open: &Open) -> Option<(String, Tone, AlertId)> {
+    let keys = scope::keys(open, app);
+    let briefs = app.watch.alerts_for(Query::Process(&keys));
+    let top = briefs.first()?;
+    let tone = if top.severity == Severity::High {
+        Tone::Warn
+    } else {
+        Tone::Caution
+    };
+    let text = match briefs.len() {
+        1 => "1 alert".to_owned(),
+        n => format!("{n} alerts"),
+    };
+    Some((text, tone, top.id))
 }
 
 fn icon_of(app: &SweepLoomApp, process: &ProcessSnapshot, kind: Option<SessionKind>) -> Icon {
@@ -171,5 +193,6 @@ fn blank(target: Option<ProcessKey>) -> HeaderModel {
         subtitle: String::new(),
         combo: None,
         target,
+        alert: None,
     }
 }

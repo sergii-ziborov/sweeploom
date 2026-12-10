@@ -263,7 +263,7 @@ impl Places {
     }
 }
 
-#[cfg(any(test, debug_assertions))]
+#[cfg(test)]
 #[path = "places_demo.rs"]
 mod demo;
 

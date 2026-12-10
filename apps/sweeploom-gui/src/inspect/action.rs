@@ -34,6 +34,5 @@ pub(crate) enum Action {
     /// Read the open files again now.
     RefreshDisk,
     /// Close the modal and open this Watch alert.
-    #[allow(dead_code)]
     Alert(crate::watch::AlertId),
 }

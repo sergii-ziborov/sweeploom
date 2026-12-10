@@ -22,6 +22,7 @@ use super::rules::{Ctx, public_remote};
 use super::rules_file::DocWrites;
 use super::store::Store;
 use super::types::{AlertId, Family};
+use super::ui_state::UiState;
 use super::{SampleInfo, WatchView};
 use crate::netview::FlowHistory;
 
@@ -47,6 +48,9 @@ pub(crate) struct Watch {
     pub(super) inert: bool,
     pub(super) view: WatchView,
     pub(super) selected: Option<AlertId>,
+    pub(super) ui: UiState,
+    /// Shot fixtures replaced the alerts: real findings do not mix in.
+    pub(super) fake: bool,
     pub(super) book: Book,
     pub(super) places: Places,
     pub(super) mem: Memory,
@@ -81,6 +85,8 @@ impl Watch {
             inert: false,
             view: WatchView::default(),
             selected: None,
+            ui: UiState::default(),
+            fake: false,
             book: Book::default(),
             places,
             mem: Memory::default(),
@@ -189,7 +195,7 @@ impl Watch {
         now: SystemTime,
         info: SampleInfo,
     ) {
-        if self.inert || !self.enabled {
+        if self.inert || !self.enabled || self.fake {
             return;
         }
         let (gap, max_gap) = self.gaps(now, info);
@@ -243,7 +249,7 @@ impl Watch {
 
     /// Write pending state now.
     pub(crate) fn flush(&mut self) {
-        if self.inert {
+        if self.inert || self.fake {
             return;
         }
         let file = self.to_file();

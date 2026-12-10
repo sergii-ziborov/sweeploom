@@ -128,6 +128,13 @@ fn title_row(ui: &mut egui::Ui, model: &HeaderModel, width: f32, actions: &mut V
     if let Some(status) = model.status {
         widgets::status_pill(ui, status);
     }
+    if let Some((text, tone, id)) = &model.alert
+        && crate::watch::alert_chip(ui, text, *tone)
+            .on_hover_text("Open in Watch")
+            .clicked()
+    {
+        actions.push(Action::Alert(*id));
+    }
 }
 
 fn close_button(ui: &mut egui::Ui) -> egui::Response {

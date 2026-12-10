@@ -18,6 +18,8 @@ fn open(alert: &Alert) -> bool {
     matches!(alert.state, AlertState::New | AlertState::Seen)
 }
 
+// K draws the markers; until it does the mark queries are unused.
+#[allow(dead_code)]
 impl Watch {
     fn mark(&self, hit: impl Fn(&Alert) -> bool) -> Option<Mark> {
         let mut mark: Option<Mark> = None;
@@ -108,11 +110,6 @@ impl Watch {
         self.book.get(id)
     }
 
-    /// New alerts and their highest severity, for the badge.
-    pub(crate) fn new_mark(&self) -> Option<Mark> {
-        self.mark(|alert| alert.state == AlertState::New)
-    }
-
     /// New Medium and High alerts, for the tray tooltip.
     pub(crate) fn new_count(&self) -> usize {
         self.book.new_count()
@@ -140,6 +137,8 @@ impl Watch {
     /// Open an alert in the detail; it becomes Seen.
     pub(crate) fn select(&mut self, id: AlertId) {
         self.selected = Some(id);
+        self.ui.detail = true;
+        self.ui.reveal = true;
         self.book.mark_seen(id);
     }
 

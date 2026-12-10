@@ -45,8 +45,6 @@ pub(crate) struct Proc {
     pub cpu: f32,
     /// Bytes written since the previous sample.
     pub write_delta: u64,
-    /// The sampler tied the process to a project.
-    pub project: bool,
     /// What the process proved about itself.
     pub ident: Identity,
     /// An OS binary, by path.
@@ -244,7 +242,6 @@ fn make(process: &ProcessSnapshot, places: &Places, mem: &mut Memory, now: Syste
         class: process.safety_class,
         cpu: process.cpu_percent,
         write_delta: process.disk_write_delta,
-        project,
         dev: developer && ident.is(group::DEV_TOOL),
         system,
         dev_path,

@@ -3,8 +3,6 @@
 //! This is the contract module (spec W.6). The engine (W.2-W.5) lives in the
 //! submodules: identity and places, the 26 rules, the alert book, open-file
 //! batches, persistence checks and the store.
-// The Watch screen (phase 2) consumes the lifecycle and catalog API.
-#![allow(dead_code)]
 
 use std::time::{Duration, SystemTime};
 
@@ -35,24 +33,44 @@ mod rules_net;
 mod rules_rate;
 mod store;
 mod types;
+mod ui_act;
+mod ui_alerts;
+mod ui_detail;
+mod ui_list;
+mod ui_parts;
+mod ui_report;
+mod ui_rules;
+mod ui_rules_table;
+mod ui_rules_text;
+mod ui_state;
+mod ui_toast;
+mod ui_toolbar;
 
+#[cfg(debug_assertions)]
+pub(crate) mod demo;
 #[cfg(test)]
 mod fixtures;
 #[cfg(test)]
 mod rules_tests;
+#[cfg(test)]
+mod ui_tests;
 
-// The contract re-exports; the Watch screen (phase 2) and K use them.
+// The contract re-exports; the Watch screen, the Inspector header and K use them.
 #[allow(unused_imports)]
 pub(crate) use catalog::{Needs, RULES, Rule, by_id};
 pub(crate) use engine::Watch;
+pub(crate) use hooks::{open_alert, pick_tab, sidebar_badge, toast, top_tabs, ui};
+// S places the Settings row.
 #[allow(unused_imports)]
-pub(crate) use hooks::{open_alert, pick_tab, settings_row, sidebar_badge, toast, top_tabs, ui};
+pub(crate) use hooks::settings_row;
 #[allow(unused_imports)]
 pub(crate) use types::{
     Actor, Alert, AlertId, AlertState, Evidence, Family, Mute, ProcessCard, Severity,
 };
+pub(crate) use ui_parts::alert_chip;
 
-/// How many alerts a marker stands for.
+/// How many alerts a marker stands for. K draws the markers.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Mark {
     /// Highest severity among them.
@@ -61,7 +79,8 @@ pub(crate) struct Mark {
     pub count: usize,
 }
 
-/// One alert, as a list of markers shows it.
+/// One alert, as a list of markers shows it. K reads the title and the time.
+#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub(crate) struct AlertBrief {
     /// Id for `open_alert`.
@@ -74,7 +93,8 @@ pub(crate) struct AlertBrief {
     pub last_seen: SystemTime,
 }
 
-/// What `alerts_for` is asked about.
+/// What `alerts_for` is asked about. K asks by app, destination and service.
+#[allow(dead_code)]
 pub(crate) enum Query<'a> {
     /// One app by name.
     App(&'a str),
@@ -142,6 +162,12 @@ impl Watch {
         self.view = view;
     }
 
+    /// Show this rule's catalog text in the Rules detail.
+    #[cfg(debug_assertions)]
+    pub(crate) fn show_rule(&mut self, id: &'static str) {
+        self.ui.rule = Some(id);
+    }
+
     /// The alert open in the detail.
     pub(crate) fn selected(&self) -> Option<AlertId> {
         self.selected
@@ -157,11 +183,26 @@ impl Watch {
     pub(crate) fn inject_fake(&mut self, alerts: Vec<Alert>) {
         self.book.alerts.clear();
         self.book.keys.clear();
+        self.book.mutes.clear();
+        self.fresh.clear();
+        self.ui = ui_state::UiState::default();
+        self.selected = None;
+        self.fake = true;
         for alert in alerts {
             let key = places::actor_key(&alert.actor, self.places.windows);
             self.book.keys.insert(alert.id, key);
             self.book.alerts.push(alert);
         }
+    }
+
+    /// Shot hook: treat the New High alerts as if they had just fired, so the
+    /// toast shows them.
+    #[cfg(debug_assertions)]
+    pub(crate) fn fake_fresh(&mut self) {
+        self.fresh = (self.book.alerts.iter())
+            .filter(|a| a.severity == Severity::High && a.state == AlertState::New)
+            .map(|a| a.id)
+            .collect();
     }
 }
 #[cfg(test)]
