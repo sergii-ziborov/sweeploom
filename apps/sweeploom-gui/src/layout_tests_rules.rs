@@ -26,6 +26,7 @@ pub(super) fn trailing(nav: Nav, key: Option<TabKey>) -> bool {
             key,
             Some(TabKey::Watch(WatchView::Alerts | WatchView::Rules))
         ),
-        Nav::Vault | Nav::Settings => false,
+        // The Disks stubs draw one caption; D3 replaces this with the real trailing blocks.
+        Nav::Vault | Nav::Settings | Nav::Disks => false,
     }
 }

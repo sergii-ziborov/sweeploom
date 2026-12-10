@@ -5,6 +5,8 @@ use sweeploom_core::{ProcessKey, SessionId};
 
 #[path = "shots_dialog.rs"]
 mod dialog;
+#[path = "shots_disks.rs"]
+mod disks;
 #[path = "shots_inspect.rs"]
 mod inspect;
 #[path = "shots_layout.rs"]
@@ -90,6 +92,7 @@ pub(super) fn table() -> Vec<ShotSpec> {
     let mut all = setup::shots();
     all.extend(inspect::shots());
     all.extend(dialog::list());
+    all.extend(disks::list());
     all.extend(layout::list());
     all.extend(node::list());
     all.extend(watch::list());
@@ -116,10 +119,15 @@ mod tests {
                 || spec.name.starts_with("browser-")
                 || spec.name.starts_with("inspect-session-")
                 || spec.name.starts_with("inspect-disk-")
+                || spec.name.starts_with("disks-op-")
+                || spec.name.starts_with("disks-layout")
+                || spec.name.starts_with("disks-health")
                 || (spec.name.starts_with("watch-") && !spec.name.starts_with("watch-store"))
                 || matches!(
                     spec.name,
-                    "cleanup-docker"
+                    "disks-drives-hdd"
+                        | "disks-drives-free"
+                        | "cleanup-docker"
                         | "cleanup-docker-880"
                         | "cleanup-ios"
                         | "map-markers"

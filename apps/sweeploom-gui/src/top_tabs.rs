@@ -84,6 +84,8 @@ pub(crate) enum TabKey {
     Watch(crate::watch::WatchView),
     /// Settings tab.
     Settings(SettingsView),
+    /// Disks tab.
+    Disks(crate::disks::DisksView),
 }
 
 /// How a badge is painted.
@@ -193,6 +195,10 @@ pub(crate) fn declare(app: &SweepLoomApp) -> Header {
             let (tabs, key) = crate::screens::settings_top_tabs(app);
             (tabs, Some(key))
         }
+        Nav::Disks => {
+            let (tabs, key) = crate::disks::top_tabs(app);
+            (tabs, Some(key))
+        }
         _ => (Vec::new(), None),
     };
     Header {
@@ -214,6 +220,7 @@ pub(crate) fn pick(app: &mut SweepLoomApp, key: TabKey) {
         TabKey::Browser(pane) => crate::screens::browser_pick_tab(app, pane),
         TabKey::Watch(view) => crate::watch::pick_tab(app, view),
         TabKey::Settings(view) => crate::screens::settings_pick_tab(app, view),
+        TabKey::Disks(view) => crate::disks::pick_tab(app, view),
     }
 }
 

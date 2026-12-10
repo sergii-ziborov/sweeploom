@@ -163,7 +163,7 @@ pub(super) fn strip(ui: &mut egui::Ui, header: &Header, available: f32) -> Optio
 
 /// `Cmd/Ctrl+Tab` cycles, `Cmd/Ctrl+1..9` jumps. Ignored while the Inspector is open.
 pub(super) fn shortcuts(ctx: &egui::Context, app: &mut SweepLoomApp) {
-    if app.inspect.is_open() || crate::netview::node_open(app) {
+    if app.inspect.is_open() || crate::netview::node_open(app) || crate::disks::dialog_open(app) {
         return;
     }
     let cmd = Modifiers::COMMAND;

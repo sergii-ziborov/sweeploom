@@ -19,6 +19,8 @@ pub(super) struct Fake {
     pub trash: bool,
     /// Fixture Watch alerts.
     pub watch: bool,
+    /// The fake machine of the Disks screen: two disks, health, maps and a fake runner.
+    pub disks: bool,
 }
 
 impl Fake {
@@ -34,6 +36,7 @@ impl Fake {
             disk: has("disk"),
             trash: has("trash"),
             watch: has("watch"),
+            disks: has("disks"),
         }
     }
 }
@@ -100,6 +103,7 @@ mod tests {
                 disk: false,
                 trash: false,
                 watch: false,
+                disks: false,
             }
         );
         assert_eq!(
@@ -109,10 +113,13 @@ mod tests {
                 disk: true,
                 trash: false,
                 watch: false,
+                disks: false,
             }
         );
         assert!(Fake::parse("trash").trash && !Fake::parse("trash").net);
         assert!(Fake::parse("watch").watch && !Fake::parse("watch").net);
+        assert!(Fake::parse("disks").disks && !Fake::parse("disks").disk);
+        assert!(Fake::parse("disk").disk && !Fake::parse("disk").disks);
         assert_eq!(Fake::parse("network"), Fake::default());
     }
 }

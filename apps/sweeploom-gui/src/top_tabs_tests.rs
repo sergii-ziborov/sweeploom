@@ -2,8 +2,9 @@ use super::*;
 use crate::native_cleanup::Pane;
 use crate::nav::Dest;
 
-const TABBED: [Nav; 7] = [
+const TABBED: [Nav; 8] = [
     Nav::Cleanup,
+    Nav::Disks,
     Nav::History,
     Nav::Sessions,
     Nav::Network,

@@ -22,6 +22,8 @@ fn ai() -> String {
         crate::platform::trash_name()
     )
 }
+const DISKS: &str = "Disks and partitions on this computer. Looking never changes anything. Changes run in a separate admin helper after Windows asks for permission; each one shows a before-and-after preview and asks you to type the drive letter. Easy to delete means a cleanup tool can remove it and it comes back by itself or is not needed.";
+const DISKS_STORE: &str = "Mounted volumes and where their space goes. Partition changes are in the full open-source edition.";
 const SETTINGS: &str = "Local-only. Telemetry stays off.";
 const VAULT_STORE: &str = "The folder stays encrypted. A passphrase opens it. Sync fast-forwards pinned files and stops if the copies diverge.";
 const VAULT_FULL: &str = "The folder stays encrypted. A passphrase or a platform passkey opens it. Sync fast-forwards pinned files and stops if the copies diverge.";
@@ -41,6 +43,8 @@ pub(super) fn help(app: &SweepLoomApp) -> Cow<'static, str> {
         Nav::Watch if app.watch.view() == crate::watch::WatchView::Packages => ADVISORIES,
         Nav::Watch => WATCH,
         Nav::Settings => SETTINGS,
+        Nav::Disks if crate::edition::STORE => DISKS_STORE,
+        Nav::Disks => DISKS,
         Nav::Vault if crate::edition::STORE => VAULT_STORE,
         Nav::Vault => VAULT_FULL,
         Nav::Ai | Nav::History => "",

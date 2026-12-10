@@ -17,6 +17,7 @@ pub(super) fn pick(app: &mut SweepLoomApp, key: TabKey) {
         TabKey::Browser(_) => Nav::Browser,
         TabKey::Watch(_) => Nav::Watch,
         TabKey::Settings(_) => Nav::Settings,
+        TabKey::Disks(_) => Nav::Disks,
     };
     crate::top_tabs::pick(app, key);
 }

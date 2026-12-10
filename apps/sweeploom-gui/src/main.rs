@@ -8,6 +8,7 @@ mod chrome;
 mod crash_log;
 mod disk_actions;
 mod disk_history;
+mod disks;
 mod edition;
 mod file_icon;
 mod folder_access;
@@ -49,6 +50,10 @@ mod widgets;
 use eframe::egui;
 
 fn main() -> eframe::Result<()> {
+    // The elevated disk helper is this same executable: it must run before anything else.
+    if let Some(code) = sweeploom_disks::helper::run_from_args(std::env::args_os()) {
+        std::process::exit(code);
+    }
     #[cfg(feature = "mas")]
     if let Some(dir) = iconset_dir() {
         if let Err(error) = iconset::write(&dir) {

@@ -5,6 +5,8 @@ mod apply;
 mod commands;
 #[path = "cleanup_docker.rs"]
 mod docker;
+#[path = "cleanup_export.rs"]
+mod export;
 #[path = "cleanup_ios.rs"]
 mod ios;
 #[path = "cleanup_jobs.rs"]

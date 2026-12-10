@@ -88,6 +88,7 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
     crate::inspect::show(ctx, app);
     crate::netview::show_node(ctx, app);
     crate::watch::toast(ctx, app);
+    crate::disks::show_dialog(ctx, app);
 }
 
 /// One header row: mark, title, tab strip (or screen title), help mark and status pill.
@@ -220,6 +221,7 @@ fn draw_page(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         Nav::Sessions => screens::ui_sessions(app, ui),
         Nav::History => screens::ui_history(app, ui),
         Nav::Cleanup | Nav::Projects => crate::native_cleanup::ui(app, ui),
+        Nav::Disks => crate::disks::ui(app, ui),
         Nav::Browser => screens::ui_browser(app, ui),
         Nav::Network => screens::ui_network(app, ui),
         Nav::Watch => crate::watch::ui(app, ui),

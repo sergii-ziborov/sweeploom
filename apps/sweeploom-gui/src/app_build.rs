@@ -78,6 +78,7 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         scan_root: initial_root(b.saved.as_ref(), &b.locations, &b.folder_access),
         watch: crate::watch::Watch::new(&b.locations),
         settings_view: Default::default(),
+        disks: crate::disks::DisksScreen::new(),
         scan_history: b.scan_history,
         locations: b.locations,
         confirm_terminate: false,
@@ -184,6 +185,7 @@ pub(crate) fn for_tests() -> SweepLoomApp {
     });
     app.watch = crate::watch::Watch::inert();
     app.volumes_live = crate::volumes_live::VolumesLive::inert();
+    app.disks = crate::disks::DisksScreen::for_tests();
     app
 }
 

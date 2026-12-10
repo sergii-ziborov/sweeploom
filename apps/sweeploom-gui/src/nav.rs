@@ -11,6 +11,8 @@ pub enum Nav {
     History,
     /// Project output and native tool storage.
     Cleanup,
+    /// Drives, partitions, space and disk health.
+    Disks,
     /// Project heat. Opens as a Cleanup tab; hidden from the sidebar.
     Projects,
     /// Browser process trees.
@@ -44,13 +46,14 @@ pub enum Dest {
 
 impl Nav {
     /// Sidebar order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Overview,
         Self::Sessions,
         Self::History,
         Self::Network,
         Self::Watch,
         Self::Cleanup,
+        Self::Disks,
         Self::Browser,
         Self::Ai,
         Self::Vault,
@@ -65,6 +68,7 @@ impl Nav {
             Self::Sessions => "Sessions",
             Self::History => "History",
             Self::Cleanup => "Cleanup",
+            Self::Disks => "Disks",
             Self::Projects => "Projects",
             Self::Browser => "Browser",
             Self::Network => "Network",
@@ -80,7 +84,7 @@ impl Nav {
     pub const fn section(self) -> &'static str {
         match self {
             Self::Overview | Self::Sessions | Self::History | Self::Network | Self::Watch => "LIVE",
-            Self::Cleanup | Self::Projects => "DISK",
+            Self::Cleanup | Self::Projects | Self::Disks => "DISK",
             Self::Browser | Self::Ai => "WORKSPACE",
             Self::Vault | Self::Settings => "APP",
         }
@@ -94,6 +98,7 @@ impl Nav {
             Self::Sessions => crate::icons::Glyph::Sessions,
             Self::History => crate::icons::Glyph::History,
             Self::Cleanup => crate::icons::Glyph::Review,
+            Self::Disks => crate::icons::Glyph::Volume,
             Self::Projects => crate::icons::Glyph::Projects,
             Self::Browser => crate::icons::Glyph::Browser,
             Self::Network => crate::icons::Glyph::Network,
@@ -138,7 +143,7 @@ mod tests {
 
     #[test]
     fn merged_screens_route_to_their_parent() {
-        assert_eq!(Nav::ALL.len(), 10);
+        assert_eq!(Nav::ALL.len(), 11);
         assert_eq!(Dest::Explorer.nav(), Nav::Cleanup);
         assert_eq!(Dest::ProjectOutput.nav(), Nav::Cleanup);
         assert_eq!(Dest::Projects.nav(), Nav::Cleanup);
@@ -165,6 +170,13 @@ mod tests {
         assert!(Nav::Network.needs_live_sample());
         assert!(Nav::Browser.needs_live_sample());
         assert!(!Nav::Cleanup.needs_live_sample());
+        assert!(!Nav::Disks.needs_live_sample());
+        assert!(Nav::Disks.visible());
+        assert_eq!(Nav::Disks.label(), "Disks");
+        assert_eq!(Nav::Disks.section(), "DISK");
+        assert_eq!(Nav::Disks.glyph(), crate::icons::Glyph::Volume);
+        let at = |nav| Nav::ALL.iter().position(|item| *item == nav).unwrap();
+        assert_eq!(at(Nav::Disks), at(Nav::Cleanup) + 1);
         assert!(!Nav::Projects.needs_live_sample());
         assert!(!Nav::Ai.needs_live_sample());
         assert!(!Nav::Settings.needs_live_sample());
