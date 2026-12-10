@@ -41,9 +41,9 @@ pub fn ui_sessions(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             if !app.session_search.is_empty() && widgets::button(ui, "Clear", true).clicked() {
                 app.session_search.clear();
             }
+            ui.end_row();
+            ui.add_space(theme::XS);
         }
-        ui.end_row();
-        ui.add_space(theme::XS);
         session_plan::controls(app, ui);
     });
     session_plan::extras(app, ui);

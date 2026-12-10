@@ -140,15 +140,15 @@ fn draw_table(
             header.col(|ui| header_cell(ui, sort, Col::Status, "Browser"));
             header.col(|ui| header_cell(ui, sort, Col::Name, "Role"));
             header.col(|ui| {
-                ui.strong("Page");
+                ui.horizontal(|ui| ui.strong("Page"));
             });
             header.col(|ui| {
-                ui.strong("PID");
+                ui.horizontal(|ui| ui.strong("PID"));
             });
             header.col(|ui| header_cell(ui, sort, Col::Size, "Memory"));
             header.col(|ui| header_cell(ui, sort, Col::Cpu, "CPU"));
             header.col(|ui| {
-                ui.strong("Remote");
+                ui.horizontal(|ui| ui.strong("Remote"));
             });
         })
         .body(|body| {

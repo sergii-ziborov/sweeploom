@@ -20,7 +20,11 @@ fn draw_stop(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui, rows: &[TreeRow]
         .collect();
     if chosen.is_empty() {
         app.browser.confirm_helpers = false;
-        ui.label("Check Renderer / Content / Utility / Extension rows to stop them. GPU and the Browser process stay.");
+        ui.add_space(crate::theme::SM);
+        crate::widgets::caption(
+            ui,
+            "Check Renderer / Content / Utility / Extension rows to stop them. GPU and the Browser process stay.",
+        );
         return;
     }
     if !app.browser.confirm_helpers {

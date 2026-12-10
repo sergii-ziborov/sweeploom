@@ -45,13 +45,13 @@ pub fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         .column(Column::remainder().at_least(80.0).clip(true))
         .header(32.0, |mut header| {
             header.col(|ui| {
-                ui.strong("PID");
+                ui.horizontal(|ui| ui.strong("PID"));
             });
             header.col(|ui| header_cell(ui, &mut sort, Col::Name, "Process"));
             header.col(|ui| header_cell(ui, &mut sort, Col::Size, "RSS"));
             header.col(|ui| header_cell(ui, &mut sort, Col::Cpu, "CPU"));
             header.col(|ui| {
-                ui.strong("Command");
+                ui.horizontal(|ui| ui.strong("Command"));
             });
         })
         .body(|body| {

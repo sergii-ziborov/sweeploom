@@ -150,10 +150,10 @@ fn draw_table(
             });
             header.col(|ui| header_cell(ui, sort, Col::Name, "Role"));
             header.col(|ui| {
-                ui.strong("Family");
+                ui.horizontal(|ui| ui.strong("Family"));
             });
             header.col(|ui| {
-                ui.strong("PID");
+                ui.horizontal(|ui| ui.strong("PID"));
             });
             header.col(|ui| header_cell(ui, sort, Col::Procs, "Procs"));
             header.col(|ui| header_cell(ui, sort, Col::Size, "RSS"));

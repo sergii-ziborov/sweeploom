@@ -78,10 +78,10 @@ pub(crate) fn draw(
     let before: Option<usize> = ui.data(|data| data.get_temp(hover_id)).flatten();
     let mut hover_now = None;
     let body_h = (opts.height - HEADER_H - 4.0).max(ROW_H * 2.0);
-    let fixed: f32 = slots.iter().filter_map(|slot| slot.width).sum();
-    let host_min = (ui.available_width() - fixed).clamp(60.0, HOST_MIN);
+    let host_min = host_min(ui.available_width(), &slots);
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+        let stale = columns_changed(ui, opts.id, &slots);
         let mut table = widgets::table(ui, opts.id)
             .striped(false)
             .resizable(false)
@@ -90,6 +90,9 @@ pub(crate) fn draw(
             .min_scrolled_height(body_h)
             .max_scroll_height(body_h)
             .stick_to_bottom(*sort == FlowSort::default());
+        if stale {
+            table.reset();
+        }
         for slot in &slots {
             table = table.column(match slot.width {
                 Some(width) => Column::exact(width).clip(true),
@@ -136,6 +139,25 @@ pub(crate) fn draw(
     });
     ui.data_mut(|data| data.insert_temp(hover_id, hover_now));
     event
+}
+
+/// Least width of the Host column: what the fixed columns leave, within 60..=HOST_MIN.
+fn host_min(width: f32, slots: &[flows_cols::Slot]) -> f32 {
+    let fixed: f32 = slots.iter().filter_map(|slot| slot.width).sum();
+    (width - fixed).clamp(60.0, HOST_MIN)
+}
+
+/// egui_extras keeps column widths by position and only resets when the column
+/// count changes; a different set with the same count would reuse another
+/// column's width and push the table past its pane.
+fn columns_changed(ui: &Ui, id: &str, slots: &[flows_cols::Slot]) -> bool {
+    let sig_id = ui.id().with((id, "slot-sig"));
+    let sig: u64 = slots
+        .iter()
+        .fold(0, |acc, slot| acc * 31 + slot.col as u64 + 1);
+    let stale = ui.data(|data| data.get_temp::<u64>(sig_id)) != Some(sig);
+    ui.data_mut(|data| data.insert_temp(sig_id, sig));
+    stale
 }
 
 fn header_cell(ui: &mut Ui, col: FlowCol, merged: bool, sort: &mut FlowSort) {

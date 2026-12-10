@@ -85,7 +85,7 @@ fn controls(ui: &mut Ui, ctx: &NetCtx, state: &mut ModalNet, bar: Bar) {
 
 fn filter_field(ui: &mut Ui, state: &mut ModalNet) {
     let edit = egui::TextEdit::singleline(&mut state.filter)
-        .hint_text("Filter host, port: or pid:")
+        .hint_text("Filter, e.g. port:443")
         .desired_width(170.0);
     ui.add(edit);
     if !state.filter.is_empty()
