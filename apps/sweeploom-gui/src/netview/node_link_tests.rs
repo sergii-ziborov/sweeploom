@@ -107,7 +107,7 @@ fn show_in_flows_filters_to_the_link() {
     );
     assert_eq!(
         link::filter("chrome.exe", true, "HTTPS", Some("1e100.net"), &one),
-        "pid:1000 1e100.net"
+        "pid:1000 HTTPS 1e100.net"
     );
     assert_eq!(
         link::filter("Google Chrome", false, "HTTPS", None, &one),
@@ -139,6 +139,32 @@ fn the_connections_tab_lists_the_links_flows() {
     let mut app = screen_app(open);
     frame(&ctx, &mut app, Vec::new());
     let text = super::node_tests::texts(&frame(&ctx, &mut app, Vec::new()));
-    assert!(text.contains("chrome.exe 1000"), "{text}");
-    assert!(text.contains("HTTPS"), "{text}");
+    // The app and the service are in the title; the table shows what varies.
+    assert!(text.contains("1e100.net"), "{text}");
+    assert!(text.contains("Host") && text.contains("Address"), "{text}");
+    assert!(!text.contains("chrome.exe 1000"), "{text}");
+}
+
+#[test]
+fn show_in_flows_lists_as_many_connections_as_the_link_modal_counted() {
+    use super::flow_rows::{FlowSort, Query, build};
+    let history = history();
+    let net = NetCtx::new(&history, None, None);
+    for dest in [None, Some("1e100.net")] {
+        let node = link(dest);
+        let f = facts(&net, &node, true);
+        let text = link::filter("chrome.exe", true, "HTTPS", dest, &f);
+        let set = build(
+            &net,
+            &Query {
+                filter: text.clone(),
+                loopback: true,
+                closed: true,
+                listeners: false,
+                sort: FlowSort::default(),
+            },
+        );
+        assert!(f.seen() > 0);
+        assert_eq!(set.rows.len(), f.seen(), "{text}");
+    }
 }

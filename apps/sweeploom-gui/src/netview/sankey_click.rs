@@ -104,11 +104,17 @@ pub(crate) fn click_of(scene: &Scene, hit: Hit, ctrl: bool) -> Option<Click> {
             let link = &model.links[at];
             let (from, to) = (&model.nodes[link.from], &model.nodes[link.to]);
             let app = &model.nodes[link.app];
-            // A band into or out of a folded node opens that node instead.
+            // A band that touches a folded node opens that node instead: no
+            // flow carries the name Other (k), so a link to it owns nothing.
+            let stage_two = from.col == 1 && to.col == 2;
             let folded = if from.col == 0 && from.other {
                 Some(link.from)
-            } else if to.other && (from.col == 0 || to.col == 2) {
+            } else if to.other {
                 Some(link.to)
+            } else if from.other {
+                Some(link.from)
+            } else if stage_two && app.other {
+                Some(link.app)
             } else {
                 None
             };

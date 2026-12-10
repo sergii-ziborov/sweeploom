@@ -105,13 +105,15 @@ impl Cols {
 
 /// Drop order when the table is narrower than the columns: Local, First, then
 /// (bytes mode) Out merges into In, then Service, Age, Proto, Rate and
-/// the byte columns. Last active, Remote, Host and State never drop.
+/// the byte columns. Last active, Remote, Host and State never drop. Without
+/// byte counts Last active of an open flow is the moment it appeared, which is
+/// its Age, so Age is not shown at all.
 #[must_use]
 pub(crate) fn pick(width: f32, process: bool, bytes: bool) -> Cols {
     let mut cols = Cols {
         process,
         proto: true,
-        age: true,
+        age: bytes,
         rate: true,
         first: true,
         service: true,
@@ -187,7 +189,8 @@ mod tests {
     fn columns_drop_in_the_documented_order_at_760() {
         // The modal minimum leaves about 720 points for the table.
         let plain = pick(720.0, false, false);
-        assert!(!plain.local && !plain.first && plain.service);
+        // Without bytes there is no Age column, so First still fits.
+        assert!(!plain.local && plain.first && plain.service);
         let with_process = pick(720.0, true, false);
         assert!(!with_process.local && !with_process.first && !with_process.service);
         let bytes = pick(720.0, false, true);
@@ -223,5 +226,17 @@ mod tests {
         assert!(!pick(width - 1.0, false, false).local);
         let no_local = pick(width - LOCAL - 1.0, false, false);
         assert!(!no_local.first && no_local.service);
+    }
+}
+
+#[cfg(test)]
+mod age_tests {
+    use super::*;
+
+    #[test]
+    fn age_needs_byte_counts_to_say_anything_new() {
+        // Without them Last active of an open flow is the moment it appeared.
+        assert!(!pick(1400.0, true, false).age);
+        assert!(pick(1400.0, true, true).age);
     }
 }

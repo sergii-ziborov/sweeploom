@@ -10,6 +10,7 @@ use super::ctx::NetCtx;
 use super::flow_detail;
 use super::flow_rows::{Query, RowSet, rows_for};
 use super::flows_table::{self, Opts, TableEvent};
+use super::node_text::plural;
 use crate::icons::{self, Glyph, TabGlyph};
 use crate::theme;
 use crate::widgets::{self, fit};
@@ -58,6 +59,34 @@ fn capability_note(ui: &mut Ui) {
     });
 }
 
+/// Why the table is empty. A filter that only listening sockets match says so,
+/// and points at the toggle (and at the Listening tab where the screen has one).
+fn empty_text(set: &RowSet, place: &Place) -> String {
+    let s = set.summary;
+    if s.open + s.listening + s.closed == 0 {
+        return "No connections in this scope in the last 5 min.".to_owned();
+    }
+    if set.hidden_listeners == 0 {
+        return "No flows match the current filter.".to_owned();
+    }
+    let sockets = plural(
+        set.hidden_listeners,
+        "listening socket",
+        "listening sockets",
+    );
+    let verb = if set.hidden_listeners == 1 {
+        "matches"
+    } else {
+        "match"
+    };
+    let tab = if place.table == "flows-modal" {
+        ""
+    } else {
+        ", or open the Listening tab"
+    };
+    format!("{sockets} {verb}. Turn on Show listeners{tab}.")
+}
+
 /// Draw note, table and details.
 pub(crate) fn show(
     ui: &mut Ui,
@@ -74,18 +103,8 @@ pub(crate) fn show(
         capability_note(ui);
     }
     if set.rows.is_empty() {
-        let s = set.summary;
-        let none = s.open + s.listening + s.closed == 0;
-        let only_listeners = s.listening > 0 && !state.listeners && state.filter.is_empty();
-        let text = if none {
-            "No connections in this scope in the last 5 min."
-        } else if only_listeners && s.open + s.closed == 0 {
-            "Only listening sockets here. Turn on Show listeners, or open the Listening tab."
-        } else {
-            "No flows match the current filter."
-        };
         ui.add_space(8.0);
-        widgets::caption(ui, text);
+        widgets::caption(ui, empty_text(set, place));
         return None;
     }
     // The table is the last block of the page: it takes what is left.
@@ -164,4 +183,52 @@ fn stacked(
             event = event.or(found);
         });
     event
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::flow_rows::Summary;
+    use super::*;
+
+    fn place(table: &'static str) -> Place {
+        Place {
+            table,
+            panel: "panel",
+            panel_width: 300.0,
+            with_process: true,
+            keys: true,
+            enter_opens: true,
+        }
+    }
+
+    fn empty(open: usize, listening: usize, hidden: usize) -> RowSet {
+        RowSet {
+            rows: Vec::new(),
+            summary: Summary {
+                open,
+                listening,
+                closed: 0,
+            },
+            hidden_listeners: hidden,
+        }
+    }
+
+    #[test]
+    fn the_empty_text_tells_a_hidden_listener_from_a_missing_match() {
+        let screen = place("flows-screen");
+        assert!(empty_text(&empty(0, 0, 0), &screen).starts_with("No connections"));
+        assert!(empty_text(&empty(3, 0, 0), &screen).starts_with("No flows match"));
+        let found = empty_text(&empty(0, 2, 2), &screen);
+        assert!(found.starts_with("2 listening sockets match"), "{found}");
+        assert!(found.contains("Show listeners") && found.contains("Listening tab"));
+        // Only a filter that listeners match counts, whatever else is open.
+        assert!(empty_text(&empty(5, 2, 1), &screen).starts_with("1 listening socket matches"));
+    }
+
+    #[test]
+    fn the_inspector_has_no_listening_tab_to_point_at() {
+        let found = empty_text(&empty(0, 1, 1), &place("flows-modal"));
+        assert!(found.contains("Show listeners"), "{found}");
+        assert!(!found.contains("Listening tab"), "{found}");
+    }
 }

@@ -99,8 +99,8 @@ pub(super) fn rows(app: &str, service: &str, dest: Option<&str>, f: &NodeFacts) 
 }
 
 /// The filter "Show in Flows" sets: the app (its pid when it is one process,
-/// else its quoted name) and the service of a stage-1 band, or its
-/// destination for a stage-2 band, so only this link's connections show.
+/// else its quoted name), the service and, for a stage-2 band, the
+/// destination, so that Flows shows the connections the modal counts.
 pub(super) fn filter(
     app: &str,
     single: bool,
@@ -112,7 +112,10 @@ pub(super) fn filter(
         [only] if single => format!("pid:{}", only.pid),
         _ => term(app),
     };
-    format!("{who} {}", term(dest.unwrap_or(service)))
+    match dest {
+        Some(dest) => format!("{who} {} {}", term(service), term(dest)),
+        None => format!("{who} {}", term(service)),
+    }
 }
 
 fn norm(name: &str) -> String {

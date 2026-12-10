@@ -53,6 +53,8 @@ mod contract_tests;
 #[cfg(any(test, debug_assertions))]
 mod fixtures;
 #[cfg(test)]
+mod flow_listener_tests;
+#[cfg(test)]
 mod flow_rows_tests;
 #[cfg(test)]
 mod flow_tint_tests;

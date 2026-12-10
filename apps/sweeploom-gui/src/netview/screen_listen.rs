@@ -54,7 +54,7 @@ fn build(ctx: &NetCtx) -> Vec<Row> {
     }
     let mut rows: Vec<Row> = ctx
         .records()
-        .filter(|record| record.key.remote.is_none() && !record.is_closed())
+        .filter(|record| record.is_listener() && !record.is_closed())
         .map(|record| {
             let hosted = service_names::hosted(&record.process, record.pid);
             let mut full = format!("{} \u{00b7} pid {}", record.process, record.pid);
@@ -104,7 +104,7 @@ fn rows(ui: &Ui, ctx: &NetCtx) -> Arc<Vec<Row>> {
 }
 
 /// Draw the tab. A click or Enter opens the process on its Network tab,
-/// filtered to the port.
+/// filtered to the port, with listeners shown so that the row is there.
 pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut Ui) {
     let cursor_id = ui.id().with("listening-cursor");
     let mut cursor: Option<FlowKey> = ui

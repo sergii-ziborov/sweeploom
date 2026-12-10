@@ -114,6 +114,9 @@ pub(crate) struct RowSet {
     pub rows: Vec<FlowRow>,
     /// Counts.
     pub summary: Summary,
+    /// Listening sockets the toggle hides that the filter text matches. Only
+    /// counted when no row is left, for the empty-state hint.
+    pub hidden_listeners: usize,
 }
 
 impl RowSet {
@@ -173,6 +176,7 @@ pub(crate) fn build(ctx: &NetCtx, query: &Query) -> RowSet {
     let needle = Needles::parse(&query.filter);
     let mut summary = Summary::default();
     let mut rows = Vec::new();
+    let mut hidden = Vec::new();
     for record in ctx.records() {
         let loopback = is_loopback_flow(record);
         if loopback && !query.loopback {
@@ -180,14 +184,16 @@ pub(crate) fn build(ctx: &NetCtx, query: &Query) -> RowSet {
         }
         if record.is_closed() {
             summary.closed += 1;
-        } else if record.key.remote.is_none() {
+        } else if record.is_listener() {
             summary.listening += 1;
         } else {
             summary.open += 1;
         }
-        if (record.is_closed() && !query.closed)
-            || (record.key.remote.is_none() && !query.listeners)
-        {
+        if record.is_closed() && !query.closed {
+            continue;
+        }
+        if record.is_listener() && !query.listeners {
+            hidden.push((record, loopback));
             continue;
         }
         let row = to_row(record, loopback);
@@ -197,7 +203,19 @@ pub(crate) fn build(ctx: &NetCtx, query: &Query) -> RowSet {
     }
     rows.sort_by_key(|row| row.no);
     sort_rows(&mut rows, query.sort);
-    RowSet { rows, summary }
+    let hidden_listeners = if rows.is_empty() {
+        hidden
+            .iter()
+            .filter(|(record, loopback)| needle.matches(&to_row(record, *loopback)))
+            .count()
+    } else {
+        0
+    };
+    RowSet {
+        rows,
+        summary,
+        hidden_listeners,
+    }
 }
 
 fn to_row(record: &FlowRecord, loopback: bool) -> FlowRow {

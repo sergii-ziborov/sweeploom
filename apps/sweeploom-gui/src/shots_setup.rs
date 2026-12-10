@@ -174,6 +174,12 @@ fn network_flows_listeners(app: &mut SweepLoomApp, _: &egui::Context, _: &mut To
         desc: false,
     };
 }
+/// The Flows tab filtered to a port that only a listener holds, listeners hidden.
+fn network_flows_hint(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
+    network(app, NetView::Flows);
+    app.net.ui.listeners = false;
+    app.net.ui.filter = "port:9229".to_owned();
+}
 network_setup!(network_map, NetView::Map);
 network_setup!(network_listening, NetView::Listening);
 
@@ -232,6 +238,7 @@ pub(super) fn shots() -> Vec<ShotSpec> {
         ),
         shot("network-processes", network, network_processes, 6, true),
         shot("network-flows", network, network_flows, 6, true),
+        shot("network-flows-hint", network, network_flows_hint, 6, true),
         shot("network-map", network, network_map, 6, true),
         shot("network-listening", network, network_listening, 6, true),
         shot(

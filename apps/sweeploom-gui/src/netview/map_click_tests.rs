@@ -184,3 +184,48 @@ fn ctrl_click_keeps_the_direct_jumps() {
     );
     assert!(window.app.net.ui.node.is_none());
 }
+
+/// A scene with more apps and services than the map has room for, so that
+/// both fold into `Other (k)` nodes.
+fn crowded_scene() -> Scene {
+    let ctx = egui::Context::default();
+    let mut found = None;
+    let _ = ctx.run(egui::RawInput::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            found = Some(super::node_tests::scene(ui, 12, 12, 6));
+        });
+    });
+    found.expect("a scene")
+}
+
+#[test]
+fn a_band_of_a_folded_app_or_service_opens_the_folded_node_not_an_empty_link() {
+    use super::sankey_click::{Click, click_of};
+    let scene = crowded_scene();
+    let model = &scene.model;
+    let folded = |at: usize| model.nodes[at].other;
+    let (mut by_app, mut by_service) = (0, 0);
+    for (at, link) in model.links.iter().enumerate() {
+        let click = click_of(&scene, Hit::Band(at), false);
+        let Some(Click::Node(node)) = click else {
+            panic!("a plain click on a band opens a modal: {click:?}");
+        };
+        if let NodeRef::Link { app, service, .. } = &node {
+            assert!(
+                !app.starts_with("Other (") && !service.starts_with("Other ("),
+                "a link to {app} / {service} matches no connection"
+            );
+        }
+        let second_stage = model.nodes[link.from].col == 1;
+        if second_stage && folded(link.app) && !folded(link.from) && !folded(link.to) {
+            by_app += 1;
+            assert!(matches!(node, NodeRef::Other { col: 0, .. }), "{node:?}");
+        }
+        if second_stage && folded(link.from) && !folded(link.to) {
+            by_service += 1;
+            assert!(matches!(node, NodeRef::Other { col: 1, .. }), "{node:?}");
+        }
+    }
+    assert!(by_app > 0, "the fixture has a stage-2 band of a folded app");
+    assert!(by_service > 0, "and one of a folded service");
+}

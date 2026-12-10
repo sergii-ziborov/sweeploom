@@ -163,6 +163,9 @@ impl FlowHistory {
             .filter(|&secs| secs > 0.0 && flow.rx_bytes.is_some())
             .map(|secs| (rx as f64 / secs, tx as f64 / secs));
         add_to_bucket(record, bucket, rx, tx);
+        if rx + tx > 0 {
+            record.last_traffic = Some(now);
+        }
     }
 
     fn close_unseen(
@@ -261,14 +264,11 @@ impl FlowHistory {
         self.truncated
     }
 
-    /// Open connections and listening sockets that have not closed.
+    /// Open flows and listening sockets that have not closed.
     pub(crate) fn counts(&self) -> (usize, usize) {
         let live = self.records.iter().filter(|record| !record.is_closed());
-        let open = live
-            .clone()
-            .filter(|record| record.key.remote.is_some())
-            .count();
-        (open, live.count() - open)
+        let listening = live.clone().filter(|record| record.is_listener()).count();
+        (live.count() - listening, listening)
     }
 }
 

@@ -17,7 +17,9 @@ pub(super) enum Act {
     /// Open the process in the Inspector.
     Inspect(ProcessKey),
     /// Network › Flows with this filter.
-    Connections(String),
+    ///
+    /// The flag turns on Show listeners: the alert is about a listening socket.
+    Connections(String, bool),
     /// Show this file in the file manager.
     Reveal(PathBuf),
     /// Copy this text.

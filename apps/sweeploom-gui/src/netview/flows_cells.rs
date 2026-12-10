@@ -20,7 +20,7 @@ use crate::widgets;
 /// Inputs that are the same for every row of a frame.
 pub(super) struct Env<'a> {
     pub now: SystemTime,
-    /// The latest sample: ages in the Last active column count from here.
+    /// The latest sample: the Last active and Age columns count from here.
     pub sample: SystemTime,
     /// What the process link says: it opens the Inspector, or narrows the scope.
     pub link_tip: &'static str,
@@ -146,7 +146,7 @@ fn slot_content(
         FlowCol::Host => host_cell(ui, row, ink),
         FlowCol::State => state_cell(ui, row, env),
         FlowCol::Age => {
-            let end = row.closed_at.unwrap_or(env.now);
+            let end = row.closed_at.unwrap_or(env.sample);
             text(ui, fmt::age(fmt::since(row.first_seen, end)), ink);
         }
         FlowCol::In if env.merged => {

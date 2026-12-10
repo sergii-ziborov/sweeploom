@@ -203,7 +203,8 @@ impl Inspect {
         }
     }
 
-    /// Open the Network tab with a filter such as `port:5173`.
+    /// Open the Network tab with a filter such as `port:5173`. Listening
+    /// sockets are shown: the filter is how a listener is reached.
     pub(crate) fn open_filtered(
         &mut self,
         subject: Subject,
@@ -213,6 +214,7 @@ impl Inspect {
         self.open(subject, InspectTab::Network, from);
         if let Some(open) = &mut self.open {
             open.net.filter = filter;
+            open.net.listeners = true;
         }
     }
 
