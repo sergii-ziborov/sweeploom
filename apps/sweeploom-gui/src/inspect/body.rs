@@ -8,6 +8,11 @@ use super::{Action, InspectTab, Open, Scope, Subject, disk, ghost, overview_proc
 use crate::app::SweepLoomApp;
 use crate::theme;
 use crate::widgets;
+use crate::widgets::fit;
+
+#[cfg(test)]
+#[path = "body_tests.rs"]
+mod layout;
 
 pub(super) fn body_for(
     ui: &mut egui::Ui,
@@ -45,22 +50,30 @@ pub(super) fn body_for(
                 super::parts::banner(&mut child, theme::Tone::Caution, &text);
             }
             let view = disk::build(app, open, state);
-            disk::draw(&mut child, &view, actions);
+            fit::fixed(&mut child, inner, vec2(0.0, 0.0), SESSION_AT, |ui, tier| {
+                disk::draw(ui, &view, tier, actions);
+            });
         }
     }
 }
 
-fn scroll_area(open: &Open) -> egui::ScrollArea {
-    egui::ScrollArea::vertical()
-        .id_salt((
-            "inspect-body",
-            open.serial,
-            open.subject,
-            open.tab,
-            open.scope,
-        ))
-        .auto_shrink([false, false])
+/// Identity of the fallback scroll area: only used below the designed minimum.
+fn salt(open: &Open) -> (&'static str, u64, Subject, InspectTab, Scope) {
+    (
+        "inspect-body",
+        open.serial,
+        open.subject,
+        open.tab,
+        open.scope,
+    )
 }
+
+/// Body heights the tiers switch at, on the room the Overview body is drawn in.
+/// They follow the spec's thresholds on the modal body (560 and 420).
+const SESSION_AT: [f32; 2] = [520.0, 380.0];
+const PROCESS_AT: [f32; 2] = [478.0, 338.0];
+/// The session Overview needs no footer: the smallest inner height is 376.
+const SESSION_MIN: f32 = 376.0;
 
 fn overview(
     ui: &mut egui::Ui,
@@ -71,21 +84,17 @@ fn overview(
     actions: &mut Vec<Action>,
 ) {
     if let (Subject::Session(id), Scope::All) = (open.subject, open.scope) {
-        let area = scroll_area(open);
-        #[cfg(debug_assertions)]
-        let area = match crate::chrome::shots::scroll(ui.ctx()) {
-            Some(offset) => area.vertical_scroll_offset(offset),
-            None => area,
-        };
-        area.show(ui, |ui| {
+        let salt = salt(open);
+        let last = open.last.as_ref().and_then(|last| last.session.clone());
+        fit::fixed_scrolled(ui, salt, inner, SESSION_MIN, SESSION_AT, |ui, tier| {
             if state == State::Running {
-                if let Some(key) = crate::screens::draw_session_overview(app, ui, id) {
+                if let Some(key) = crate::screens::draw_session_overview(app, ui, id, tier) {
                     actions.push(Action::Scope(Scope::One(key)));
                 }
                 return;
             }
             gone_banner(ui, state);
-            if let Some(session) = open.last.as_ref().and_then(|last| last.session.as_ref()) {
+            if let Some(session) = &last {
                 crate::screens::draw_session_frozen(ui, session);
             }
         });
@@ -104,9 +113,16 @@ fn overview(
         egui::pos2(inner.right() + PAD, inner.bottom() + PAD),
     );
     let room = (footer.top() - inner.top() - PAD / 2.0).max(80.0);
-    scroll_area(open).max_height(room).show(ui, |ui| {
-        overview_process::draw_body(ui, &pv, actions);
-    });
+    let rect = Rect::from_min_size(inner.min, vec2(inner.width(), room));
+    let salt = salt(open);
+    fit::fixed_scrolled(
+        ui,
+        salt,
+        rect,
+        overview_process::MIN_ROOM,
+        PROCESS_AT,
+        |ui, tier| overview_process::draw_body(ui, &pv, tier, actions),
+    );
     hairline(
         ui,
         Rect::from_min_max(footer.min, egui::pos2(footer.right(), footer.top() + 1.0)),
@@ -142,5 +158,5 @@ fn ended_overview(ui: &mut egui::Ui, app: &SweepLoomApp, open: &Open) {
     let (cpu, ram) = scope::target(open)
         .map(|key| view::traces(app, key))
         .unwrap_or_default();
-    scroll_area(open).show(ui, |ui| ghost::draw_body(ui, ghost, &cpu, &ram));
+    ghost::draw_body(ui, ghost, &cpu, &ram);
 }

@@ -110,15 +110,6 @@ impl Nav {
         !matches!(self, Self::Projects) && !(crate::edition::STORE && matches!(self, Self::Browser))
     }
 
-    /// Screens that manage their own scrolling (tables pinned to the window).
-    #[must_use]
-    pub const fn owns_scroll(self) -> bool {
-        !matches!(
-            self,
-            Self::Overview | Self::Browser | Self::Settings | Self::Vault
-        )
-    }
-
     /// Screens that paint the live process table. Other screens keep the last sample.
     #[must_use]
     pub const fn needs_live_sample(self) -> bool {

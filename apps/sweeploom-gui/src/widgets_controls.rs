@@ -158,6 +158,8 @@ fn segmented_in<T: PartialEq + Copy>(
             if wrap {
                 ui.set_max_width(width);
             }
+            // 24 pt segments in a 2 pt frame: 28 in all, not the 32 a 28 pt row gives.
+            ui.spacing_mut().interact_size.y = 24.0;
             let place = |ui: &mut egui::Ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 // A right-to-left parent flips `horizontal`; keep the written order.

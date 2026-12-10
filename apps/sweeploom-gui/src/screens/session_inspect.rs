@@ -51,7 +51,12 @@ pub(crate) fn head(app: &SweepLoomApp, id: SessionId) -> Option<SessionHead> {
 
 /// Draw the session Overview. Not data-in: it reuses pieces that take the app.
 /// Returns the member the user clicked.
-pub(crate) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, id: SessionId) -> Option<ProcessKey> {
+pub(crate) fn draw(
+    app: &mut SweepLoomApp,
+    ui: &mut egui::Ui,
+    id: SessionId,
+    tier: crate::widgets::fit::Tier,
+) -> Option<ProcessKey> {
     let session = app
         .sessions
         .iter()
@@ -61,7 +66,7 @@ pub(crate) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, id: SessionId) -> 
         crate::widgets::caption(ui, "This session is not in the latest sample.");
         return None;
     };
-    super::session_detail::body(app, ui, &session)
+    super::session_detail::body(app, ui, &session, tier)
 }
 
 /// The last numbers of a session that has ended.

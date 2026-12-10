@@ -6,14 +6,17 @@ use super::{field, marks, pane};
 use crate::app::SweepLoomApp;
 use crate::quick_fill;
 use crate::widgets;
+use crate::widgets::fit::Tier;
 
-pub(super) fn section(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+pub(super) fn section(app: &mut SweepLoomApp, ui: &mut egui::Ui, tier: Tier) {
     pane(
         ui,
-        marks::TRAY,
-        "settings-fill",
-        "Quick fill",
-        "Type a vault login into the window in front with one hotkey, in apps and browsers.",
+        tier,
+        (marks::TRAY, "settings-fill"),
+        (
+            "Quick fill",
+            "Type a vault login into the window in front with one hotkey, in apps and browsers.",
+        ),
         |ui| {
             if !quick_fill::available() {
                 ui.label("Quick fill is available in the open-source Windows and macOS builds.");

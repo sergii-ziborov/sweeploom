@@ -3,10 +3,17 @@ use crate::format::format_bytes;
 use crate::theme;
 use crate::widgets::{self, Segment};
 use eframe::egui;
+#[path = "cleanup_strip.rs"]
+mod strip;
 #[path = "cleanup_table.rs"]
 mod table;
 #[path = "cleanup_toolbar.rs"]
 mod toolbar;
+
+/// True on the smallest page tier, where blocks above the table shrink.
+fn tight(ui: &egui::Ui) -> bool {
+    widgets::fit::page_tier(ui.ctx()) == widgets::fit::Tier::Tight
+}
 
 pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     if app.native_cleanup.shows_explorer() {
@@ -14,8 +21,12 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         return;
     }
     app.poll_native();
-    crate::disk_history::history_link(app, ui);
-    ui.add_space(theme::SM);
+    // At the tight tier the link moves into the toolbar of the listing panes.
+    let listing = !app.native_cleanup.shows_projects() && app.native_cleanup.focus != Focus::Output;
+    if !(tight(ui) && listing) {
+        crate::disk_history::history_link(app, ui);
+        ui.add_space(theme::SM);
+    }
     source_summary(app, ui);
     if crate::edition::STORE {
         crate::edition::full_only_note(
@@ -75,16 +86,10 @@ fn native(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         .map(|snapshot| snapshot.processes.clone());
     summary(app, ui);
     let refresh = toolbar::draw(app, ui, processes.as_deref());
-    widgets::action_note(ui, app.action_message.as_deref());
     if refresh || app.native_cleanup.active().needs_scan() {
         app.refresh_native();
     }
-    if let Some(listing) = &app.native_cleanup.active().listing
-        && !listing.note.is_empty()
-    {
-        widgets::caption(ui, listing.note.trim());
-        ui.add_space(theme::SM);
-    }
+    notes(app, ui);
     let access = (app.native_cleanup.active().listing.as_ref())
         .map_or_else(Vec::new, |listing| listing.access.clone());
     if !access.is_empty() {
@@ -103,8 +108,42 @@ fn native(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     table::draw(app, ui, processes.as_deref());
 }
 
+/// The action message and the listing note. Tight: one elided line, full text on hover.
+fn notes(app: &SweepLoomApp, ui: &mut egui::Ui) {
+    let message =
+        (app.action_message.as_deref()).filter(|text| !crate::format::is_scan_chatter(text));
+    let note = (app.native_cleanup.active().listing.as_ref())
+        .map(|listing| listing.note.trim())
+        .filter(|note| !note.is_empty());
+    if tight(ui) {
+        let line = [message, note]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+        if !line.is_empty() {
+            let text = egui::RichText::new(&line)
+                .size(12.5)
+                .color(theme::muted(ui));
+            ui.add(egui::Label::new(text).truncate())
+                .on_hover_text(&line);
+            ui.add_space(theme::XS);
+        }
+        return;
+    }
+    widgets::action_note(ui, message);
+    if let Some(note) = note {
+        widgets::caption(ui, note);
+        ui.add_space(theme::SM);
+    }
+}
+
 /// Size breakdown card: by kind, or by largest items when one kind fills the pane.
 fn summary(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    if tight(ui) {
+        strip::draw(app, ui);
+        return;
+    }
     let state = app.native_cleanup.active();
     let scanning = state.rx.is_some();
     let label = app.native_cleanup.pane.label();

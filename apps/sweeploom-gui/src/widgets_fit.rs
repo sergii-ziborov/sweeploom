@@ -24,8 +24,9 @@ pub const PAGE_MIN_W: f32 = 620.0;
 pub const PAGE_MIN_H: f32 = 512.0;
 /// Smallest trailing table body (4 rows of 30 px).
 pub const TABLE_MIN: f32 = 120.0;
-/// egui_extras header row plus its gap; trailing callers subtract it.
-pub const TABLE_HEAD: f32 = 34.0;
+/// A 30 px egui_extras header row plus the theme's 8 px gap under it; trailing
+/// callers subtract it. (The spec said 34; the theme spacing makes it 38.)
+pub const TABLE_HEAD: f32 = 38.0;
 /// Narrowest metric tile.
 const TILE_MIN_W: f32 = 140.0;
 
@@ -47,10 +48,12 @@ pub struct PageFit {
     /// Tier the page chose.
     pub tier: Tier,
     /// Height the page was given.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub height: f32,
     /// Content height beyond the page (debug aid; 0 when it fits).
     pub overflow: f32,
     /// True when drawn at the minimum inside a scroll area.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fallback: bool,
     /// True when a trailing block was drawn.
     pub trailing: bool,
@@ -123,15 +126,21 @@ pub fn trailing<R>(
             add(ui, height - TABLE_HEAD)
         })
         .inner;
-    update(ui.ctx(), |fit| {
-        fit.trailing = true;
-        fit.trailing_height = height;
-    });
+    mark_trailing(ui.ctx(), height);
     out
 }
 
+/// Record that the page ends in a table of `height`, for callers that size the
+/// table themselves (`widgets::table_scroll_height`).
+pub fn mark_trailing(ctx: &egui::Context, height: f32) {
+    update(ctx, |fit| {
+        fit.trailing = true;
+        fit.trailing_height = height;
+    });
+}
+
 /// A card of a fixed size whose contents are clipped to it.
-fn card_fixed(ui: &mut egui::Ui, id: Id, size: Vec2, add: impl FnOnce(&mut egui::Ui)) {
+pub fn card_fixed(ui: &mut egui::Ui, id: Id, size: Vec2, add: impl FnOnce(&mut egui::Ui)) {
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().rect(
         rect,
@@ -185,7 +194,7 @@ pub fn metric_row(ui: &mut egui::Ui, tiles: &[Metric], height: f32) -> Option<De
         ui.spacing_mut().item_spacing.x = gap;
         for card in shown {
             let id = ui.id().with(&card.tile.label);
-            let tile = super::stat_tile(ui, &card.tile, vec2(width, height), true);
+            let tile = super::fit_tile(ui, &card.tile, vec2(width, height));
             let response = super::pointer(tile);
             super::hover_stroke(ui, id, response.rect, response.hovered(), 10.0);
             if response.clicked() {
@@ -254,23 +263,9 @@ pub fn page(ui: &mut egui::Ui, draw: impl FnOnce(&mut egui::Ui)) {
         });
 }
 
-/// Body of a modal or other fixed rect drawn the same way (Inspector, node
-/// modal). `min` is the smallest size the body is designed for; `at` are the
-/// tier thresholds `[roomy, compact]` on the height of `rect`.
-pub fn fixed(
-    ui: &mut egui::Ui,
-    rect: Rect,
-    min: Vec2,
-    at: [f32; 2],
-    draw: impl FnOnce(&mut egui::Ui, Tier),
-) {
-    let tier = tier_for(rect.height(), at);
-    let body = Rect::from_min_size(rect.min, rect.size().max(min));
-    let mut child = ui.new_child(
-        UiBuilder::new()
-            .max_rect(body)
-            .layout(Layout::top_down(Align::Min)),
-    );
-    child.set_clip_rect(rect.intersect(ui.clip_rect()));
-    draw(&mut child, tier);
-}
+#[path = "widgets_fixed.rs"]
+mod fixed_body;
+#[cfg(test)]
+pub use fixed_body::last_fixed;
+#[allow(unused_imports)]
+pub use fixed_body::{fixed, fixed_scrolled};

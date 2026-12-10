@@ -254,6 +254,10 @@ fn summary(app: &SweepLoomApp, ui: &mut egui::Ui) {
             )
         },
     );
+    if widgets::fit::page_tier(ui.ctx()) == widgets::fit::Tier::Tight {
+        strip::draw(ui, &total, &segments);
+        return;
+    }
     widgets::card(ui, |ui| {
         widgets::breakdown(ui, "Project output", &total, &segments);
         if app.scanning {
@@ -285,6 +289,8 @@ fn group(kind: sweeploom_core::CandidateKind) -> usize {
 mod ops;
 #[path = "review_row.rs"]
 mod row;
+#[path = "review_strip.rs"]
+mod strip;
 #[cfg(test)]
 #[path = "review_tests.rs"]
 mod tests;

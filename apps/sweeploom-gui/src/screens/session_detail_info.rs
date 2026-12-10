@@ -33,43 +33,52 @@ pub(super) fn draw_identity(
             |ui| draw_origin(ui, session, root, index),
             |ui| draw_assessment(app, ui, session, &presentation.status_detail, now),
         );
-        egui::CollapsingHeader::new("Runtime, script & command")
-            .id_salt(("session-command", session.id.0))
-            .show(ui, |ui| {
-                ui.label(
-                    RichText::new("Credentials are redacted.")
-                        .small()
-                        .color(theme::muted(ui)),
-                );
-                egui::Grid::new(("session-runtime", session.id.0))
-                    .num_columns(2)
-                    .spacing([20.0, 6.0])
-                    .show(ui, |ui| {
-                        if let Some(identity) = sweeploom_session::node_identity(root) {
-                            if let Some(exe) = identity.executable {
-                                field(ui, "Node executable", exe.display().to_string());
-                                let version =
-                                    app.node_versions
-                                        .get(&exe)
-                                        .map(|v| format!("{v} (queried with --version)"))
-                                        .or_else(|| {
-                                            identity.version_hint.map(|v| {
-                                    format!("{v} (installation path; runtime query unavailable)")
-                                })
-                                        })
-                                        .unwrap_or_else(|| "unavailable / checking".into());
-                                field(ui, "Node version", version);
-                            }
-                            if let Some(script) = identity.entrypoint {
-                                field(ui, "Script", script.display().to_string());
-                            }
-                        }
-                        field(ui, "Command", root.command.join(" "));
-                    });
-            });
+        ui.add_space(theme::SM);
+        runtime_rows(app, ui, root);
     }
 }
 
+/// Runtime, script and command, one cut line each. The tooltip has it all.
+fn runtime_rows(app: &SweepLoomApp, ui: &mut egui::Ui, root: &ProcessSnapshot) {
+    let mut rows: Vec<(&str, String, String)> = Vec::new();
+    if let Some(identity) = sweeploom_session::node_identity(root) {
+        if let Some(exe) = identity.executable {
+            let version = app
+                .node_versions
+                .get(&exe)
+                .map(|v| format!("{v} (queried with --version)"))
+                .or_else(|| {
+                    identity
+                        .version_hint
+                        .map(|v| format!("{v} (installation path)"))
+                })
+                .unwrap_or_else(|| "unavailable / checking".into());
+            let text = format!("{} · {version}", exe.display());
+            rows.push(("Node", text.clone(), text));
+        }
+        if let Some(script) = identity.entrypoint {
+            let text = script.display().to_string();
+            rows.push(("Script", text.clone(), text));
+        }
+    }
+    let command = root.command.join(" ");
+    rows.push(("Command", command, "Credentials are redacted.".to_owned()));
+    for (name, text, tip) in rows {
+        widgets::row(ui, 20.0, |ui| {
+            ui.add_sized(
+                [72.0, 18.0],
+                egui::Label::new(RichText::new(name).color(theme::muted(ui))),
+            );
+            let tip = if tip == text {
+                text.clone()
+            } else {
+                format!("{text}\n{tip}")
+            };
+            ui.add(egui::Label::new(&text).truncate())
+                .on_hover_text(tip);
+        });
+    }
+}
 fn draw_origin(
     ui: &mut egui::Ui,
     session: &LiveSession,

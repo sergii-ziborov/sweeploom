@@ -43,7 +43,7 @@ pub fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         .column(Column::auto().at_least(64.0).at_most(88.0).clip(true))
         .column(Column::auto().at_least(56.0).at_most(80.0).clip(true))
         .column(Column::remainder().at_least(80.0).clip(true))
-        .header(32.0, |mut header| {
+        .header(30.0, |mut header| {
             header.col(|ui| {
                 ui.horizontal(|ui| ui.strong("PID"));
             });

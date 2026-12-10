@@ -192,7 +192,6 @@ pub(crate) fn for_tests() -> SweepLoomApp {
 /// review counts as started, the vault does not read its session or watch its
 /// folder, and every native Cleanup pane has finished listing.
 #[cfg(test)]
-#[allow(dead_code)]
 pub(crate) fn for_layout_tests() -> SweepLoomApp {
     let mut app = for_tests();
     app.ai_offers = Some(Vec::new());

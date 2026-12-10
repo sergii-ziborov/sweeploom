@@ -137,64 +137,66 @@ fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let jump = cursor_keys(app, ui.ctx(), &mut selected);
     let mut planned = std::mem::take(&mut app.planned_keys);
     let mut clicks = Clicks::default();
-    let header_height = 30.0 + ui.spacing().item_spacing.y;
-    let height = (ui.available_height() - header_height - theme::SM).max(140.0);
     let row_count = app.session_board.lines.len();
-    ui.allocate_ui(
-        egui::vec2(ui.available_width(), height + header_height),
-        |ui| {
-            // TableBuilder paints resize guides using the containing UI's bottom.
-            // Keep both their paint and hit area inside the reserved table region.
-            ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
-            let mut table = crate::widgets::table(ui, "sessions-workloads-v3")
-                .striped(true)
-                .resizable(true)
-                .sense(egui::Sense::click())
-                .min_scrolled_height(height)
-                .max_scroll_height(height)
-                .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
-                .column(Column::exact(34.0).clip(true).resizable(false))
-                .column(Column::remainder().at_least(220.0).clip(true))
-                .column(Column::exact(104.0).clip(true))
-                .column(Column::exact(132.0).clip(true))
-                .column(Column::exact(72.0).clip(true))
-                .column(Column::exact(168.0).clip(true))
-                .column(Column::initial(240.0).at_least(120.0).clip(true));
-            if let Some(line) = jump {
-                table = table.scroll_to_row(line, None);
-            }
-            let scrolled = table
-                .header(30.0, |mut header| {
-                    header.col(|ui| {
-                        ui.strong("");
-                    });
-                    header.col(|ui| header_cell(ui, &mut sort, Col::Name, "Session"));
-                    header.col(|ui| header_cell(ui, &mut sort, Col::Procs, "Processes"));
-                    header.col(|ui| {
-                        header_cell_with_tip(ui, &mut sort, Col::Size, "Memory", MEMORY_TIP);
-                    });
-                    header.col(|ui| header_cell(ui, &mut sort, Col::Cpu, "CPU"));
-                    header.col(|ui| header_cell(ui, &mut sort, Col::Status, "Status"));
-                    header.col(|ui| {
-                        ui.strong("Project / cwd");
-                    });
-                })
-                .body(|body| {
-                    body.rows(widgets::TABLE_ROW_TALL, row_count, |mut row| {
-                        session_fills::fill_line(
-                            &app.session_board.lines,
-                            &app.sessions,
-                            &app.session_board.rows,
-                            &mut planned,
-                            &mut row,
-                            &mut selected,
-                            &mut clicks,
-                        );
-                    });
+    // Fixed columns add up to about 900 pt: below that they shrink and clip.
+    let narrow = ui.available_width() < 900.0;
+    let pick = |wide: f32, tight: f32| if narrow { tight } else { wide };
+    widgets::fit::trailing(ui, 0.0, |ui, height| {
+        // TableBuilder paints resize guides using the containing UI's bottom.
+        // Keep both their paint and hit area inside the reserved table region.
+        ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
+        let mut table = crate::widgets::table(ui, "sessions-workloads-v3")
+            .striped(true)
+            .resizable(true)
+            .sense(egui::Sense::click())
+            .min_scrolled_height(height)
+            .max_scroll_height(height)
+            .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+            .column(Column::exact(34.0).clip(true).resizable(false))
+            .column(Column::remainder().at_least(pick(220.0, 110.0)).clip(true))
+            .column(Column::exact(pick(104.0, 76.0)).clip(true))
+            .column(Column::exact(pick(132.0, 100.0)).clip(true))
+            .column(Column::exact(pick(72.0, 52.0)).clip(true))
+            .column(Column::exact(pick(168.0, 108.0)).clip(true))
+            .column(
+                Column::initial(240.0)
+                    .at_least(pick(120.0, 40.0))
+                    .clip(true),
+            );
+        if let Some(line) = jump {
+            table = table.scroll_to_row(line, None);
+        }
+        let scrolled = table
+            .header(30.0, |mut header| {
+                header.col(|ui| {
+                    ui.strong("");
                 });
-            crate::file_icon::note_motion(ui, scrolled.state.offset, scrolled.state.velocity());
-        },
-    );
+                header.col(|ui| header_cell(ui, &mut sort, Col::Name, "Session"));
+                header.col(|ui| header_cell(ui, &mut sort, Col::Procs, "Processes"));
+                header.col(|ui| {
+                    header_cell_with_tip(ui, &mut sort, Col::Size, "Memory", MEMORY_TIP);
+                });
+                header.col(|ui| header_cell(ui, &mut sort, Col::Cpu, "CPU"));
+                header.col(|ui| header_cell(ui, &mut sort, Col::Status, "Status"));
+                header.col(|ui| {
+                    ui.strong("Project / cwd");
+                });
+            })
+            .body(|body| {
+                body.rows(widgets::TABLE_ROW_TALL, row_count, |mut row| {
+                    session_fills::fill_line(
+                        &app.session_board.lines,
+                        &app.sessions,
+                        &app.session_board.rows,
+                        &mut planned,
+                        &mut row,
+                        &mut selected,
+                        &mut clicks,
+                    );
+                });
+            });
+        crate::file_icon::note_motion(ui, scrolled.state.offset, scrolled.state.velocity());
+    });
     app.planned_keys = planned;
     app.session_sort = sort;
     if let Some(key) = clicks.toggle

@@ -24,6 +24,7 @@ use super::{Action, Open};
 use crate::app::SweepLoomApp;
 use crate::theme;
 use crate::widgets;
+use crate::widgets::fit::{self, Tier};
 
 /// Everything the Disk tab draws. Data in, actions out.
 pub(super) struct DiskView<'a> {
@@ -109,18 +110,22 @@ fn counting_note() -> &'static str {
     }
 }
 
-/// Tiles, graph, facts and the file list.
-pub(super) fn draw(ui: &mut egui::Ui, v: &DiskView<'_>, actions: &mut Vec<Action>) {
-    io_area(ui, v);
-    if !v.whole_session {
+/// Tiles, graph, facts and the file list. The list takes the rest of the body;
+/// at the smallest tier the two path rows are left to the Overview tab.
+pub(super) fn draw(ui: &mut egui::Ui, v: &DiskView<'_>, tier: Tier, actions: &mut Vec<Action>) {
+    ui.spacing_mut().item_spacing.y = 0.0;
+    io_area(ui, v, tier);
+    if !v.whole_session && tier != Tier::Tight {
+        ui.spacing_mut().item_spacing.y = 8.0;
         parts::path_row(ui, "Working directory", v.cwd, actions);
         parts::path_row(ui, "Executable", v.exe, actions);
         ui.add_space(theme::SM);
+        ui.spacing_mut().item_spacing.y = 0.0;
     }
     files_area(ui, v, actions);
 }
 
-fn io_area(ui: &mut egui::Ui, v: &DiskView<'_>) {
+fn io_area(ui: &mut egui::Ui, v: &DiskView<'_>, tier: Tier) {
     let tiles = match &v.io {
         IoState::Loading => word_tiles("…", ""),
         IoState::NotReadable(_) => word_tiles("Not readable", ""),
@@ -131,7 +136,13 @@ fn io_area(ui: &mut egui::Ui, v: &DiskView<'_>) {
             ..
         } => ready_tiles(*read_total, *write_total, *rates),
     };
-    parts::tiles(ui, &tiles, 78.0);
+    let height = match tier {
+        Tier::Roomy => 78.0,
+        Tier::Compact => 70.0,
+        Tier::Tight => 60.0,
+    };
+    parts::tile_row(ui, &tiles, height, tier);
+    ui.add_space(theme::SM);
     match &v.io {
         IoState::NotReadable(reason) => {
             widgets::caption(ui, reason.as_str());
@@ -139,19 +150,27 @@ fn io_area(ui: &mut egui::Ui, v: &DiskView<'_>) {
         IoState::Ready {
             unreadable, count, ..
         } => {
-            io_graph::draw(ui, &v.series);
-            ui.add_space(theme::XS);
-            widgets::caption(ui, counting_note());
+            let mut note = counting_note().to_owned();
             if *unreadable > 0 {
-                widgets::caption(
-                    ui,
-                    format!("{unreadable} of {count} processes are not readable."),
-                );
+                note.push_str(&format!(
+                    "\n{unreadable} of {count} processes are not readable."
+                ));
+            }
+            io_graph::draw(ui, &v.series, tier, &note);
+            if tier == Tier::Roomy {
+                ui.add_space(theme::XS);
+                widgets::caption(ui, counting_note());
+                if *unreadable > 0 {
+                    widgets::caption(
+                        ui,
+                        format!("{unreadable} of {count} processes are not readable."),
+                    );
+                }
             }
         }
         IoState::Loading => {}
     }
-    ui.add_space(theme::MD);
+    ui.add_space(theme::SM);
 }
 
 fn word_tiles(value: &str, sub: &str) -> Vec<Tile> {
@@ -191,8 +210,11 @@ fn files_area(ui: &mut egui::Ui, v: &DiskView<'_>, actions: &mut Vec<Action>) {
         widgets::caption(ui, "No open files match.");
         return;
     }
-    let height = (ui.available_height() - 22.0).max(140.0);
-    disk_rows::list(ui, &lines, height, "inspect-files", actions);
+    // The caption under the list is 22 pt; the list takes the rest.
+    fit::trailing(ui, 22.0, |ui, body| {
+        let height = body + fit::TABLE_HEAD;
+        disk_rows::list(ui, &lines, height, "inspect-files", actions);
+    });
     ui.add_space(theme::XS);
     widgets::caption(
         ui,

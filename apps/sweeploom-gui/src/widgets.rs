@@ -10,16 +10,18 @@ mod cards;
 mod charts;
 #[path = "widgets_controls.rs"]
 mod controls;
+// The per-core grid is superseded by the Overview's own bars.
+#[allow(dead_code)]
 #[path = "cpu_cores.rs"]
 pub mod cpu_cores;
 #[path = "widgets_dual.rs"]
 mod dual;
-// Page fitting is wired into the screens by the layout package.
-#[allow(dead_code)]
 #[path = "widgets_fit.rs"]
 pub mod fit;
 #[path = "widgets_layout.rs"]
 mod layout;
+#[path = "widgets_legend.rs"]
+mod legend;
 #[path = "widgets_rows.rs"]
 mod rows;
 #[path = "widgets_tabbar.rs"]
@@ -27,6 +29,8 @@ mod tabbar;
 #[cfg(test)]
 #[path = "widgets_tests.rs"]
 mod tests;
+#[path = "widgets_tile.rs"]
+mod tile;
 
 /// Logical cores in the latest sample. Zero until the first snapshot.
 #[must_use]
@@ -42,9 +46,11 @@ pub use controls::*;
 #[allow(unused_imports)]
 pub use dual::*;
 pub use layout::*;
+pub use legend::legend_line;
 pub use rows::*;
 #[allow(unused_imports)]
 pub use tabbar::*;
+pub use tile::fit_tile;
 
 /// Pointing hand on anything the user can click.
 pub fn pointer(response: egui::Response) -> egui::Response {
@@ -97,6 +103,7 @@ pub fn section_header(ui: &mut egui::Ui, title: &str, hint: &str) {
 }
 
 /// In-page section title.
+#[allow(dead_code)]
 pub fn section_heading(ui: &mut egui::Ui, title: &str) {
     ui.add_space(theme::XS);
     ui.label(RichText::new(title).size(15.5).strong());
@@ -220,7 +227,9 @@ pub fn table<'a>(ui: &'a mut egui::Ui, id: &str) -> egui_extras::TableBuilder<'a
 /// the scroll area, so giving the body the full remainder clips the last row.
 #[must_use]
 pub fn table_scroll_height(ui: &egui::Ui) -> f32 {
-    fit::rest(ui, 40.0)
+    let height = fit::rest(ui, 40.0);
+    fit::mark_trailing(ui.ctx(), height);
+    height
 }
 
 /// Title over a muted caption, vertically centered in a table cell.

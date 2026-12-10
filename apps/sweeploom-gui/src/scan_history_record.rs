@@ -93,7 +93,7 @@ impl ScanHistory {
         !done
     }
 
-    fn push_scan(&mut self, saved: SavedScan) {
+    pub(crate) fn push_scan(&mut self, saved: SavedScan) {
         let scans = &mut Arc::make_mut(&mut self.archive).scans;
         scans.push(saved);
         if scans.len() > MAX_SCANS {

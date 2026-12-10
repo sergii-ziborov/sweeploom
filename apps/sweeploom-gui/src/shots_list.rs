@@ -116,6 +116,7 @@ mod tests {
                 || matches!(
                     spec.name,
                     "cleanup-docker"
+                        | "cleanup-docker-880"
                         | "cleanup-ios"
                         | "map-markers"
                         | "flows-markers"

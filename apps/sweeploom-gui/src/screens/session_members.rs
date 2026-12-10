@@ -60,49 +60,84 @@ fn paint_members(
         return false;
     }
     members.sort_by_key(|process| std::cmp::Reverse(process.rss_bytes));
-    ui.add_space(crate::theme::SM);
-    crate::widgets::section_heading(ui, &format!("Member processes · {}", members.len()));
-    if session.kind == SessionKind::Browser {
-        ui.label("Tabs are not OS processes. Discard stale tabs on Browser; this tree stays Keep.");
-        if pointer(ui.button("Open Browser")).clicked() {
-            *open_browser = true;
+    let browser = session.kind == SessionKind::Browser;
+    let hint = if browser {
+        "Tabs are not OS processes. Discard stale tabs on Browser; this tree stays Keep."
+    } else {
+        "Largest resident memory first. Shared pages are counted in each process. Check a helper to stop it without ending the session. Root is the session itself."
+    };
+    crate::widgets::row(ui, 24.0, |ui| {
+        ui.label(RichText::new(format!("Member processes · {}", members.len())).strong());
+        crate::widgets::info_mark(ui, hint);
+        if browser {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if pointer(ui.button("Open Browser")).clicked() {
+                    *open_browser = true;
+                }
+            });
         }
-        for process in members.iter().take(16) {
-            let line = ui.add(
-                egui::Label::new(format!(
+    });
+    ui.add_space(crate::theme::SM);
+    // What stays under the list: the stop button, or its confirmation.
+    let below = if browser || selected.is_empty() {
+        0.0
+    } else if app.confirm_helpers {
+        72.0
+    } else {
+        36.0
+    };
+    let height = (ui.available_height() - below).max(60.0);
+    if browser {
+        paint_browser_lines(ui, session.id.0, &members, height, clicked);
+        return false;
+    }
+    paint_member_list(
+        ui,
+        (session.id.0, height),
+        &members,
+        (root, selected),
+        clicked,
+    );
+    true
+}
+
+/// Browser trees list their processes as plain lines: tabs are not processes.
+fn paint_browser_lines(
+    ui: &mut egui::Ui,
+    session_id: u64,
+    members: &[&ProcessSnapshot],
+    height: f32,
+    clicked: &mut Option<ProcessKey>,
+) {
+    let cores = crate::widgets::logical_cores(ui.ctx());
+    egui::ScrollArea::vertical()
+        .id_salt(("session-browser-lines", session_id))
+        .max_height(height)
+        .auto_shrink([false, false])
+        .show_rows(ui, 22.0, members.len(), |ui, range| {
+            for process in &members[range] {
+                let text = format!(
                     "{}  pid {}  {}  {}",
                     process.name,
                     process.pid,
                     format_bytes(process.rss_bytes),
-                    crate::format::cpu_percent_label(
-                        process.cpu_percent,
-                        crate::widgets::logical_cores(ui.ctx()),
-                    )
-                ))
-                .sense(egui::Sense::click()),
-            );
-            let line = pointer(line).on_hover_text(crate::format::cpu_hover(
-                process.cpu_percent,
-                crate::widgets::logical_cores(ui.ctx()),
-            ));
-            if line.clicked() {
-                *clicked = Some(process.key);
+                    crate::format::cpu_percent_label(process.cpu_percent, cores)
+                );
+                let line = pointer(ui.add(egui::Label::new(text).sense(egui::Sense::click())))
+                    .on_hover_text(crate::format::cpu_hover(process.cpu_percent, cores));
+                if line.clicked() {
+                    *clicked = Some(process.key);
+                }
             }
-        }
-        return false;
-    }
-    crate::widgets::caption(
-        ui,
-        "Largest resident memory first. Shared pages are counted in each process. Check a helper to stop it without ending the session. Root is the session itself.",
-    );
-    ui.add_space(crate::theme::SM);
-    paint_member_list(ui, session.id.0, &members, (root, selected), clicked);
-    true
+        });
 }
+
+/// One row of a member: 44 pt, with 4 pt between rows.
+const ROW: f32 = 44.0;
 
 fn paint_member_list(
     ui: &mut egui::Ui,
-    session_id: u64,
+    (session_id, height): (u64, f32),
     members: &[&ProcessSnapshot],
     (root, selected): (
         Option<ProcessKey>,
@@ -110,19 +145,17 @@ fn paint_member_list(
     ),
     clicked: &mut Option<ProcessKey>,
 ) {
-    const ROW: f32 = 72.0;
-    let height = (members.len() as f32 * (ROW + ui.spacing().item_spacing.y)).min(320.0);
+    ui.spacing_mut().item_spacing.y = 4.0;
     egui::ScrollArea::vertical()
         .id_salt(("session-members", session_id))
         .max_height(height)
-        .auto_shrink([false, true])
+        .auto_shrink([false, false])
         .show_rows(ui, ROW, members.len(), |ui, range| {
             for index in range {
                 draw_member_row(ui, members[index], root, selected, clicked);
             }
         });
 }
-
 fn draw_member_row(
     ui: &mut egui::Ui,
     process: &ProcessSnapshot,
@@ -141,35 +174,37 @@ fn draw_member_row(
     let cores = crate::widgets::logical_cores(ui.ctx());
     // The row opens the member; the checkbox inside keeps its own clicks.
     let row = ui.scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()), |ui| {
-        crate::widgets::panel_frame(ui).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                if crate::widgets::check_enabled(ui, &mut on, !blocked).changed() {
-                    if on {
-                        selected.insert(process.key);
-                    } else {
-                        selected.remove(&process.key);
+        crate::widgets::panel_frame(ui)
+            .inner_margin(egui::Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    if crate::widgets::check_enabled(ui, &mut on, !blocked).changed() {
+                        if on {
+                            selected.insert(process.key);
+                        } else {
+                            selected.remove(&process.key);
+                        }
                     }
-                }
-                ui.label(RichText::new(title).strong());
-                let tone = if role == "root" {
-                    crate::theme::Tone::Info
-                } else {
-                    crate::theme::Tone::Muted
-                };
-                crate::widgets::pill(ui, role, tone);
-                ui.label(
-                    RichText::new(format!(
-                        "PID {} · {} · {}",
-                        process.pid,
-                        format_bytes(process.rss_bytes),
-                        crate::format::cpu_percent_label(process.cpu_percent, cores),
-                    ))
-                    .size(12.5)
-                    .color(crate::theme::muted(ui)),
-                );
+                    ui.label(RichText::new(title).strong());
+                    let tone = if role == "root" {
+                        crate::theme::Tone::Info
+                    } else {
+                        crate::theme::Tone::Muted
+                    };
+                    crate::widgets::pill(ui, role, tone);
+                    ui.label(
+                        RichText::new(format!(
+                            "PID {} · {} · {}",
+                            process.pid,
+                            format_bytes(process.rss_bytes),
+                            crate::format::cpu_percent_label(process.cpu_percent, cores),
+                        ))
+                        .size(12.5)
+                        .color(crate::theme::muted(ui)),
+                    );
+                });
             });
-        });
     });
     let response = pointer(row.response).on_hover_text(member_tip(process, &identity, cores));
     if response.hovered() {

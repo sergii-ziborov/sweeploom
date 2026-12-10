@@ -51,7 +51,7 @@ fn draw_disk(files: Files, io: IoState) -> String {
     let home = Path::new("home");
     render(|ui| {
         let v = view(files.clone(), io.clone(), &expanded, home);
-        super::disk::draw(ui, &v, &mut Vec::new());
+        super::disk::draw(ui, &v, crate::widgets::fit::Tier::Roomy, &mut Vec::new());
     })
 }
 

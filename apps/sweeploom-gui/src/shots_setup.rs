@@ -1,21 +1,13 @@
-//! Setup functions for the screen shots: tab picks, scroll markers and Cleanup panes.
+//! Setup functions for the screen shots: tab picks and Cleanup panes.
 
 use eframe::egui;
 use sweeploom_core::SessionId;
 
 use super::{ShotSpec, TourPicks, none, shot};
 use crate::app::SweepLoomApp;
-use crate::chrome::shots::{PAGE, PANE_KEY, SCROLL};
+
 use crate::nav::Nav;
 use crate::top_tabs::{NetView, SessionsView, TabKey};
-fn scroll(ctx: &egui::Context, marker: usize) {
-    ctx.data_mut(|data| data.insert_temp(egui::Id::new(PANE_KEY), marker));
-}
-
-fn overview_lower(_: &mut SweepLoomApp, ctx: &egui::Context, _: &mut TourPicks) {
-    scroll(ctx, PAGE);
-}
-
 pub(super) fn pick(app: &mut SweepLoomApp, key: TabKey) {
     app.nav = match key {
         TabKey::Cleanup(_) => Nav::Cleanup,
@@ -79,14 +71,13 @@ fn sessions_dev(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks
     sessions(app, SessionsView::Dev, picks);
 }
 
-fn sessions_detail(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
+fn sessions_detail(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
     sessions(app, SessionsView::Dev, picks);
     if let Some(id) = app.selected_session {
         let tab = crate::inspect::InspectTab::Overview;
         app.inspect
             .open(crate::inspect::Subject::Session(id), tab, None);
     }
-    scroll(ctx, SCROLL);
 }
 
 fn sessions_all(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
@@ -197,7 +188,6 @@ pub(super) fn shots() -> Vec<ShotSpec> {
     let (cleanup, network) = (Nav::Cleanup, Nav::Network);
     vec![
         shot("overview", Nav::Overview, none, 3, true),
-        shot("overview-lower", Nav::Overview, overview_lower, 3, true),
         shot("sessions-dev", Nav::Sessions, sessions_dev, 3, false),
         shot("sessions-detail", Nav::Sessions, sessions_detail, 3, false),
         shot("sessions-all", Nav::Sessions, sessions_all, 3, false),

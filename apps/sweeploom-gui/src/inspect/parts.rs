@@ -46,16 +46,65 @@ impl Tile {
     }
 }
 
-/// Lay the tiles out in a row (or rows). Returns the clicked `nav` tile.
-pub(super) fn tiles(ui: &mut egui::Ui, items: &[Tile], height: f32) -> Option<usize> {
-    widgets::tile_grid(ui, items, 150.0, height, |ui, tile, size| {
-        draw_tile(ui, tile, size)
-    })
+/// The tiles in one row of fixed `height`, four across. The tier decides how
+/// much each shows: label, value, supporting line and meter; or, at the
+/// smallest tier, label and value on one line over the meter.
+pub(super) fn tile_row(
+    ui: &mut egui::Ui,
+    items: &[Tile],
+    height: f32,
+    tier: widgets::fit::Tier,
+) -> Option<usize> {
+    let gap = theme::MD;
+    let width =
+        (ui.available_width() - gap * (items.len().max(1) - 1) as f32) / items.len().max(1) as f32;
+    let mut clicked = None;
+    widgets::row(ui, height, |ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        for (index, tile) in items.iter().enumerate() {
+            let size = vec2(width.floor(), height);
+            if draw_tile(ui, tile, size, tier).clicked() {
+                clicked = Some(index);
+            }
+        }
+    });
+    clicked
 }
 
-fn draw_tile(ui: &mut egui::Ui, tile: &Tile, size: egui::Vec2) -> egui::Response {
+/// One line banner of exactly `height`, the text cut to fit.
+pub(super) fn banner_line(ui: &mut egui::Ui, tone: Tone, text: &str, height: f32) {
+    let color = theme::tone(ui, tone);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    ui.painter().rect(
+        rect,
+        8.0,
+        theme::tone_bg(ui, tone),
+        Stroke::new(1.0_f32, color.gamma_multiply(0.45)),
+        StrokeKind::Inside,
+    );
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink2(vec2(12.0, 0.0)))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    row.set_clip_rect(rect.intersect(ui.clip_rect()));
+    row.spacing_mut().item_spacing.x = theme::SM;
+    icons::show(&mut row, Glyph::Tab(TabGlyph::Info), 14.0, color);
+    row.add(egui::Label::new(RichText::new(text).color(color)).truncate())
+        .on_hover_text(text);
+}
+
+fn draw_tile(
+    ui: &mut egui::Ui,
+    tile: &Tile,
+    size: egui::Vec2,
+    tier: widgets::fit::Tier,
+) -> egui::Response {
     let response = widgets::card_box(ui, size, tile.nav, |ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
+        if tier == widgets::fit::Tier::Tight {
+            return tight_tile(ui, tile);
+        }
         ui.add(
             egui::Label::new(RichText::new(tile.label).size(12.5).color(theme::muted(ui)))
                 .selectable(false)
@@ -69,7 +118,7 @@ fn draw_tile(ui: &mut egui::Ui, tile: &Tile, size: egui::Vec2) -> egui::Response
             value.size(24.0).strong()
         };
         ui.add(egui::Label::new(value).selectable(false).truncate());
-        if !tile.sub.is_empty() {
+        if !tile.sub.is_empty() && tier == widgets::fit::Tier::Roomy {
             ui.add(
                 egui::Label::new(RichText::new(&tile.sub).size(12.5).color(theme::muted(ui)))
                     .selectable(false)
@@ -83,12 +132,46 @@ fn draw_tile(ui: &mut egui::Ui, tile: &Tile, size: egui::Vec2) -> egui::Response
             });
         }
     });
+    let response = if tile.sub.is_empty() || tier == widgets::fit::Tier::Roomy {
+        response
+    } else {
+        response.on_hover_text(&tile.sub)
+    };
     if tile.nav {
         let response = widgets::pointer(response);
         paint_chevron(ui, response.rect, response.hovered());
         return response;
     }
     response
+}
+
+/// Label and value on one line, the meter under it; the sub line is a tooltip.
+fn tight_tile(ui: &mut egui::Ui, tile: &Tile) {
+    // Room for the chevron of a tile that opens another tab.
+    if tile.nav {
+        ui.set_max_width(ui.available_width() - 18.0);
+    }
+    widgets::row(ui, 24.0, |ui| {
+        ui.add(
+            egui::Label::new(RichText::new(tile.label).size(12.5).color(theme::muted(ui)))
+                .selectable(false)
+                .truncate(),
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let value = RichText::new(&tile.value).color(theme::tone(ui, tile.tone));
+            let value = if tile.word {
+                value.size(14.0)
+            } else {
+                value.size(19.0).strong()
+            };
+            ui.add(egui::Label::new(value).selectable(false).truncate());
+        });
+    });
+    ui.add_space(4.0);
+    if let Some(fill) = tile.meter {
+        let accent = theme::series(ui, 0);
+        widgets::meter(ui, fill, accent, ui.available_width().max(24.0), 6.0);
+    }
 }
 
 fn paint_chevron(ui: &egui::Ui, rect: egui::Rect, hovered: bool) {

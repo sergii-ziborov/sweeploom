@@ -95,7 +95,8 @@ pub fn show(ui: &mut egui::Ui, root: &DirectoryNode, volume: Option<Volume>) {
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(
             ui.available_width(),
-            ui.available_height().clamp(280.0, 560.0),
+            // The last block of the page: take what is left (spec S.3).
+            ui.available_height().max(200.0),
         ),
         egui::Sense::click(),
     );
