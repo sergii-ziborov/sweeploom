@@ -210,8 +210,9 @@ fn header(
         ui.spacing_mut().item_spacing.x = theme::SM;
         ui.label(RichText::new("Open files").size(13.5).strong());
         if let Some((files, folders)) = totals {
+            let noun = if files == 1 { "file" } else { "files" };
             let unit = if folders == 1 { "folder" } else { "folders" };
-            widgets::caption(ui, format!("{files} in {folders} {unit}"));
+            widgets::caption(ui, format!("{files} {noun} in {folders} {unit}"));
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let updated = match (v.busy, v.age) {

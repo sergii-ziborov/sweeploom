@@ -123,7 +123,10 @@ fn file_name(path: &Path) -> String {
 pub(super) fn totals(folders: &[Folder]) -> (usize, usize) {
     (
         folders.iter().map(|folder| folder.rows.len()).sum(),
-        folders.len(),
+        folders
+            .iter()
+            .filter(|folder| !folder.rows.is_empty())
+            .count(),
     )
 }
 
