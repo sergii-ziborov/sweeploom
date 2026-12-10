@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, CornerRadius, RichText, Sense};
 
-use super::{Tone, hover_stroke, meter, pointer, sparkline_max};
+use super::{Tone, meter, sparkline_max};
 use crate::icons::{self, Glyph};
 use crate::nav::Dest;
 use crate::theme;
@@ -75,22 +75,6 @@ pub fn tile_grid<T>(
     clicked
 }
 
-/// Overview metric cards. Returns the screen to open.
-pub fn metric_grid(ui: &mut egui::Ui, cards: &[Metric]) -> Option<Dest> {
-    tile_grid(ui, cards, 220.0, 138.0, |ui, card, size| {
-        let response = pointer(stat_tile(ui, &card.tile, size, true));
-        hover_stroke(
-            ui,
-            ui.id().with(&card.tile.label),
-            response.rect,
-            response.hovered(),
-            10.0,
-        );
-        response
-    })
-    .map(|index| cards[index].open)
-}
-
 /// Static stat tiles (no navigation).
 pub fn stat_row(ui: &mut egui::Ui, tiles: &[StatTile], min_width: f32) {
     let height = if tiles.iter().any(|t| !matches!(t.viz, TileViz::None)) {
@@ -155,80 +139,6 @@ pub fn stat_tile(
             }
         });
     })
-}
-
-/// One heavy session for the Overview grid.
-pub struct PressureItem {
-    /// Display name.
-    pub title: String,
-    /// Formatted RSS.
-    pub rss: String,
-    /// Combined CPU percent.
-    pub cpu: f32,
-    /// Share of in-use RAM, 0–1.
-    pub ram_share: f32,
-}
-
-/// Heavy sessions: equal-height cards, as many per row as fit.
-pub fn pressure_grid(ui: &mut egui::Ui, items: &[PressureItem]) -> Option<usize> {
-    tile_grid(ui, items, 300.0, 82.0, pressure_card)
-}
-
-fn pressure_card(ui: &mut egui::Ui, item: &PressureItem, size: egui::Vec2) -> egui::Response {
-    let id = ui.id().with(&item.title);
-    let cores = super::logical_cores(ui.ctx());
-    let cpu_tone = if crate::format::cpu_is_hot(item.cpu, cores) {
-        Tone::Warn
-    } else {
-        Tone::Muted
-    };
-    let mut cpu_label = crate::format::cpu_percent_label(item.cpu, cores);
-    if cpu_label.ends_with('%') {
-        cpu_label.push_str(" CPU");
-    }
-    let clicked = pointer(card_box(ui, size, true, |ui| {
-        // Metrics claim their width first; the title truncates into what is left.
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(cpu_label)
-                        .size(12.5)
-                        .color(theme::tone(ui, cpu_tone)),
-                )
-                .selectable(false),
-            )
-            .on_hover_text(crate::format::cpu_hover(item.cpu, cores));
-            ui.add_space(theme::SM);
-            ui.add(
-                egui::Label::new(RichText::new(&item.rss).size(14.5).strong()).selectable(false),
-            );
-            ui.add_space(theme::SM);
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add(
-                    egui::Label::new(RichText::new(&item.title).size(14.5).strong())
-                        .selectable(false)
-                        .truncate(),
-                )
-                .on_hover_text(&item.title);
-            });
-        });
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            ui.horizontal(|ui| {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(format!("{:.0}% of RAM in use", item.ram_share * 100.0))
-                            .size(12.0)
-                            .color(theme::muted(ui)),
-                    )
-                    .selectable(false),
-                );
-                let width = (ui.available_width() - 4.0).max(48.0);
-                meter(ui, item.ram_share, theme::series(ui, 0), width, 6.0);
-            });
-        });
-    }));
-    hover_stroke(ui, id, clicked.rect, clicked.hovered(), 10.0);
-    clicked
 }
 
 /// Fixed-size card. `click` makes the whole card a button.

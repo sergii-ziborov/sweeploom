@@ -4,89 +4,114 @@
 use eframe::egui::{self, RichText, TextEdit};
 use sweeploom_vault::LoginView;
 
+use super::vault::list::table;
 use crate::app::SweepLoomApp;
 use crate::widgets;
 
-/// Stored logins for Quick fill, with the add and edit form.
-pub(super) fn logins_block(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    ui.add_space(8.0);
-    ui.label("Logins");
-    widgets::caption(
-        ui,
-        "Quick fill types a login into the window in front. Passwords are never listed.",
-    );
+/// Width of the Copy, Edit and Delete buttons.
+pub(super) const ACTIONS: f32 = 250.0;
+
+/// Stored logins: name, username and rules, with the three actions.
+pub(super) fn rows(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32, filter: &str) {
     let busy = app.vault.busy();
-    let views = app.vault.logins.views.clone();
-    if views.is_empty() {
-        ui.label("No logins yet.");
+    let views: Vec<LoginView> = app
+        .vault
+        .logins
+        .views
+        .iter()
+        .filter(|view| {
+            let text = format!("{} {} {}", view.name, view.username, view.targets.join(" "));
+            text.to_lowercase().contains(filter)
+        })
+        .cloned()
+        .collect();
+    let mut act = None;
+    table(
+        ui,
+        "vault-logins",
+        (height, views.len()),
+        ("No logins yet.", &[ACTIONS]),
+        |mut row| {
+            let Some(view) = views.get(row.index()) else {
+                return;
+            };
+            row.col(|ui| identity(ui, view));
+            row.col(|ui| act = act.take().or(actions(app, ui, view, busy)));
+        },
+    );
+    match act {
+        Some(Act::Copy(name)) => app.vault.copy_login(&name),
+        Some(Act::Edit(view)) => app.vault.edit_login(&view),
+        Some(Act::Delete(name)) => {
+            app.vault.logins.confirm = None;
+            app.vault.remove_item(&name);
+        }
+        None => {}
     }
-    for view in &views {
-        row(app, ui, view, busy);
-    }
-    form(app, ui, busy);
 }
 
-fn row(app: &mut SweepLoomApp, ui: &mut egui::Ui, view: &LoginView, busy: bool) {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(&view.name).strong());
-        let muted = crate::theme::muted(ui);
-        if !view.username.is_empty() {
-            ui.label(RichText::new(&view.username).color(muted));
-        }
-        if !view.targets.is_empty() {
-            ui.add(
-                egui::Label::new(RichText::new(view.targets.join("  ")).color(muted).small())
-                    .truncate(),
-            );
-        }
-    });
-    ui.horizontal(|ui| {
-        if widgets::button(ui, "Copy password", !busy).clicked() {
-            app.vault.copy_login(&view.name);
-        }
-        if widgets::button(ui, "Edit", !busy).clicked() {
-            app.vault.edit_login(view);
-        }
-        delete_buttons(app, ui, &view.name, busy);
-    });
-    ui.add_space(4.0);
+enum Act {
+    Copy(String),
+    Edit(LoginView),
+    Delete(String),
+}
+
+fn identity(ui: &mut egui::Ui, view: &LoginView) {
+    let muted = crate::theme::muted(ui);
+    ui.spacing_mut().item_spacing.x = 10.0;
+    ui.label(RichText::new(&view.name).strong());
+    if !view.username.is_empty() {
+        ui.label(RichText::new(&view.username).color(muted));
+    }
+    if !view.targets.is_empty() {
+        ui.add(egui::Label::new(RichText::new(view.targets.join("  ")).color(muted).small()).truncate());
+    }
 }
 
 /// Delete needs a second click on the confirming button.
-fn delete_buttons(app: &mut SweepLoomApp, ui: &mut egui::Ui, name: &str, busy: bool) {
-    if app.vault.logins.confirm.as_deref() != Some(name) {
-        if widgets::button(ui, "Delete", !busy).clicked() {
-            app.vault.logins.confirm = Some(name.to_owned());
+fn actions(app: &mut SweepLoomApp, ui: &mut egui::Ui, view: &LoginView, busy: bool) -> Option<Act> {
+    let mut act = None;
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if app.vault.logins.confirm.as_deref() == Some(view.name.as_str()) {
+            if widgets::button(ui, "Keep", true).clicked() {
+                app.vault.logins.confirm = None;
+            }
+            if widgets::danger_button(ui, "Confirm delete", !busy).clicked() {
+                act = Some(Act::Delete(view.name.clone()));
+            }
+            return;
         }
-        return;
-    }
-    if widgets::danger_button(ui, "Confirm delete", !busy).clicked() {
-        app.vault.logins.confirm = None;
-        app.vault.remove_item(name);
-    }
-    if widgets::button(ui, "Keep", true).clicked() {
-        app.vault.logins.confirm = None;
-    }
+        if widgets::button(ui, "Delete", !busy).clicked() {
+            app.vault.logins.confirm = Some(view.name.clone());
+        }
+        if widgets::button(ui, "Edit", !busy).clicked() {
+            act = Some(Act::Edit(view.clone()));
+        }
+        if widgets::button(ui, "Copy password", !busy).clicked() {
+            act = Some(Act::Copy(view.name.clone()));
+        }
+    });
+    act
 }
 
-fn form(app: &mut SweepLoomApp, ui: &mut egui::Ui, busy: bool) {
+/// The add and edit form: three lines.
+pub(super) fn form(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    let busy = app.vault.busy();
     let editing = app.vault.logins.form.editing.clone();
-    ui.add_space(6.0);
-    ui.label(match &editing {
-        Some(name) => format!("Edit {name}"),
-        None => "New login".to_owned(),
-    });
     let form = &mut app.vault.logins.form;
     ui.horizontal(|ui| {
         ui.add_enabled(
             editing.is_none(),
             TextEdit::singleline(&mut form.name)
                 .desired_width(140.0)
-                .hint_text("Name"),
+                .hint_text(match &editing {
+                    Some(name) => format!("Edit {name}"),
+                    None => "New login: name".to_owned(),
+                }),
         );
         ui.add(
             TextEdit::singleline(&mut form.username)
-                .desired_width(160.0)
+                .desired_width(150.0)
                 .hint_text("Username"),
         );
         let hint = if editing.is_some() {
@@ -97,7 +122,7 @@ fn form(app: &mut SweepLoomApp, ui: &mut egui::Ui, busy: bool) {
         ui.add(
             TextEdit::singleline(&mut form.password)
                 .password(true)
-                .desired_width(190.0)
+                .desired_width(ui.available_width())
                 .hint_text(hint),
         );
     });
@@ -106,13 +131,18 @@ fn form(app: &mut SweepLoomApp, ui: &mut egui::Ui, busy: bool) {
             .desired_width(ui.available_width())
             .hint_text("Used in: app:FortiClient.exe site:github.com"),
     );
-    widgets::check_label(ui, &mut form.press_enter, "Press Enter after the password");
+    let (mut save, mut cancel) = (false, false);
     ui.horizontal(|ui| {
-        if widgets::button(ui, "Save login", !busy).clicked() {
-            app.vault.save_login();
-        }
-        if editing.is_some() && widgets::button(ui, "Cancel", true).clicked() {
-            app.vault.cancel_login_edit();
-        }
+        widgets::check_label(ui, &mut form.press_enter, "Press Enter after the password");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            save = widgets::button(ui, "Save login", !busy).clicked();
+            cancel = editing.is_some() && widgets::button(ui, "Cancel", true).clicked();
+        });
     });
+    if save {
+        app.vault.save_login();
+    }
+    if cancel {
+        app.vault.cancel_login_edit();
+    }
 }

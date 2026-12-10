@@ -10,6 +10,8 @@ mod cards;
 mod charts;
 #[path = "widgets_controls.rs"]
 mod controls;
+// The per-core grid is superseded by the Overview's own bars.
+#[allow(dead_code)]
 #[path = "cpu_cores.rs"]
 pub mod cpu_cores;
 #[path = "widgets_dual.rs"]
@@ -18,12 +20,16 @@ mod dual;
 #[allow(dead_code)]
 #[path = "widgets_fit.rs"]
 pub mod fit;
+#[path = "widgets_legend.rs"]
+mod legend;
 #[path = "widgets_layout.rs"]
 mod layout;
 #[path = "widgets_rows.rs"]
 mod rows;
 #[path = "widgets_tabbar.rs"]
 mod tabbar;
+#[path = "widgets_tile.rs"]
+mod tile;
 #[cfg(test)]
 #[path = "widgets_tests.rs"]
 mod tests;
@@ -42,9 +48,11 @@ pub use controls::*;
 #[allow(unused_imports)]
 pub use dual::*;
 pub use layout::*;
+pub use legend::legend_line;
 pub use rows::*;
 #[allow(unused_imports)]
 pub use tabbar::*;
+pub use tile::fit_tile;
 
 /// Pointing hand on anything the user can click.
 pub fn pointer(response: egui::Response) -> egui::Response {
@@ -220,7 +228,9 @@ pub fn table<'a>(ui: &'a mut egui::Ui, id: &str) -> egui_extras::TableBuilder<'a
 /// the scroll area, so giving the body the full remainder clips the last row.
 #[must_use]
 pub fn table_scroll_height(ui: &egui::Ui) -> f32 {
-    fit::rest(ui, 40.0)
+    let height = fit::rest(ui, 40.0);
+    fit::mark_trailing(ui.ctx(), height);
+    height
 }
 
 /// Title over a muted caption, vertically centered in a table cell.

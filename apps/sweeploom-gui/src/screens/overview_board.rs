@@ -1,74 +1,13 @@
-//! Memory and disk breakdown bars for the Overview.
+//! Memory, disk and workload numbers for the Overview cards.
 
 use eframe::egui;
 
 use super::super::session_pressure;
 use crate::app::SweepLoomApp;
 use crate::format::format_bytes;
-use crate::nav::Dest;
 use crate::theme;
-use crate::widgets::{self, Segment};
-
-/// Two equal cards side by side, stacked on narrow windows.
-pub(super) fn breakdowns(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let memory = memory_segments(app, ui);
-    let disk = disk_segments(app, ui);
-    let mut open = None;
-    widgets::pair(
-        ui,
-        "overview-breakdowns",
-        widgets::card_frame,
-        |ui| {
-            widgets::breakdown(ui, "Memory", &memory.0, &memory.1);
-            ui.add_space(theme::LG);
-            if crate::edition::STORE {
-                crate::edition::full_only_note(
-                    ui,
-                    "Memory by app and session needs process access the App Sandbox does not give.",
-                );
-                return;
-            }
-            let (total, workloads) = workload_segments(app, ui);
-            widgets::breakdown(ui, "Resident memory by workload", &total, &workloads);
-            ui.add_space(theme::MD);
-            widgets::caption(
-                ui,
-                "Session slices are scaled from resident memory; shared pages make raw RSS add up past RAM in use.",
-            );
-        },
-        |ui| {
-            widgets::breakdown(ui, "Disk", &disk.0, &disk.1);
-            ui.add_space(theme::MD);
-            if largest(app, ui) {
-                open = Some(Dest::DiskScans);
-            }
-            if let Some(scan) = app.scan_history.scans().last() {
-                let name = scan.report.root.file_name().map_or_else(
-                    || scan.report.root.display().to_string(),
-                    |n| n.to_string_lossy().into_owned(),
-                );
-                let caption = format!(
-                    "Last Explorer scan: {name} · {}",
-                    crate::format::ago(crate::scan_history::now_ms(), scan.at)
-                );
-                let text = egui::RichText::new(caption)
-                    .size(12.5)
-                    .color(theme::muted(ui));
-                if widgets::pointer(ui.add(egui::Label::new(text).sense(egui::Sense::click())))
-                    .on_hover_text(scan.report.root.display().to_string())
-                    .clicked()
-                {
-                    open = Some(Dest::DiskScans);
-                }
-            }
-        },
-    );
-    if let Some(dest) = open {
-        app.go(dest);
-    }
-}
-
-fn memory_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, Vec<Segment>) {
+use crate::widgets::Segment;
+pub(super) fn memory_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, Vec<Segment>) {
     let Some(snapshot) = &app.snapshot else {
         return ("—".into(), Vec::new());
     };
@@ -113,7 +52,7 @@ fn memory_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, Vec<Segment>) 
     )
 }
 
-fn disk_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, Vec<Segment>) {
+pub(super) fn disk_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, Vec<Segment>) {
     let Some((mount, total, avail)) = app.volumes.first() else {
         return ("No volume information".into(), Vec::new());
     };
@@ -152,12 +91,22 @@ fn disk_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, Vec<Segment>) {
     )
 }
 
-/// Largest measured locations from saved scans. Nested paths count once.
-fn largest(app: &SweepLoomApp, ui: &mut egui::Ui) -> bool {
+
+/// One measured location from the saved scans.
+pub(super) struct Place {
+    pub name: String,
+    pub path: String,
+    pub bytes: u64,
+    pub delta: Option<i128>,
+}
+
+/// Largest measured locations from saved scans, at most `limit`. Nested paths
+/// count once.
+pub(super) fn largest(app: &SweepLoomApp, limit: usize) -> Vec<Place> {
     let mut top: Vec<(&std::path::Path, u64, Option<i128>)> = Vec::new();
     for series in app.scan_history.series() {
         let bytes = series.latest().usage.bytes;
-        if top.len() == 4 && top.last().is_some_and(|(_, b, _)| *b >= bytes) {
+        if top.len() == limit && top.last().is_some_and(|(_, b, _)| *b >= bytes) {
             continue;
         }
         let path = series.path.as_path();
@@ -169,58 +118,34 @@ fn largest(app: &SweepLoomApp, ui: &mut egui::Ui) -> bool {
         }
         top.push((path, bytes, series.delta().map(|(d, _)| d)));
         top.sort_by_key(|(_, b, _)| std::cmp::Reverse(*b));
-        top.truncate(4);
+        top.truncate(limit);
     }
-    if top.is_empty() {
-        return false;
+    let mut places: Vec<Place> = top
+        .into_iter()
+        .map(|(path, bytes, delta)| Place {
+            name: crate::format::tilde(path, &app.locations.home),
+            path: path.display().to_string(),
+            bytes,
+            delta,
+        })
+        .collect();
+    if places.is_empty() {
+        // Nothing saved yet: the biggest things Cleanup already found.
+        let mut rows: Vec<_> = app.review.iter().collect();
+        rows.sort_by_key(|row| std::cmp::Reverse(row.candidate.logical_bytes));
+        places = rows
+            .into_iter()
+            .take(limit)
+            .map(|row| Place {
+                name: crate::format::row_caption(&row.title),
+                path: row.candidate.path.display().to_string(),
+                bytes: row.candidate.logical_bytes,
+                delta: None,
+            })
+            .collect();
     }
-    ui.label(
-        egui::RichText::new("Largest measured locations")
-            .size(12.5)
-            .color(theme::muted(ui)),
-    );
-    ui.add_space(theme::XS);
-    let max = top.first().map_or(1, |(_, b, _)| *b).max(1);
-    let mut clicked = false;
-    for (path, bytes, delta) in &top {
-        let row = ui.horizontal(|ui| {
-            let name = crate::format::tilde(path, &app.locations.home);
-            let width = (ui.available_width() - 210.0).max(80.0);
-            ui.allocate_ui_with_layout(
-                egui::vec2(width, 20.0),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| {
-                    ui.set_width(width);
-                    ui.add(egui::Label::new(egui::RichText::new(name).size(13.0)).truncate());
-                },
-            );
-            widgets::meter(
-                ui,
-                *bytes as f32 / max as f32,
-                theme::series(ui, 0),
-                80.0,
-                6.0,
-            );
-            ui.label(egui::RichText::new(format_bytes(*bytes)).size(13.0));
-            if let Some(delta) = delta.filter(|d| *d != 0) {
-                let tone = if delta > 0 {
-                    theme::Tone::Caution
-                } else {
-                    theme::Tone::Ok
-                };
-                ui.label(
-                    egui::RichText::new(crate::scan_history::signed_bytes(delta))
-                        .size(12.0)
-                        .color(theme::tone(ui, tone)),
-                );
-            }
-        });
-        clicked |= widgets::pointer(row.response.interact(egui::Sense::click())).clicked();
-    }
-    ui.add_space(theme::SM);
-    clicked
+    places
 }
-
 const WORKLOADS: [&str; 5] = [
     "AI agents",
     "Dev servers & builds",
@@ -241,7 +166,7 @@ fn workload(kind: sweeploom_core::SessionKind) -> usize {
 }
 
 /// RSS summed per workload family. Fixed order and colors.
-fn workload_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, Vec<Segment>) {
+pub(super) fn workload_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, Vec<Segment>) {
     let mut sums = [0_u64; WORKLOADS.len()];
     for session in &app.sessions {
         let slot = &mut sums[workload(session.kind)];
@@ -270,3 +195,4 @@ fn workload_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, Vec<Segment>
         segments,
     )
 }
+

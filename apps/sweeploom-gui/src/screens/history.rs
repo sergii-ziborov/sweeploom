@@ -7,7 +7,6 @@ use crate::icons::{Glyph, TabGlyph};
 use crate::inspect::{InspectTab, Subject};
 use crate::sort::{Col, Sort, header_cell};
 use crate::top_tabs::{Badge, BadgeKind, TabKey, TopTab};
-use crate::widgets::table_scroll_height;
 use eframe::egui;
 use egui_extras::Column;
 
@@ -132,7 +131,17 @@ fn draw_table(
     open: &mut Option<(ProcessKey, egui::Id)>,
     toggle: &mut Option<String>,
 ) {
-    let height = table_scroll_height(ui);
+    crate::widgets::fit::trailing(ui, 0.0, |ui, height| table(ui, lines, sort, open, toggle, height));
+}
+
+fn table(
+    ui: &mut egui::Ui,
+    lines: &[Line],
+    sort: &mut Sort,
+    open: &mut Option<(ProcessKey, egui::Id)>,
+    toggle: &mut Option<String>,
+    height: f32,
+) {
     let count = lines.len();
     let scrolled = crate::widgets::table(ui, "history-grid")
         .striped(true)

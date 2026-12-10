@@ -46,8 +46,6 @@ pub(super) fn draw(
     bytes: bool,
     keys: bool,
 ) -> Option<ProcessKey> {
-    let header_height = 30.0 + ui.spacing().item_spacing.y;
-    let height = (ui.available_height() - header_height).max(160.0);
     let order = order(rows, *sort);
     let mut opened = None;
     let scroll_to = if keys {
@@ -55,9 +53,10 @@ pub(super) fn draw(
     } else {
         None
     };
-    ui.allocate_ui(
-        egui::vec2(ui.available_width(), height + header_height),
-        |ui| {
+    widgets::fit::trailing(
+        ui,
+        0.0,
+        |ui, height| {
             ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
             let mut table = columns(widgets::table(ui, "network-grid-v4"), bytes, height)
                 .striped(true)

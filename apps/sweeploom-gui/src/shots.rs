@@ -25,8 +25,6 @@ const HEADER_CAP_KEY: &str = "sweeploom-shot-header-cap";
 const SIZE: egui::Vec2 = egui::vec2(1374.0, 858.75);
 /// Marker that scrolls the Sessions detail.
 const SCROLL: usize = 99;
-/// Marker that scrolls the whole page down (Overview below the fold).
-const PAGE: usize = 98;
 
 struct Shot {
     name: String,
@@ -107,13 +105,6 @@ pub fn scroll(ctx: &egui::Context) -> Option<f32> {
     ctx.data(|data| data.get_temp::<usize>(egui::Id::new(PANE_KEY)))
         .filter(|pane| *pane == SCROLL)
         .map(|_| 430.0)
-}
-
-/// Page scroll offset forced by the tour, if any.
-pub fn page_scroll(ctx: &egui::Context) -> Option<f32> {
-    ctx.data(|data| data.get_temp::<usize>(egui::Id::new(PANE_KEY)))
-        .filter(|pane| *pane == PAGE)
-        .map(|_| 760.0)
 }
 
 /// Close the modal, restore the size, then run the shot's setup once.

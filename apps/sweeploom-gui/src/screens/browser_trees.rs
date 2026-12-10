@@ -119,14 +119,12 @@ fn draw_table(
     sort: &mut Sort,
 ) {
     // Room for the stop bar under the table; the detail lives in the Inspector.
-    let reserve = 64.0;
-    // Header sits outside the scroll body, same as the other tables.
-    let header_height = 30.0 + ui.spacing().item_spacing.y;
-    let height = (ui.available_height() - reserve - header_height).max(140.0);
+    let reserve = 64.0 + 22.0 + crate::theme::SM;
     let count = rows.len();
     let mut selected = std::mem::take(&mut app.browser.tree_ids);
     let mut opened: Option<(SessionId, eframe::egui::Id)> = None;
     let highlighted = app.browser.selected_tree;
+    crate::widgets::fit::trailing(ui, reserve, |ui, height| {
     crate::widgets::table(ui, "browser-trees-grid")
         .striped(true)
         .resizable(true)
@@ -168,6 +166,7 @@ fn draw_table(
                 fill_row(&mut row, item, (&mut selected, highlighted), &mut opened);
             });
         });
+    });
     app.browser.tree_ids = selected;
     if let Some((id, focus)) = opened {
         app.browser.selected_tree = Some(id);

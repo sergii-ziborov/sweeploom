@@ -3,11 +3,13 @@
 use eframe::egui::{self, RichText};
 
 use crate::edition::{self, PRIVACY_URL, SITE_URL, SOURCE_URL, TERMS_URL};
+use crate::widgets::fit::Tier;
 use crate::{theme, widgets};
 
 /// Website, terms, privacy and where the source code lives.
-pub(super) fn links(ui: &mut egui::Ui) {
-    ui.add_space(theme::MD);
+pub(super) fn links(ui: &mut egui::Ui, tier: Tier) {
+    let tight = tier == Tier::Tight;
+    ui.add_space(if tight { theme::SM } else { theme::MD });
     ui.horizontal_wrapped(|ui| {
         ui.hyperlink_to("sweeploom.com", SITE_URL);
         ui.label(RichText::new("·").color(theme::muted(ui)));
@@ -16,21 +18,29 @@ pub(super) fn links(ui: &mut egui::Ui) {
         ui.hyperlink_to("Privacy", PRIVACY_URL);
         ui.label(RichText::new("·").color(theme::muted(ui)));
         ui.hyperlink_to("Source code", SOURCE_URL);
+        if tight {
+            ui.label(RichText::new("·").color(theme::muted(ui)));
+            widgets::info_mark(ui, &notice());
+        }
     });
+    if tight {
+        return;
+    }
     ui.add_space(theme::SM);
-    // MPL-2.0 §3.2: an executable distributed under other terms must say how to
-    // obtain the Source Code Form.
-    widgets::caption(
-        ui,
-        format!(
-            "SweepLoom is open source under the Mozilla Public License 2.0. {} The complete source code of this version is available at {SOURCE_URL}.",
-            if edition::STORE {
-                "This App Store build is distributed under the App Store terms; the MPL-2.0 still covers its source."
-            } else {
-                "You may use, change and share it under that license."
-            }
-        ),
-    );
+    widgets::caption(ui, notice());
+}
+
+/// MPL-2.0 §3.2: an executable distributed under other terms must say how to
+/// obtain the Source Code Form.
+fn notice() -> String {
+    format!(
+        "SweepLoom is open source under the Mozilla Public License 2.0. {} The complete source code of this version is available at {SOURCE_URL}.",
+        if edition::STORE {
+            "This App Store build is distributed under the App Store terms; the MPL-2.0 still covers its source."
+        } else {
+            "You may use, change and share it under that license."
+        }
+    )
 }
 
 /// App Store edition: what the sandbox leaves out, and where to get it.

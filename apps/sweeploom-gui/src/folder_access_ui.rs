@@ -141,19 +141,54 @@ pub(crate) fn starter_folders(home: &Path) -> Vec<PathBuf> {
     .collect()
 }
 
-/// First-run card, shown while no folder is granted.
+/// Height of the first-run banner, in every tier.
+pub(crate) const BANNER: f32 = 40.0;
+
+/// First-run banner: one 40 pt strip while no folder is granted. The reasons
+/// are in its help mark, and Dismiss hides it until the next start.
 pub(crate) fn onboarding(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    if !edition::STORE || !app.folder_access.active().is_empty() {
+    let key = egui::Id::new("sweeploom-onboarding-dismissed");
+    let dismissed = ui.data(|data| data.get_temp::<bool>(key)).unwrap_or(false);
+    if !edition::STORE || !app.folder_access.active().is_empty() || dismissed {
         return;
     }
-    let suggestions = starter_folders(&app.locations.home);
-    prompt(
-        app,
-        ui,
-        "Choose the folders SweepLoom may measure and clean",
-        WHY,
-        &suggestions,
+    let home = app.locations.home.clone();
+    let first = starter_folders(&home).into_iter().next();
+    let mut pick: Option<Option<PathBuf>> = None;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), BANNER), egui::Sense::hover());
+    ui.painter().rect(
+        rect,
+        theme::RADIUS_LG,
+        theme::card_fill(ui),
+        theme::card_stroke(ui),
+        egui::StrokeKind::Inside,
     );
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink2(egui::vec2(theme::LG, 4.0)))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    row.set_clip_rect(rect.intersect(ui.clip_rect()));
+    let text = RichText::new("Choose the folders SweepLoom may measure and clean").strong();
+    row.add(egui::Label::new(text).truncate());
+    widgets::info_mark(&mut row, WHY);
+    row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if ui.link("Dismiss").clicked() {
+            ui.data_mut(|data| data.insert_temp(key, true));
+        }
+        if widgets::button(ui, "Add folder…", true).clicked() {
+            pick = Some(None);
+        }
+        if let Some(path) = &first
+            && widgets::primary_button(ui, &format!("Grant {}", short(&home, path))).clicked()
+        {
+            pick = Some(Some(path.clone()));
+        }
+    });
+    ui.add_space(theme::SM);
+    if let Some(start) = pick {
+        app.grant_folder(start.as_deref());
+    }
 }
 
 /// Settings → Folder access: granted folders, suggestions and Add folder….

@@ -17,6 +17,13 @@ pub(crate) mod shots;
 #[path = "chrome_paint.rs"]
 mod paint;
 
+#[cfg(test)]
+#[path = "layout_fixtures.rs"]
+pub(crate) mod layout_fixtures;
+#[cfg(test)]
+#[path = "layout_tests.rs"]
+mod layout_tests;
+
 #[path = "chrome_status.rs"]
 mod status;
 #[path = "chrome_tabs.rs"]
@@ -76,20 +83,7 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
         )
         .show(ctx, |ui| {
             ui.set_width(ui.available_width());
-            if app.nav.owns_scroll() {
-                draw_page(app, ui);
-            } else {
-                let area = egui::ScrollArea::vertical().auto_shrink([false, false]);
-                #[cfg(debug_assertions)]
-                let area = match shots::page_scroll(ui.ctx()) {
-                    Some(offset) => area.vertical_scroll_offset(offset),
-                    None => area,
-                };
-                area.show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    draw_page(app, ui);
-                });
-            }
+            widgets::fit::page(ui, |ui| draw_page(app, ui));
         });
     crate::inspect::show(ctx, app);
     crate::netview::show_node(ctx, app);

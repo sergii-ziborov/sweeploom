@@ -137,12 +137,11 @@ fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let jump = cursor_keys(app, ui.ctx(), &mut selected);
     let mut planned = std::mem::take(&mut app.planned_keys);
     let mut clicks = Clicks::default();
-    let header_height = 30.0 + ui.spacing().item_spacing.y;
-    let height = (ui.available_height() - header_height - theme::SM).max(140.0);
     let row_count = app.session_board.lines.len();
-    ui.allocate_ui(
-        egui::vec2(ui.available_width(), height + header_height),
-        |ui| {
+    widgets::fit::trailing(
+        ui,
+        0.0,
+        |ui, height| {
             // TableBuilder paints resize guides using the containing UI's bottom.
             // Keep both their paint and hit area inside the reserved table region.
             ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));

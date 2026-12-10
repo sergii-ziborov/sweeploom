@@ -5,15 +5,11 @@ use sweeploom_core::SessionId;
 
 use super::{ShotSpec, TourPicks, none, shot};
 use crate::app::SweepLoomApp;
-use crate::chrome::shots::{PAGE, PANE_KEY, SCROLL};
+use crate::chrome::shots::{PANE_KEY, SCROLL};
 use crate::nav::Nav;
 use crate::top_tabs::{NetView, SessionsView, TabKey};
 fn scroll(ctx: &egui::Context, marker: usize) {
     ctx.data_mut(|data| data.insert_temp(egui::Id::new(PANE_KEY), marker));
-}
-
-fn overview_lower(_: &mut SweepLoomApp, ctx: &egui::Context, _: &mut TourPicks) {
-    scroll(ctx, PAGE);
 }
 
 pub(super) fn pick(app: &mut SweepLoomApp, key: TabKey) {
@@ -197,7 +193,6 @@ pub(super) fn shots() -> Vec<ShotSpec> {
     let (cleanup, network) = (Nav::Cleanup, Nav::Network);
     vec![
         shot("overview", Nav::Overview, none, 3, true),
-        shot("overview-lower", Nav::Overview, overview_lower, 3, true),
         shot("sessions-dev", Nav::Sessions, sessions_dev, 3, false),
         shot("sessions-detail", Nav::Sessions, sessions_detail, 3, false),
         shot("sessions-all", Nav::Sessions, sessions_all, 3, false),

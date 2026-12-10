@@ -6,6 +6,7 @@ use super::{hover_stroke, pointer};
 use crate::theme;
 
 /// Clickable listing row. Returns the row response.
+#[allow(dead_code)]
 pub fn list_row_at(ui: &mut egui::Ui, title: &str, meta: &str, detail: &str) -> egui::Response {
     let id = ui.id().with(title);
     let inner = egui::Frame::default()
@@ -77,6 +78,48 @@ pub fn link_chip(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let at = egui::pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, color);
     pointer(response)
+}
+
+/// A left-to-right row of exactly `height` whose items sit on its centre line.
+/// Unlike `ui.horizontal` it is not stretched to the 28 px control height.
+pub fn row<R>(ui: &mut egui::Ui, height: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let size = egui::vec2(ui.available_width(), height);
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_size(size);
+            add(ui)
+        },
+    )
+    .inner
+}
+
+/// A small circled question mark; hovering shows `text`. Takes the place of a
+/// caption or hint line on pages that must not grow.
+pub fn info_mark(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::hover());
+    let ink = if response.hovered() {
+        ui.visuals().text_color()
+    } else {
+        theme::muted(ui)
+    };
+    ui.painter().circle_stroke(
+        rect.center(),
+        7.5,
+        egui::Stroke::new(1.0_f32, ink.gamma_multiply(0.8)),
+    );
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "?",
+        egui::FontId::proportional(11.0),
+        ink,
+    );
+    response.on_hover_ui(|ui| {
+        ui.set_max_width(340.0);
+        ui.label(text);
+    })
 }
 
 /// Unwrapped width of `text` in this ui's style.

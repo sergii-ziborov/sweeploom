@@ -1,4 +1,7 @@
 //! Vault screen. Names and sync results only. Secrets are not drawn.
+//!
+//! Locked, it is a short form. Unlocked, it is one card with a switch between
+//! tokens, logins and pins; the list scrolls and its add form stays pinned.
 
 use std::time::Duration;
 
@@ -9,24 +12,26 @@ use crate::widgets;
 
 use super::vault_work::token_name;
 
+#[path = "vault_list.rs"]
+pub(super) mod list;
+
 /// Encrypted folder, tokens, and fast-forward pins.
 pub fn ui_vault(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    widgets::caption(ui, vault_caption());
     app.vault.load_saved();
     if app.vault.poll() {
         ui.ctx().request_repaint_after(Duration::from_millis(200));
     }
+    if app.vault.unlocked {
+        list::unlocked(app, ui);
+        return;
+    }
+    widgets::caption(ui, vault_caption());
     folder_row(app, ui);
     passphrase_row(app, ui);
     if !crate::edition::STORE {
         passkey_row(app, ui);
     }
     status(app, ui);
-    if app.vault.unlocked {
-        items_block(app, ui);
-        super::vault_logins::logins_block(app, ui);
-        pin_block(app, ui);
-    }
 }
 
 fn vault_caption() -> &'static str {
@@ -90,33 +95,53 @@ fn passkey_row(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     });
 }
 
+/// The last error and note, each on one line.
 fn status(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     if let Some(error) = &app.vault.error {
-        ui.colored_label(ui.visuals().error_fg_color, error);
+        let text = egui::RichText::new(error).color(ui.visuals().error_fg_color);
+        ui.add(egui::Label::new(text).truncate()).on_hover_text(error);
     }
     if !app.vault.note.is_empty() {
-        widgets::caption(ui, app.vault.note.clone());
+        let text = egui::RichText::new(&app.vault.note).color(crate::theme::muted(ui));
+        ui.add(egui::Label::new(text.size(12.5)).truncate())
+            .on_hover_text(&app.vault.note);
     }
 }
 
-fn items_block(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    ui.add_space(8.0);
-    ui.label("Items");
-    if app.vault.items.is_empty() {
-        ui.label("No items yet.");
-    }
-    let rows = app.vault.items.clone();
+/// Token rows: the name, and Copy for a name that can be copied.
+pub(super) fn tokens_rows(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32, filter: &str) {
+    let rows: Vec<String> = app
+        .vault
+        .items
+        .iter()
+        .filter(|row| row.to_lowercase().contains(filter))
+        .cloned()
+        .collect();
     let busy = app.vault.busy();
-    for row in rows {
-        ui.horizontal(|ui| {
-            ui.label(&row);
-            if let Some(name) = token_name(&row)
+    let mut copy = None;
+    list::table(ui, "vault-tokens", (height, rows.len()), ("No tokens yet.", &[84.0]), |mut row| {
+        let Some(item) = rows.get(row.index()) else {
+            return;
+        };
+        row.col(|ui| {
+            ui.add(egui::Label::new(item).truncate());
+        });
+        row.col(|ui| {
+            if let Some(name) = token_name(item)
                 && widgets::button(ui, "Copy", !busy).clicked()
             {
-                app.vault.copy_token(name);
+                copy = Some(name.to_owned());
             }
         });
+    });
+    if let Some(name) = copy {
+        app.vault.copy_token(&name);
     }
+}
+
+/// The add form for tokens: one line.
+pub(super) fn tokens_form(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    let busy = app.vault.busy();
     ui.horizontal(|ui| {
         ui.add(
             TextEdit::singleline(&mut app.vault.token_name)
@@ -135,15 +160,26 @@ fn items_block(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     });
 }
 
-fn pin_block(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    ui.add_space(8.0);
-    ui.label("Pins");
-    if app.vault.pins.is_empty() {
-        ui.label("No pins yet.");
-    }
-    for row in &app.vault.pins {
-        ui.label(row);
-    }
+/// Pin rows.
+pub(super) fn pins_rows(app: &SweepLoomApp, ui: &mut egui::Ui, height: f32, filter: &str) {
+    let rows: Vec<&String> = app
+        .vault
+        .pins
+        .iter()
+        .filter(|row| row.to_lowercase().contains(filter))
+        .collect();
+    list::table(ui, "vault-pins", (height, rows.len()), ("No pins yet.", &[]), |mut row| {
+        let Some(item) = rows.get(row.index()) else {
+            return;
+        };
+        row.col(|ui| {
+            ui.add(egui::Label::new(*item).truncate());
+        });
+    });
+}
+
+/// The add form for pins: two lines and the watch switch.
+pub(super) fn pins_form(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let busy = app.vault.busy();
     ui.horizontal(|ui| {
         ui.add(
