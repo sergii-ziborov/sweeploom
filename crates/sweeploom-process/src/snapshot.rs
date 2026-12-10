@@ -230,13 +230,18 @@ fn convert(
         .copied()
         .unwrap_or((disk.total_read_bytes, disk.total_written_bytes));
     let name = os_name(process.name());
-    let safety_class = classify_process(&name, process.exe().map(PathBuf::from).as_deref());
+    // A process the OS will not let us read reports an empty path: no path.
+    let exe = process
+        .exe()
+        .filter(|path| !path.as_os_str().is_empty())
+        .map(PathBuf::from);
+    let safety_class = classify_process(&name, exe.as_deref());
     ProcessSnapshot {
         key,
         pid: pid_u32,
         parent,
         name,
-        exe: process.exe().map(PathBuf::from),
+        exe,
         cwd: process.cwd().map(PathBuf::from),
         command: redact_command(&command),
         started_at,

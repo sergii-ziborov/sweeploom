@@ -43,6 +43,8 @@ fn masquerade_stays_quiet_for_the_real_thing_and_common_words() {
             Some(r"\\?\C:\Windows\System32\svchost.exe"),
         ),
         proc(12, "svchost.exe", None),
+        // A process the OS would not let us read can report an empty path.
+        proc(18, "conhost.exe", Some("")),
         proc(13, "service.exe", Some(r"%L%\Temp\service.exe")),
         proc(14, "taskhost.exe", Some(r"%L%\Temp\taskhost.exe")),
         proc(15, "explorer.exe", Some(r"C:\Windows\explorer.exe")),

@@ -188,7 +188,12 @@ fn descendants(processes: &[ProcessSnapshot], self_pid: u32) -> HashSet<ProcessK
 
 fn make(process: &ProcessSnapshot, places: &Places, mem: &mut Memory, now: SystemTime) -> Proc {
     let norm = places::norm_name(&process.name);
-    let exe_c = process.exe.as_deref().map(|exe| places.canon(exe));
+    // A process the OS would not let us read can report an empty path: no path.
+    let exe = process
+        .exe
+        .as_deref()
+        .filter(|exe| !exe.as_os_str().is_empty());
+    let exe_c = exe.map(|exe| places.canon(exe));
     let ident = match &exe_c {
         Some(exe) => {
             let key = format!("{norm}|{exe}");
@@ -229,7 +234,7 @@ fn make(process: &ProcessSnapshot, places: &Places, mem: &mut Memory, now: Syste
     let command = process.command.join(" ");
     let actor = Actor {
         name: process.name.clone(),
-        exe: process.exe.clone(),
+        exe: exe.map(std::path::Path::to_path_buf),
     };
     Proc {
         key: process.key,
@@ -250,7 +255,7 @@ fn make(process: &ProcessSnapshot, places: &Places, mem: &mut Memory, now: Syste
         actor_key: places::actor_key(&actor, places.windows),
         ident,
         exe_c,
-        exe: process.exe.clone(),
+        exe: exe.map(std::path::Path::to_path_buf),
         norm,
         name: process.name.clone(),
     }

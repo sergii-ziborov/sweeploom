@@ -80,9 +80,18 @@ pub(crate) fn toolbar(app: &mut SweepLoomApp, ui: &mut egui::Ui, paths: &[PathBu
         app.request_trash(paths);
     }
     ui.add_space(crate::theme::XS);
-    widgets::caption(
-        ui,
-        format!("{} selected · {count} cleanable artifacts", paths.len()),
+    // One piece: in a wrapping toolbar the whole note moves to the next row
+    // instead of leaving its last word behind.
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(format!(
+                "{} selected · {count} cleanable artifacts",
+                paths.len()
+            ))
+            .size(12.5)
+            .color(crate::theme::muted(ui)),
+        )
+        .extend(),
     );
 }
 
