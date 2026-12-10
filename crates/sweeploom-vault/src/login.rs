@@ -6,7 +6,11 @@ use std::path::Path;
 use serde::Serialize;
 use zeroize::Zeroizing;
 
-use crate::store::body::{self, Record, StoredLogin};
+use crate::files;
+use crate::items::{Category, FieldKind, Item};
+use crate::items_ops::util;
+use crate::store::body;
+use crate::store::body_v2::{Entry, blank};
 use crate::store::{self, Dek};
 use crate::{Error, Result};
 
@@ -76,7 +80,8 @@ pub struct LoginView {
     pub sequence: Option<String>,
 }
 
-/// Store a login under `name`. `replace` overwrites an existing login in place.
+/// Store a login under `name`. `replace` overwrites an existing login in place and keeps
+/// its other fields.
 pub fn put_login(
     folder: &Path,
     dek: &Dek,
@@ -88,55 +93,79 @@ pub fn put_login(
     if input.password.is_empty() {
         return Err(Error::Bad("password is empty".to_owned()));
     }
-    let stored = StoredLogin {
-        username: input.username.clone(),
-        password: input.password.to_string(),
-        targets: clean_targets(&input.targets)?,
-        sequence: clean_sequence(input.sequence.as_deref())?,
-    };
-    store::mutate(folder, dek, |records| {
-        match records.iter_mut().find(|item| item.name == name) {
-            None => records.push(Record {
-                name: name.to_owned(),
-                token: None,
-                passkey: None,
-                login: Some(stored),
-            }),
+    let targets = clean_targets(&input.targets)?;
+    let sequence = clean_sequence(input.sequence.as_deref())?;
+    let now = files::now_ms();
+    store::mutate(folder, dek, |entries| {
+        let at = match entries.iter().position(|entry| entry.item.name == name) {
+            None => {
+                entries.push(Entry {
+                    item: blank(name, name, Category::Login, now),
+                    passkey: None,
+                });
+                entries.len() - 1
+            }
             Some(_) if !replace => return Err(Error::Exists),
-            Some(item) if item.login.is_none() => {
+            Some(at) if entries[at].item.category != Category::Login => {
                 return Err(Error::NotLogin(name.to_owned()));
             }
-            Some(item) => item.login = Some(stored),
-        }
+            Some(at) => at,
+        };
+        let item = &mut entries[at].item;
+        let old = util::main_secret(item);
+        util::set_value(
+            item,
+            "username",
+            "Username",
+            FieldKind::Text,
+            &input.username,
+        );
+        util::set_value(
+            item,
+            "password",
+            "Password",
+            FieldKind::Secret,
+            &input.password,
+        );
+        util::note_secret_change(item, old.as_deref().map(String::as_str), now);
+        item.targets = targets;
+        item.sequence = sequence;
+        item.modified_ms = now;
         Ok(())
     })
+    .map(|_| ())
 }
 
 /// One login with its password.
 pub fn login(folder: &Path, dek: &Dek, name: &str) -> Result<Login> {
-    let stored = stored_login(folder, dek, name)?;
+    let item = login_item(folder, dek, name)?;
     Ok(Login {
         name: name.to_owned(),
-        username: stored.username,
-        password: Zeroizing::new(stored.password),
-        targets: stored.targets,
-        sequence: stored.sequence,
+        username: util::value(&item, "username")
+            .unwrap_or_default()
+            .to_owned(),
+        password: Zeroizing::new(
+            util::value(&item, "password")
+                .unwrap_or_default()
+                .to_owned(),
+        ),
+        targets: item.targets.clone(),
+        sequence: item.sequence.clone(),
     })
 }
 
-/// Every login, no passwords, in vault order.
+/// Every login, no passwords, in vault order. Trashed logins are left out.
 pub fn logins(folder: &Path, dek: &Dek) -> Result<Vec<LoginView>> {
     Ok(store::load(folder, dek)?
-        .items
         .into_iter()
-        .filter_map(|item| {
-            let stored = item.login?;
-            Some(LoginView {
-                name: item.name,
-                username: stored.username,
-                targets: stored.targets,
-                sequence: stored.sequence,
-            })
+        .filter(|entry| entry.item.category == Category::Login && entry.item.trashed_ms.is_none())
+        .map(|entry| LoginView {
+            username: util::value(&entry.item, "username")
+                .unwrap_or_default()
+                .to_owned(),
+            name: entry.item.name.clone(),
+            targets: entry.item.targets.clone(),
+            sequence: entry.item.sequence.clone(),
         })
         .collect())
 }
@@ -145,20 +174,23 @@ pub fn logins(folder: &Path, dek: &Dek) -> Result<Vec<LoginView>> {
 pub fn add_login_target(folder: &Path, dek: &Dek, name: &str, target: &str) -> Result<bool> {
     let target = clean_target(target)?;
     let mut added = false;
-    if has_target(&stored_login(folder, dek, name)?.targets, &target) {
+    if has_target(&login_item(folder, dek, name)?.targets, &target) {
         return Ok(false);
     }
-    store::mutate(folder, dek, |records| {
-        let stored = records
+    store::mutate(folder, dek, |entries| {
+        let item = entries
             .iter_mut()
-            .find(|item| item.name == name)
-            .and_then(|item| item.login.as_mut())
+            .map(|entry| &mut entry.item)
+            .find(|item| {
+                item.name == name && item.category == Category::Login && item.trashed_ms.is_none()
+            })
             .ok_or_else(|| Error::Unknown(name.to_owned()))?;
-        if !has_target(&stored.targets, &target) {
-            if stored.targets.len() >= MAX_TARGETS {
+        if !has_target(&item.targets, &target) {
+            if item.targets.len() >= MAX_TARGETS {
                 return Err(Error::Bad(format!("at most {MAX_TARGETS} targets")));
             }
-            stored.targets.push(target);
+            item.targets.push(target);
+            item.modified_ms = files::now_ms();
             added = true;
         }
         Ok(())
@@ -166,26 +198,34 @@ pub fn add_login_target(folder: &Path, dek: &Dek, name: &str, target: &str) -> R
     Ok(added)
 }
 
-/// Delete an item of any kind.
+/// Move an item of any kind to the trash. Items trashed more than 30 days ago are purged.
 pub fn remove_item(folder: &Path, dek: &Dek, name: &str) -> Result<()> {
-    store::mutate(folder, dek, |records| {
-        let before = records.len();
-        records.retain(|item| item.name != name);
-        if records.len() == before {
-            Err(Error::Unknown(name.to_owned()))
-        } else {
-            Ok(())
-        }
+    const MONTH_MS: i64 = 30 * 24 * 3600 * 1000;
+    let now = files::now_ms();
+    store::mutate(folder, dek, |entries| {
+        let item = entries
+            .iter_mut()
+            .map(|entry| &mut entry.item)
+            .find(|item| item.name == name && item.trashed_ms.is_none())
+            .ok_or_else(|| Error::Unknown(name.to_owned()))?;
+        item.trashed_ms = Some(now);
+        entries.retain(|entry| {
+            entry
+                .item
+                .trashed_ms
+                .is_none_or(|at| now.saturating_sub(at) <= MONTH_MS)
+        });
+        Ok(())
     })
+    .map(|_| ())
 }
 
-fn stored_login(folder: &Path, dek: &Dek, name: &str) -> Result<StoredLogin> {
-    let item = store::load(folder, dek)?
-        .items
-        .into_iter()
-        .find(|item| item.name == name)
-        .ok_or_else(|| Error::Unknown(name.to_owned()))?;
-    item.login.ok_or_else(|| Error::NotLogin(name.to_owned()))
+fn login_item(folder: &Path, dek: &Dek, name: &str) -> Result<Item> {
+    let entry = store::live(store::load(folder, dek)?, name)?;
+    if entry.item.category != Category::Login {
+        return Err(Error::NotLogin(name.to_owned()));
+    }
+    Ok(entry.item)
 }
 
 fn has_target(list: &[String], target: &str) -> bool {
@@ -204,7 +244,7 @@ fn clean_target(raw: &str) -> Result<String> {
     Ok(text.to_owned())
 }
 
-fn clean_targets(raw: &[String]) -> Result<Vec<String>> {
+pub(crate) fn clean_targets(raw: &[String]) -> Result<Vec<String>> {
     let mut out: Vec<String> = Vec::new();
     for item in raw.iter().filter(|item| !item.trim().is_empty()) {
         let item = clean_target(item)?;
@@ -218,7 +258,7 @@ fn clean_targets(raw: &[String]) -> Result<Vec<String>> {
     Ok(out)
 }
 
-fn clean_sequence(raw: Option<&str>) -> Result<Option<String>> {
+pub(crate) fn clean_sequence(raw: Option<&str>) -> Result<Option<String>> {
     let text = raw.map(str::trim).unwrap_or_default();
     if text.chars().count() > MAX_TEXT {
         return Err(Error::Bad(format!(

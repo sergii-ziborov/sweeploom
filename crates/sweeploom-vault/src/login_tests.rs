@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::crypto::{self, KdfParams};
-use crate::store::body::Records;
+use crate::store::body_v1::Records;
 use crate::{create_with, items, put_token, token, unlock, vault_file};
 
 fn open() -> (PathBuf, PathBuf, Dek) {
@@ -206,11 +206,11 @@ fn an_older_build_cannot_parse_a_login_record() {
         items: Vec<OldRecord>,
     }
     let records = Records {
-        items: vec![crate::store::body::Record {
+        items: vec![crate::store::body_v1::Record {
             name: "vpn".to_owned(),
             token: None,
             passkey: None,
-            login: Some(crate::store::body::StoredLogin {
+            login: Some(crate::store::body_v1::StoredLogin {
                 username: "u".to_owned(),
                 password: "p".to_owned(),
                 targets: Vec::new(),

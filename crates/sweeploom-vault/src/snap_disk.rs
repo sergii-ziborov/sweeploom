@@ -200,7 +200,11 @@ fn open_sealed(path: &Path, dek: &Dek, label: &str) -> Result<Vec<u8>> {
 
 fn open_json<T: for<'a> Deserialize<'a>>(path: &Path, dek: &Dek, label: &str) -> Result<T> {
     let plain = open_sealed(path, dek, label)?;
-    serde_json::from_slice(&plain).map_err(|error| Error::Bad(error.to_string()))
+    // Decrypted data: report the position only, never serde's text (G.2).
+    serde_json::from_slice(&plain).map_err(|error| Error::BodyFormat {
+        line: error.line(),
+        column: error.column(),
+    })
 }
 
 fn index_path(folder: &Path) -> PathBuf {
