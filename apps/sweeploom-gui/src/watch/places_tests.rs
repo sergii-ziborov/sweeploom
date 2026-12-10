@@ -69,6 +69,14 @@ fn build_output_and_dependencies_are_dev_paths() {
         assert!(places.dev_path(&c(path)), "{path}");
     }
     assert!(!places.dev_path(&c(r"~\Downloads\targeted.exe")));
+    // Anyone can make a `venv` or `obj` folder in Temp or Downloads.
+    for path in [
+        r"%L%\Temp\a\venv\python.exe",
+        r"%L%\Temp\a\obj\svchost.exe",
+        r"~\Downloads\x\node_modules\y.exe",
+    ] {
+        assert!(!places.dev_path(&c(path)), "{path}");
+    }
 }
 
 #[test]
@@ -89,6 +97,53 @@ fn system_is_decided_by_path() {
     assert!(!places.system(&c(r"%R%\svchost.exe")));
     assert!(places.install_root(&c(r"C:\Program Files\App\app.exe")));
     assert!(!places.install_root(&c(r"%R%\App\app.exe")));
+}
+
+#[test]
+fn windowsapps_is_the_program_files_folder_not_any_folder_with_that_name() {
+    let places = Places::demo();
+    let real = c(r"C:\Program Files\WindowsApps\Pkg_1\app.exe");
+    assert!(places.windows_apps(&real) && places.install_root(&real) && !places.odd_place(&real));
+    for fake in [
+        r"%L%\Temp\x\WindowsApps\keepassxc.exe",
+        r"%L%\Microsoft\WindowsApps\bitwarden.exe",
+        r"~\Downloads\WindowsApps\chrome.exe",
+    ] {
+        let exe = c(fake);
+        assert!(!places.windows_apps(&exe), "{fake}");
+        assert!(!places.install_root(&exe), "{fake}");
+        assert!(places.odd_place(&exe), "{fake}");
+    }
+}
+
+#[test]
+fn user_writable_windows_folders_are_not_the_os() {
+    let places = Places::demo();
+    for os in [
+        r"C:\Windows\System32\svchost.exe",
+        r"C:\Windows\SysWOW64\cmd.exe",
+        r"C:\Windows\explorer.exe",
+        r"C:\Windows\WinSxS\x\y.exe",
+        r"C:\Windows\UUS\amd64\MoNotificationUx.exe",
+    ] {
+        let exe = c(os);
+        assert!(places.system(&exe) && !places.odd_place(&exe), "{os}");
+    }
+    for bad in [
+        r"C:\Windows\Tasks\svchost.exe",
+        r"C:\Windows\Temp\svchost.exe",
+        r"C:\Windows\Tracing\svchost.exe",
+        r"C:\Windows\System32\spool\drivers\color\svchost.exe",
+        r"C:\Windows\System32\Tasks\svchost.exe",
+    ] {
+        let exe = c(bad);
+        assert!(!places.system(&exe), "{bad}");
+        assert!(!places.install_root(&exe), "{bad}");
+        assert!(places.odd_place(&exe), "{bad}");
+    }
+    // An enterprise agent's folder is neither the OS nor an odd place.
+    let agent = c(r"C:\Windows\CCM\CcmExec.exe");
+    assert!(!places.system(&agent) && !places.odd_place(&agent));
 }
 
 #[test]

@@ -5,6 +5,8 @@
 mod app;
 #[path = "rules_app2_tests.rs"]
 mod app2;
+#[path = "rules_app_more_tests.rs"]
+mod app_more;
 #[path = "engine_tests.rs"]
 mod engine;
 #[path = "rules_file_tests.rs"]

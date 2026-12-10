@@ -63,14 +63,6 @@ impl Book {
         self.keys.get(&id).map_or("", String::as_str)
     }
 
-    /// Dropped by a mute.
-    pub(crate) fn muted(&self, rule: &Rule, actor_key: &str) -> bool {
-        self.mutes.iter().any(|(mute, _)| match mute {
-            Mute::App(key) => key == actor_key,
-            Mute::RuleApp(muted, key) => *muted == rule && key == actor_key,
-        })
-    }
-
     /// An open (not dismissed) alert of this actor whose rule matches.
     pub(crate) fn has_open(&self, actor_key: &str, rule: &dyn Fn(&str) -> bool) -> bool {
         self.alerts.iter().any(|alert| {
@@ -83,7 +75,8 @@ impl Book {
     /// Fold one finding. Returns the id when the alert is new or reopened.
     pub(crate) fn fold(&mut self, finding: Finding, now: SystemTime) -> Option<AlertId> {
         let rule = catalog::by_id(finding.rule)?;
-        if self.disabled.contains(rule.id) || self.muted(rule, &finding.actor_key) {
+        if self.disabled.contains(rule.id) || self.muted(rule, &finding.actor_key, &finding.target)
+        {
             return None;
         }
         let id = AlertId::new(rule.id, &finding.actor_key, &finding.target);
@@ -238,7 +231,7 @@ impl Book {
             .alerts
             .iter()
             .filter(|alert| !alert.state.is_dismissed())
-            .filter(|alert| self.muted(alert.rule, self.actor_key(alert.id)))
+            .filter(|alert| self.muted(alert.rule, self.actor_key(alert.id), &alert.target))
             .map(|alert| alert.id)
             .collect();
         for id in ids {
@@ -286,6 +279,7 @@ impl Book {
 #[path = "book_fold.rs"]
 mod fold;
 
+pub(crate) use fold::TARGETED;
 use fold::update;
 
 #[cfg(test)]

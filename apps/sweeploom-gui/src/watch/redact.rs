@@ -78,6 +78,30 @@ pub(crate) fn command(input: &str) -> String {
     text
 }
 
+/// Redact an address that may carry credentials or a query string: a PAC URL
+/// or a proxy server (`user:pass@host:8080`, `http=h:80;https=h:80`).
+pub(crate) fn url(input: &str) -> String {
+    let hide_userinfo = |piece: &str| {
+        let start = piece.find("://").map_or(0, |at| at + 3);
+        let rest = &piece[start..];
+        let host_end = rest.find(['/', '?']).unwrap_or(rest.len());
+        match rest[..host_end].rfind('@') {
+            Some(at) => format!("{}{HIDDEN}@{}", &piece[..start], &rest[at + 1..]),
+            None => piece.to_owned(),
+        }
+    };
+    text(input)
+        .split(';')
+        .map(|part| {
+            part.split(' ')
+                .map(hide_userinfo)
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
 fn redact_token(token: &str) -> String {
     if let Some((key, _)) = token.split_once('=') {
         let upper = key.to_ascii_uppercase();

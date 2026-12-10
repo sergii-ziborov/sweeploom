@@ -119,12 +119,22 @@ fn body(ui: &mut egui::Ui, alert: &Alert, env: &Env, act: &mut Option<Act>) {
 
 fn mute_menu(ui: &mut egui::Ui, alert: &Alert, act: &mut Option<Act>) {
     let name = alert.actor.name.clone();
+    // Startup entries, hosts and proxy changes have no app: only this change can be muted.
+    let unknown = name == "unknown";
+    let targeted = super::book::TARGETED.contains(&alert.rule.id);
     ui.menu_button("Mute\u{2026}", |ui| {
-        if ui.button(format!("This rule for {name}")).clicked() {
+        let this = if unknown {
+            format!("Mute this change ({})", alert.target)
+        } else if targeted {
+            format!("This pattern ({}) for {name}", alert.target)
+        } else {
+            format!("This rule for {name}")
+        };
+        if ui.button(this).clicked() {
             *act = Some(Act::Mute(alert.id, false));
             ui.close();
         }
-        if ui.button(format!("{name} for all rules")).clicked() {
+        if !unknown && ui.button(format!("{name} for all rules")).clicked() {
             *act = Some(Act::Mute(alert.id, true));
             ui.close();
         }

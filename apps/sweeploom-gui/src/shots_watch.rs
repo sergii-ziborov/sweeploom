@@ -18,7 +18,7 @@ fn seed(app: &mut SweepLoomApp, picks: &mut TourPicks) {
         return;
     }
     let owners = net_owners(app, picks);
-    let dests = demo::public_dests(&app.net.flows);
+    let dests = demo::public_dests(&app.net.flows, owners.first().map(|(key, _)| *key));
     app.watch.inject_fake(demo::alerts(&owners, &dests));
 }
 
@@ -73,6 +73,8 @@ fn flows_markers(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPick
         .find(|alert| alert.rule.id == "net.beacon")
         .map(|alert| alert.actor.name.clone());
     app.net.ui.filter = name.unwrap_or_default();
+    // The beacon's connections are short: show closed ones, where its marker sits.
+    app.net.ui.closed = true;
 }
 
 fn alert_chip(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {

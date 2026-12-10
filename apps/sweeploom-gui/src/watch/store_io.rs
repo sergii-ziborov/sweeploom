@@ -12,11 +12,42 @@ const DEBOUNCE: Duration = Duration::from_secs(30);
 pub(crate) const BAD_NOTE: &str =
     "watch.json could not be read; it was renamed to watch.json.bad and Watch started empty";
 
-/// Read the file. A corrupt or unknown-version file is renamed to
-/// `watch.json.bad` and an empty state is returned with a note.
+/// Shown on Rules when the file exists but could not be read (a virus scan,
+/// a backup tool or a sync client holds it). Nothing is saved then, so the
+/// real file is never replaced by an empty state.
+pub(crate) const LOCKED_NOTE: &str =
+    "watch.json could not be opened (another program may hold it); Watch runs without saving";
+/// Extra reads when the file is held.
+const RETRIES: u32 = 2;
+const RETRY_AFTER: Duration = Duration::from_millis(200);
+
+fn read_retrying(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut read = std::fs::read(path);
+    for _ in 0..RETRIES {
+        if read
+            .as_ref()
+            .err()
+            .is_none_or(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
+            break;
+        }
+        std::thread::sleep(RETRY_AFTER);
+        read = std::fs::read(path);
+    }
+    read
+}
+
+/// Read the file. A missing file is an empty state. A file that cannot be read
+/// gives an empty state with [`LOCKED_NOTE`]; the caller must not save over it.
+/// A corrupt or unknown-version file is renamed to `watch.json.bad` and an
+/// empty state is returned with a note.
 pub(crate) fn load(path: &Path) -> (StoredFile, Option<&'static str>) {
-    let Ok(bytes) = std::fs::read(path) else {
-        return (StoredFile::default(), None);
+    let bytes = match read_retrying(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return (StoredFile::default(), None);
+        }
+        Err(_) => return (StoredFile::default(), Some(LOCKED_NOTE)),
     };
     match serde_json::from_slice::<StoredFile>(&bytes) {
         Ok(file) if file.version == VERSION => (file, None),

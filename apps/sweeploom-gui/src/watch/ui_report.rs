@@ -144,6 +144,11 @@ pub(super) fn files_status(watch: &Watch) -> &'static str {
     }
 }
 
+/// "1 app", "3 apps".
+fn apps(n: usize) -> String {
+    format!("{n} app{}", if n == 1 { "" } else { "s" })
+}
+
 /// One line under the toolbar saying what Watch is looking at.
 pub(super) fn coverage(app: &SweepLoomApp) -> String {
     if app.watch.is_inert() {
@@ -153,7 +158,11 @@ pub(super) fn coverage(app: &SweepLoomApp) -> String {
         return "Watch is off. Turn it on under Rules.".to_owned();
     }
     let secs = Watch::interval(&app.prefs).as_secs();
-    let procs = app.snapshot.as_ref().map_or(0, |s| s.processes.len());
+    let procs = if app.watch.fake {
+        app.snapshot.as_ref().map_or(0, |s| s.processes.len())
+    } else {
+        app.watch.process_count()
+    };
     let (open, _) = app.net.counts();
     let ((listed, skipped), stopped) = app.watch.coverage();
     let files = if stopped {
@@ -161,9 +170,12 @@ pub(super) fn coverage(app: &SweepLoomApp) -> String {
     } else if listed + skipped == 0 {
         "file checks have not run yet".to_owned()
     } else if skipped == 0 {
-        format!("last file check looked at {listed} apps")
+        format!("last file check covered {}", apps(listed))
     } else {
-        format!("last file check looked at {listed} apps, {skipped} could not be read")
+        format!(
+            "last file check covered {}, {skipped} could not be read",
+            apps(listed)
+        )
     };
     format!(
         "Looks every {secs} s \u{b7} {procs} processes \u{b7} {open} open connections \u{b7} {files}"

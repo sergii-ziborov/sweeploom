@@ -179,6 +179,14 @@ impl Memory {
         }
     }
 
+    /// A background sample went by without CPU readings: the busy window of
+    /// every process is broken, so unobserved time is never counted as busy.
+    pub(crate) fn pause_cpu(&mut self) {
+        for slot in self.cpu.values_mut() {
+            slot.above_since = None;
+        }
+    }
+
     /// Fold one write-rate reading in; returns true when the process is hot
     /// (>= 2 MB/s in >= 3 of the last 5 samples).
     pub(crate) fn add_write(&mut self, key: ProcessKey, bytes: u64, gap: f32) -> bool {

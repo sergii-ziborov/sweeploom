@@ -84,6 +84,21 @@ impl Proc {
     pub(crate) fn readable(&self) -> bool {
         self.exe_c.is_some()
     }
+
+    /// The quiet network rules judge this process. An elevated program (no
+    /// readable exe, so never allowlisted and never escalated) is judged like any
+    /// other; only Windows' own service names are left out, because their traffic
+    /// and listeners are routine and cannot be told from a fake without the path.
+    pub(crate) fn judged(&self) -> bool {
+        const OS_ONLY: &[&str] = &["system", "registry", "idle"];
+        let os_name = || {
+            OS_ONLY.contains(&self.norm.as_str())
+                || allow::entries_named(&self.norm)
+                    .iter()
+                    .any(|e| matches!(e.id, "windows" | "defender" | "macos" | "openssh-server"))
+        };
+        !matches!(self.ident, Identity::Unverified) || !os_name()
+    }
 }
 
 /// The processes of one sample.
@@ -217,7 +232,12 @@ fn make(process: &ProcessSnapshot, places: &Places, mem: &mut Memory, now: Syste
         });
     let odd = !dev_path && exe_c.as_deref().is_some_and(|exe| places.odd_place(exe));
     let fresh = match &exe_c {
-        Some(exe) if !matches!(ident, Identity::Verified(_)) && !places.install_root(exe) => {
+        // Build output is new on every build: it is not a new program.
+        Some(exe)
+            if !dev_path
+                && !matches!(ident, Identity::Verified(_))
+                && !places.install_root(exe) =>
+        {
             let product = places::normalize_versions(places::parent(exe, sep), sep);
             mem.new_exe(exe, &product, now)
         }

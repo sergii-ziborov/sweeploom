@@ -60,13 +60,15 @@ fn pref_row(app: &mut SweepLoomApp, ui: &mut egui::Ui, tight: bool) -> bool {
                     &tray,
                     "Keep watching from the tray (light check every 30 s; no file checks)",
                 );
-                if room {
-                    ui.label(
-                        RichText::new(status.replace("File checks: ", "Files: "))
-                            .size(12.5)
-                            .color(theme::muted(ui)),
-                    );
-                }
+                // The status must stay visible (W.8): short form when the card is narrow.
+                let files = status.replace("File checks: ", "Files: ");
+                let files = if room {
+                    files
+                } else {
+                    files.split(" (").next().unwrap_or(&files).to_owned()
+                };
+                ui.label(RichText::new(files).size(12.5).color(theme::muted(ui)))
+                    .on_hover_text(status);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| clear(app, ui));
             });
         } else {

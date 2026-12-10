@@ -2,6 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use sweeploom_network::NameSource;
+
 use super::domain;
 use super::flow_history::FlowRecord;
 use super::node::NodeRef;
@@ -67,4 +69,28 @@ pub(super) fn matches(
         NodeRef::Other { col: 1, .. } => set.contains(at.label.as_str()),
         NodeRef::Other { .. } => at.dest.as_deref().is_some_and(|dest| set.contains(dest)),
     }
+}
+
+/// Where the name of this record's destination came from. A record that carries
+/// a host name had it resolved, even when the cache has since dropped it.
+pub(super) fn record_source(record: &FlowRecord, remote: &std::net::SocketAddr) -> NameSource {
+    let live = domain::name_source(remote);
+    let named = !record.host.is_empty() && record.host != remote.ip().to_string();
+    if live == NameSource::Address && named {
+        NameSource::ReverseDns
+    } else {
+        live
+    }
+}
+
+/// The more informative of two sources: a name beats an owner beats a label
+/// beats nothing.
+pub(super) fn better(old: Option<NameSource>, new: NameSource) -> Option<NameSource> {
+    let rank = |s: NameSource| match s {
+        NameSource::ReverseDns => 3,
+        NameSource::Owner => 2,
+        NameSource::Local => 1,
+        NameSource::Address => 0,
+    };
+    Some(old.filter(|old| rank(*old) >= rank(new)).unwrap_or(new))
 }

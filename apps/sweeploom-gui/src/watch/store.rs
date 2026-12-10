@@ -18,7 +18,7 @@ use super::types::{Actor, Alert, AlertId, AlertState, Evidence, Mute, ProcessCar
 #[path = "store_io.rs"]
 mod io;
 
-pub(crate) use io::{Store, load};
+pub(crate) use io::{LOCKED_NOTE, Store, load};
 
 /// File format version.
 pub(crate) const VERSION: u32 = 1;

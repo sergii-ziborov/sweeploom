@@ -127,8 +127,11 @@ impl Watch {
             super::persist::read::current,
         );
         watch.load_file(&mut file);
+        // A file that is held cannot be loaded: never replace it with an empty state.
+        if note != Some(super::store::LOCKED_NOTE) {
+            watch.store = Some(Store::new(path));
+        }
         watch.note = note;
-        watch.store = Some(Store::new(path));
         watch
     }
 
@@ -206,7 +209,9 @@ impl Watch {
             self.self_pid,
             now,
         );
-        if info.kind != super::SampleKind::Background {
+        if info.kind == super::SampleKind::Background {
+            self.mem.pause_cpu();
+        } else {
             for proc in &procs.list {
                 self.mem.add_cpu(proc.key, proc.cpu, gap, now);
                 self.mem.add_write(proc.key, proc.write_delta, gap);

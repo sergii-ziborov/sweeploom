@@ -116,17 +116,20 @@ fn keys(app: &mut SweepLoomApp, ui: &egui::Ui, order: &[usize]) -> Option<Act> {
     (delete && !alert.state.is_dismissed()).then_some(Act::Dismiss(alert.id))
 }
 
-/// A process of the alert that is still in the latest sample.
+/// A process of the alert that was running at Watch's own last sample.
+///
+/// `app.snapshot` is only refreshed by Full samples, so it is stale (or empty
+/// in the tray) on this screen. Shot fixtures have no Watch sample and fall
+/// back to the app snapshot.
 pub(super) fn live_process(
     app: &SweepLoomApp,
     alert: &Alert,
 ) -> Option<sweeploom_core::ProcessKey> {
-    let snapshot = app.snapshot.as_ref()?;
-    alert
-        .procs
-        .iter()
-        .copied()
-        .find(|key| snapshot.processes.iter().any(|p| p.key == *key))
+    let fixture = app.watch.fake.then_some(app.snapshot.as_ref()).flatten();
+    alert.procs.iter().copied().find(|key| match fixture {
+        Some(snapshot) => snapshot.processes.iter().any(|p| p.key == *key),
+        None => app.watch.is_running(*key),
+    })
 }
 
 fn empty(ui: &mut egui::Ui, any: bool) -> Option<Act> {

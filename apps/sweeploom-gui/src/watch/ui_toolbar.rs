@@ -146,8 +146,14 @@ fn narrow(ui: &mut egui::Ui, state: &mut UiState, counts: &Counts) -> bool {
             .iter()
             .find(|(value, _)| *value == state.sev)
             .map_or("All", |(_, label)| label.as_str());
+        // Two dropdowns that both read "All" cannot be told apart.
+        let shown = if state.sev == SevFilter::All {
+            "All severities"
+        } else {
+            shown
+        };
         egui::ComboBox::from_id_salt("watch-sev")
-            .width(110.0)
+            .width(118.0)
             .selected_text(shown)
             .show_ui(ui, |ui| {
                 for (value, label) in &options {
@@ -158,6 +164,11 @@ fn narrow(ui: &mut egui::Ui, state: &mut UiState, counts: &Counts) -> bool {
             .iter()
             .find(|(value, _)| *value == state.family)
             .map_or("All", |(_, label)| *label);
+        let shown = if state.family.is_none() {
+            "All kinds"
+        } else {
+            shown
+        };
         egui::ComboBox::from_id_salt("watch-family")
             .width(100.0)
             .selected_text(shown)

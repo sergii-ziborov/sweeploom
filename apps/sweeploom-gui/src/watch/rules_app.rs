@@ -126,7 +126,11 @@ fn venv_python(proc: &Proc, ctx: &Ctx) -> bool {
     python
         && proc.exe_c.as_deref().is_some_and(|exe| {
             let dir = super::places::parent(exe, sep);
-            matches!(super::places::file_name(dir, sep), "scripts" | "bin")
+            // `python_embeded` is the portable Python that ComfyUI and others bundle.
+            matches!(
+                super::places::file_name(dir, sep),
+                "scripts" | "bin" | "python_embeded"
+            )
         })
 }
 
@@ -183,48 +187,6 @@ pub(crate) fn child_shell(ctx: &Ctx, out: &mut Vec<Finding>) {
     }
 }
 
-/// Typed by the user: the parent is a terminal or IDE, or a shell inside one.
-fn typed(parent: Option<&Proc>, ctx: &Ctx) -> bool {
-    let ide = |proc: &Proc| proc.is(group::IDE_SHELL);
-    let shell = |proc: &Proc| {
-        matches!(
-            proc.norm.as_str(),
-            "cmd" | "powershell" | "pwsh" | "bash" | "sh" | "zsh"
-        )
-    };
-    parent.is_some_and(|parent| {
-        ide(parent) || (shell(parent) && ctx.procs.parent(parent).is_some_and(ide))
-    })
-}
-
-/// `app.cmdline`: download-and-run, encoded or hidden command lines.
-/// A download-and-run typed in a terminal (installers such as uv) is Medium;
-/// a hidden or encoded one under the dev set or an IDE is Low.
-pub(crate) fn cmdline(ctx: &Ctx, out: &mut Vec<Finding>) {
-    for proc in &ctx.procs.list {
-        let Some(hit) = super::cmdline::scan(&proc.norm, &proc.cmd_l) else {
-            continue;
-        };
-        let parent = ctx.procs.parent(proc);
-        let lure = parent.is_some_and(|parent| {
-            parent_kind(parent).is_some() || (parent.norm == "explorer" && parent.system)
-        });
-        let typed = typed(parent, ctx);
-        let dev = parent.is_some_and(|parent| parent.dev || parent.is(group::IDE_SHELL));
-        let severity = match (lure, hit.high) {
-            (true, _) => Severity::High,
-            (false, true) if typed => Severity::Medium,
-            (false, true) => Severity::High,
-            (false, false) if typed || dev => Severity::Low,
-            (false, false) => Severity::Medium,
-        };
-        let from = parent.map_or_else(String::new, |parent| format!(" from {}", parent.name));
-        let title = format!("{} ran a command line with {}{from}", proc.name, hit.label);
-        let text = format!("Command line: {}", super::redact::command(&proc.command));
-        let finding = Finding::of("app.cmdline", severity, proc, ctx.procs, hit.label, title);
-        out.push(finding.evidence(proc.instance(), text));
-    }
-}
 /// `app.temp_exe`: a program from Temp or Downloads running for a minute.
 /// Medium with a second signal on the same actor. Runs after the other rules.
 pub(crate) fn temp_exe(ctx: &Ctx, out: &mut Vec<Finding>) {
@@ -278,6 +240,8 @@ fn place_label(ctx: &Ctx, exe: &str) -> &'static str {
     }
 }
 
+#[path = "rules_app_cmd.rs"]
+mod cmd;
 #[path = "rules_app2.rs"]
 mod more;
 #[path = "rules_app_near.rs"]
@@ -285,6 +249,7 @@ mod near;
 
 use near::near_miss;
 
+pub(crate) use cmd::cmdline;
 pub(crate) use more::{browser_debug, exe_gone, hidden_hog, remote_access};
 
 /// Names of remote-access tools.

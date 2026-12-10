@@ -77,6 +77,10 @@ pub(crate) fn norm_name(name: &str) -> String {
 
 /// A path component that is a version: `\d+(\.\d+)+` or `app-\d+(\.\d+)*`.
 fn version_part(part: &str) -> Option<&'static str> {
+    // The Go build cache folder has a random suffix on every run.
+    if part.starts_with("go-build") {
+        return Some("go-build*");
+    }
     let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
     let dotted = |text: &str| text.split('.').all(digits);
     if let Some(rest) = part.strip_prefix("app-") {
@@ -133,8 +137,11 @@ impl Places {
     /// Temp, Downloads or a named cache folder; never an installed-app folder.
     pub(crate) fn odd_place(&self, exe: &str) -> bool {
         if self.windows {
-            if exe.contains(r"\windowsapps\") {
+            if self.windows_apps(exe) {
                 return false;
+            }
+            if self.windows_apps_alias(exe) || self.system_root_odd(exe) {
+                return true;
             }
             if let Some(local) = &self.local {
                 let microsoft = self.join(local, "microsoft");
@@ -178,17 +185,22 @@ impl Places {
             .any(|part| exe.contains(part.as_str()))
     }
 
-    /// Build output, dependencies and virtual environments.
+    /// Build output, dependencies and virtual environments. A folder with one
+    /// of these names inside Temp, Downloads or a cache does not count (anyone
+    /// can create it there); only the Go build cache folder is always build output.
     pub(crate) fn dev_path(&self, path: &str) -> bool {
         let parts: Vec<&str> = path.split(self.sep()).collect();
-        let named = parts.iter().any(|part| {
-            matches!(*part, "target" | "node_modules" | ".venv" | "venv" | "obj")
-                || part.starts_with("go-build")
-        });
-        named
+        if parts.iter().any(|part| part.starts_with("go-build")) {
+            return true;
+        }
+        let named = parts
+            .iter()
+            .any(|part| matches!(*part, "target" | "node_modules" | ".venv" | "venv" | "obj"));
+        (named
             || parts
                 .windows(2)
-                .any(|pair| pair[0] == "bin" && matches!(pair[1], "debug" | "release"))
+                .any(|pair| pair[0] == "bin" && matches!(pair[1], "debug" | "release")))
+            && !self.odd_place(path)
     }
 
     /// Inside Documents, Desktop or Pictures.
@@ -211,13 +223,10 @@ impl Places {
                 .local
                 .as_ref()
                 .map(|local| self.join(local, "programs"));
-            return exe.contains(r"\windowsapps\")
+            return self.windows_apps(exe)
                 || self.program_files.iter().any(|dir| self.at(exe, dir))
-                || self
-                    .system_root
-                    .iter()
-                    .chain(&programs)
-                    .any(|dir| self.at(exe, dir));
+                || self.os_root(exe)
+                || programs.iter().any(|dir| self.at(exe, dir));
         }
         let home_apps = self.join(&self.home, "applications");
         [
@@ -246,8 +255,7 @@ impl Places {
                 .program_files
                 .iter()
                 .map(|dir| self.join(dir, "windows defender"));
-            return self.system_root.iter().any(|dir| self.at(exe, dir))
-                || defender.chain(defender_pf).any(|dir| self.at(exe, &dir));
+            return self.os_root(exe) || defender.chain(defender_pf).any(|dir| self.at(exe, &dir));
         }
         [
             "/system",
@@ -273,3 +281,5 @@ mod tests;
 
 #[path = "places_load.rs"]
 mod load;
+#[path = "places_os.rs"]
+mod os;

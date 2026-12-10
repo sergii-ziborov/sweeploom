@@ -14,6 +14,8 @@ use super::super::memory::Memory;
 use super::super::persist::Reading;
 #[cfg(test)]
 use super::super::places::Places;
+use sweeploom_core::ProcessKey;
+
 use super::super::store::StoredFile;
 use super::Watch;
 
@@ -28,6 +30,16 @@ impl Watch {
         }
         self.baselines = std::mem::take(&mut file.baselines);
         self.saved_seen = self.mem.exe_seen.len();
+    }
+
+    /// True when `key` was running at the last Watch sample.
+    pub(in crate::watch) fn is_running(&self, key: ProcessKey) -> bool {
+        self.procs.get(key).is_some()
+    }
+
+    /// Processes in the last Watch sample, without SweepLoom itself.
+    pub(in crate::watch) fn process_count(&self) -> usize {
+        self.procs.list.len()
     }
 
     pub(super) fn to_file(&self) -> StoredFile {

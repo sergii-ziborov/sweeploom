@@ -106,3 +106,20 @@ fn mass_write_stays_quiet_for_projects_tools_sync_and_slow_or_few_writes() {
     }
     assert_eq!(background.fired("file.mass_write"), None, "background");
 }
+
+#[test]
+fn mass_write_counts_documents_whose_folder_was_not_looked_up_yet() {
+    // A rewrite that moves on to a new folder every batch: each folder is
+    // unknown when its file is first seen, and the encryptor is gone by the
+    // time the answer arrives.
+    let mut bench = Bench::with(held_files, Default::default);
+    let writer = proc(10, "unknown.exe", Some(UNKNOWN)).writes(4_000_000 * 5);
+    for secs in (0..=120).step_by(5) {
+        bench.sample(secs, std::slice::from_ref(&writer));
+        if secs >= 15 && secs % 15 == 0 {
+            hold(10, docs(1, &format!(r"{DOCS}\project-{secs}")));
+            bench.files(secs);
+        }
+    }
+    assert_eq!(bench.fired("file.mass_write"), Some(Severity::Medium));
+}

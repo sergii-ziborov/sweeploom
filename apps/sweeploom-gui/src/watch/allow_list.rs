@@ -3,9 +3,9 @@
 
 use super::Entry;
 use super::Root::{
-    Applications, CargoBin, DefenderPlatform, Home, Homebrew, LocalPrograms, LocalVendor,
-    MicrosoftLocal, NodeManagers, ProgramData, ProgramFiles, PythonManagers, Roaming, Rustup,
-    Scoop, SquirrelUpdate, SystemMac, SystemRoot, TopDir, UsrLinux, WindowsApps,
+    Applications, CargoBin, ClaudeDesktop, DefenderPlatform, Home, Homebrew, LocalPrograms,
+    LocalVendor, MicrosoftLocal, NodeManagers, ProgramData, ProgramFiles, PythonManagers, Roaming,
+    Rustup, Scoop, SquirrelUpdate, SystemMac, SystemRoot, TopDir, UsrLinux, WindowsApps,
 };
 use super::group::*;
 
@@ -59,6 +59,11 @@ pub(crate) static ENTRIES: &[Entry] = &[
     entry!("chromium", ["chromium", "chromium-browser"], [LocalVendor("chromium"),
         Applications, UsrLinux, Homebrew], BROWSER),
     entry!("safari", ["safari"], [Applications, SystemMac], BROWSER),
+    // Helpers of the browsers above: they may hold the stores; not on the masquerade list.
+    entry!("browser-helpers", ["elevation_service", "chrome_pwa_launcher", "chrome_proxy",
+        "msedge_proxy", "msedge_pwa_launcher", "notification_helper", "identity_helper"],
+        [ProgramFiles, LocalVendor("google/chrome"), LocalVendor("google/chrome sxs"),
+        LocalVendor("microsoft/edge sxs"), Applications, UsrLinux], BROWSER),
     entry!("webview2", ["msedgewebview2"], [ProgramFiles, SystemRoot], 0),
     entry!("browser-updater", ["googleupdate", "updater", "microsoftedgeupdate",
         "brave_installer", "maintenanceservice"], [ProgramFiles, LocalVendor("google"),
@@ -81,7 +86,7 @@ pub(crate) static ENTRIES: &[Entry] = &[
         Applications, UsrLinux], SYNC_BACKUP),
     entry!("backup-tools", ["veeam.endpoint.service", "acronis", "reflect", "reflectbin",
         "macriumservice", "crashplanservice", "carbonite", "arq", "restic", "rclone",
-        "timemachine", "backupd"], [ProgramFiles, Scoop, Applications, SystemMac, UsrLinux],
+        "rsync", "timemachine", "backupd"], [ProgramFiles, Scoop, Applications, SystemMac, UsrLinux],
         SYNC_BACKUP),
     // Calls, games and peer-to-peer.
     entry!("steam", ["steam", "steamwebhelper", "steamservice"], [ProgramFiles, Applications,
@@ -121,11 +126,12 @@ pub(crate) static ENTRIES: &[Entry] = &[
         "vctip"], [ProgramFiles], IDE_SHELL | DEV),
     entry!("jetbrains", ["idea64", "pycharm64", "webstorm64", "rider64", "clion64", "goland64",
         "rubymine64", "phpstorm64", "datagrip64", "studio64", "idea", "pycharm", "rider",
-        "jetbrains-toolbox"], [ProgramFiles, LocalPrograms(""), LocalVendor("jetbrains/toolbox"),
+        "jetbrains-toolbox"], [ProgramFiles, LocalPrograms("jetbrains"), LocalVendor("jetbrains/toolbox"),
         Applications, UsrLinux], IDE_SHELL),
     entry!("terminals", ["windowsterminal", "wt", "openconsole", "wezterm-gui", "alacritty",
         "conemu64", "iterm2", "kitty"], [WindowsApps, ProgramFiles,
-        LocalPrograms(""), Scoop, Applications, SystemMac, UsrLinux], IDE_SHELL),
+        LocalPrograms("wezterm"), LocalPrograms("alacritty"), LocalPrograms("kitty"), Scoop,
+        Applications, SystemMac, UsrLinux], IDE_SHELL),
     entry!("text-editors", ["sublime_text", "notepad++", "emacs", "gvim"], [ProgramFiles,
         Scoop, Applications, UsrLinux], IDE_SHELL),
     // Archivers and photo tools.
@@ -155,8 +161,9 @@ pub(crate) static ENTRIES: &[Entry] = &[
         "doctl", "flyctl", "gh", "eksctl", "session-manager-plugin", "az", "gcloud", "minikube",
         "kind", "k3d", "kubelogin", "kubectx", "kubens", "kustomize", "argocd", "skaffold", "tilt",
         "stern", "openlens", "headlamp", "rancher desktop"], [ProgramFiles, Scoop,
-        ProgramData("chocolatey"), MicrosoftLocal("winget"), LocalPrograms(""), Homebrew,
-        UsrLinux], CLOUD_CLI),
+        ProgramData("chocolatey"), MicrosoftLocal("winget"), LocalPrograms("lens"),
+        LocalPrograms("headlamp"), LocalPrograms("rancher desktop"),
+        LocalVendor("google/cloud sdk"), Homebrew, UsrLinux], CLOUD_CLI),
     entry!("docker", ["docker", "com.docker.backend", "com.docker.build", "docker desktop",
         "dockerd", "vpnkit", "com.docker.proxy", "docker-credential-desktop",
         "docker-credential-wincred"], [ProgramFiles, Applications, UsrLinux], DOCKER_WSL),
@@ -183,16 +190,17 @@ pub(crate) static ENTRIES: &[Entry] = &[
         WindowsApps, Applications, UsrLinux], REMOTE_ACCESS),
     // Tunnels.
     entry!("tunnels", ["ngrok", "cloudflared", "frpc", "chisel"], [ProgramFiles, Scoop,
-        ProgramData("chocolatey"), MicrosoftLocal("winget"), LocalPrograms(""), Homebrew,
-        UsrLinux], 0),
+        ProgramData("chocolatey"), MicrosoftLocal("winget"), LocalPrograms("ngrok"),
+        LocalPrograms("cloudflared"), Homebrew, UsrLinux], 0),
     // Developer tools and interpreters.
     entry!("rust", ["cargo", "rustc", "rustup", "rust-analyzer", "rustfmt", "cargo-clippy",
         "clippy-driver", "rustdoc"], [CargoBin, Rustup, Scoop, Homebrew, UsrLinux], DEV),
-    entry!("node", ["node"], [ProgramFiles, NodeManagers, Scoop, LocalPrograms(""), Homebrew,
-        UsrLinux], INTERP),
+    entry!("node", ["node"], [ProgramFiles, NodeManagers, Scoop, LocalPrograms("nodejs"),
+        Homebrew, UsrLinux], INTERP),
     entry!("js-tools", ["pnpm", "yarn", "bun", "deno", "esbuild"], [LocalVendor("pnpm"),
         Home(".bun/bin"), Home(".deno/bin"), ProgramFiles, NodeManagers, Scoop, Homebrew,
         UsrLinux], INTERP),
+    // MASQ: a `python.exe` outside every known install is unusual; managers are in PYTHON.
     entry!("python", ["python", "pythonw", "python3", "py"], [PythonManagers, ProgramFiles,
         WindowsApps, SystemRoot, TopDir("python"), Scoop, Homebrew, SystemMac, UsrLinux],
         INTERP | MASQ),
@@ -203,7 +211,8 @@ pub(crate) static ENTRIES: &[Entry] = &[
         Homebrew, UsrLinux], DEV),
     entry!("dotnet", ["dotnet"], [ProgramFiles, Home(".dotnet"), Scoop, Homebrew, UsrLinux],
         INTERP),
-    entry!("java", ["java", "javaw"], [ProgramFiles, Home(".jdks"), Scoop, LocalPrograms(""),
+    entry!("java", ["java", "javaw"], [ProgramFiles, Home(".jdks"), Scoop,
+        LocalPrograms("microsoft"), LocalPrograms("eclipse adoptium"), LocalPrograms("ojdkbuild"),
         LocalVendor("jetbrains"), Homebrew, SystemMac, UsrLinux], INTERP),
     entry!("ruby", ["ruby", "rubyw"], [Home(".rbenv"), Home(".rubies"), TopDir("ruby"),
         Scoop, Homebrew,
@@ -214,8 +223,8 @@ pub(crate) static ENTRIES: &[Entry] = &[
         "lld", "mingw32-make"], [ProgramFiles, Scoop, TopDir("msys64"), TopDir("mingw"),
         Homebrew, SystemMac, UsrLinux], DEV),
     entry!("agents", ["claude", "codex", "gemini", "opencode", "cursor-agent", "aider"],
-        [Home(".local/bin"), Home(".claude/local"), NodeManagers, ProgramFiles, LocalPrograms(""),
-        Homebrew, UsrLinux], DEV),
+        [Home(".local/bin"), Home(".claude/local"), NodeManagers, ProgramFiles, ClaudeDesktop,
+        WindowsApps, LocalPrograms("claude"), LocalPrograms("codex"), Homebrew, UsrLinux], DEV),
     entry!("adb", ["adb", "fastboot"], [LocalVendor("android/sdk"), ProgramFiles, Scoop,
         Homebrew, UsrLinux], 0),
 ];

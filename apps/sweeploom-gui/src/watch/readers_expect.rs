@@ -87,6 +87,16 @@ fn cred_readers(cred: Cred) -> &'static [&'static str] {
     }
 }
 
+/// `gcloud` runs as the Cloud SDK's bundled Python (`gcloud.cmd` is a script,
+/// so no process is named `gcloud` on Windows).
+fn gcloud_python(proc: &Proc) -> bool {
+    matches!(proc.norm.as_str(), "python" | "python3" | "pythonw")
+        && proc
+            .exe_c
+            .as_deref()
+            .is_some_and(|exe| exe.replace('\\', "/").contains("/google/cloud sdk/"))
+}
+
 /// A verified interpreter, or one inside a project's virtual environment.
 pub(crate) fn interpreter(proc: &Proc) -> bool {
     const NAMES: &[&str] = &[
@@ -100,17 +110,14 @@ pub(crate) fn interpreter(proc: &Proc) -> bool {
 pub(crate) fn expected(class: Class, proc: &Proc) -> bool {
     let verified = matches!(proc.ident, super::super::allow::Identity::Verified(_));
     match class {
-        Class::BrowserStore { vendor, .. } => {
-            let vendor_dir = proc
-                .exe_c
-                .as_deref()
-                .is_some_and(|exe| exe.replace('\\', "/").contains(&format!("/{vendor}/")));
-            proc.is(group::BROWSER | group::SYNC_BACKUP) || (verified && vendor_dir)
-        }
+        // Only browsers and sync clients. A vendor folder in a path proves nothing:
+        // the user can write to most of them.
+        Class::BrowserStore { .. } => proc.is(group::BROWSER | group::SYNC_BACKUP),
         Class::SshKey => proc.is(group::SSH_TOOL | group::PASSWORD_MANAGER | group::SYNC_BACKUP),
         Class::CloudCreds(cred) => {
             (verified && cred_readers(cred).contains(&proc.norm.as_str()))
                 || (cred == Cred::Git && verified && proc.norm.starts_with("git-credential-"))
+                || (cred == Cred::Gcloud && verified && gcloud_python(proc))
                 || proc.is(group::SYNC_BACKUP)
                 || (interpreter(proc) && !package_code(proc))
         }

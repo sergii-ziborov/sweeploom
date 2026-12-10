@@ -18,6 +18,8 @@ use super::types::Severity;
 
 /// Paths kept per process.
 pub(crate) const KEEP_PER_PROC: usize = 512;
+/// Document paths kept per actor while their folders are looked up.
+const PENDING_MAX: usize = 128;
 /// The mass-write window.
 const DOC_WINDOW: Duration = Duration::from_secs(600);
 /// Build folders whose writes never count as documents.
@@ -74,6 +76,8 @@ pub(crate) fn keep(items: Vec<OpenFile>, places: &Places) -> Vec<Held> {
 #[derive(Default)]
 pub(crate) struct DocWrites {
     seen: HashMap<String, VecDeque<(String, u32, SystemTime)>>,
+    /// Paths per actor whose folder is not looked up yet: `(path, batch, when)`.
+    pending: HashMap<String, Vec<(String, u32, SystemTime)>>,
     /// Folders whose project status the next meta pass should look up.
     pub ask_roots: HashMap<String, PathBuf>,
 }
@@ -155,27 +159,27 @@ fn sensitive(ctx: &FileCtx, proc: &Proc, held: &Held, class: Class) -> Option<Fi
 }
 
 /// A document path that counts toward mass writes: in a docs folder, not a
-/// build folder, and looked up as outside any project.
-fn counts(ctx: &FileCtx, held: &Held, docs: &mut DocWrites) -> bool {
+/// build folder, and looked up as outside any project. `None` while the
+/// folder's project status is not known yet (it is queued for the next lookup).
+fn counts(ctx: &FileCtx, held: &Held, docs: &mut DocWrites) -> Option<bool> {
     let sep = ctx.places.sep();
     if !held.write || !ctx.places.in_docs(&held.canon) {
-        return false;
+        return Some(false);
     }
     if held.canon.split(sep).any(|part| BUILD_DIRS.contains(&part)) {
-        return false;
+        return Some(false);
     }
     let dir = parent(&held.canon, sep);
     match ctx.mem.roots.peek(dir) {
-        Some(inside) => !inside,
+        Some(inside) => Some(!inside),
         None => {
             if let Some(real) = held.path.parent() {
                 docs.ask_roots.insert(dir.to_owned(), real.to_path_buf());
             }
-            false
+            None
         }
     }
 }
-
 fn mass_skip(proc: &Proc) -> bool {
     let skip =
         group::SYNC_BACKUP | group::ARCHIVER | group::OFFICE | group::IDE_SHELL | group::PHOTO;
@@ -192,18 +196,43 @@ fn mass_write(ctx: &FileCtx, proc: &Proc, held: &[Held], docs: &mut DocWrites) -
     if mass_skip(proc) || !ctx.mem.hot(proc.key) {
         return None;
     }
-    let paths: Vec<String> = held
-        .iter()
-        .filter(|held| counts(ctx, held, docs))
-        .map(|held| held.canon.clone())
-        .collect();
-    let log = docs.seen.entry(proc.actor_key.clone()).or_default();
-    log.extend(paths.into_iter().map(|path| (path, batch, ctx.now)));
     let fresh = |at: &SystemTime| {
         ctx.now
             .duration_since(*at)
             .is_ok_and(|age| age <= DOC_WINDOW)
     };
+    // Paths whose folder was unknown count once its lookup has arrived: an
+    // encryptor that moves from folder to folder is always one folder ahead.
+    let mut waiting = docs.pending.remove(&proc.actor_key).unwrap_or_default();
+    let sep = ctx.places.sep();
+    let mut counted: Vec<(String, u32, SystemTime)> = Vec::new();
+    waiting.retain(
+        |(path, at_batch, at)| match ctx.mem.roots.peek(parent(path, sep)) {
+            Some(inside) => {
+                if !inside && fresh(at) {
+                    counted.push((path.clone(), *at_batch, *at));
+                }
+                false
+            }
+            None => fresh(at),
+        },
+    );
+    for item in held {
+        match counts(ctx, item, docs) {
+            Some(true) => counted.push((item.canon.clone(), batch, ctx.now)),
+            None if waiting.len() < PENDING_MAX
+                && !waiting.iter().any(|(path, _, _)| *path == item.canon) =>
+            {
+                waiting.push((item.canon.clone(), batch, ctx.now));
+            }
+            _ => {}
+        }
+    }
+    if !waiting.is_empty() {
+        docs.pending.insert(proc.actor_key.clone(), waiting);
+    }
+    let log = docs.seen.entry(proc.actor_key.clone()).or_default();
+    log.extend(counted);
     log.retain(|(_, _, at)| fresh(at));
     while log.len() > 256 {
         log.pop_front();

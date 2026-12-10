@@ -119,7 +119,8 @@ impl Finding {
                 name: "unknown".to_owned(),
                 exe: None,
             },
-            actor_key: "unknown".to_owned(),
+            // One key per change, so a mute covers that change and nothing else.
+            actor_key: format!("unknown|{target}"),
             target,
             title,
             key: String::new(),

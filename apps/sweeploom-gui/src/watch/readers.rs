@@ -82,13 +82,46 @@ const WALLET_EXTENSIONS: &[&str] = &[
     "nkbihfbeogaeaoehlefnkodbefgpgknn",
     "bfnaelmomeimhlpmgjnjophhpkkoljpa",
 ];
-const CHROMIUM: &[(&str, &str, &str)] = &[
-    ("google", "chrome", "Chrome"),
-    ("microsoft", "edge", "Edge"),
-    ("bravesoftware", "brave-browser", "Brave"),
-    ("vivaldi", "", "Vivaldi"),
-    ("chromium", "", "Chromium"),
+/// Folders (consecutive path parts) that hold a Chromium browser's profiles:
+/// Windows `...\<vendor>\<product>\User Data`, macOS `Application Support/...`
+/// and Linux `~/.config/...`, with their beta, dev and canary channels.
+const CHROMIUM: &[(&[&str], &str)] = &[
+    (&["google", "chrome"], "Chrome"),
+    (&["google", "chrome beta"], "Chrome"),
+    (&["google", "chrome dev"], "Chrome"),
+    (&["google", "chrome sxs"], "Chrome"),
+    (&["google-chrome"], "Chrome"),
+    (&["google-chrome-beta"], "Chrome"),
+    (&["google-chrome-unstable"], "Chrome"),
+    (&["microsoft", "edge"], "Edge"),
+    (&["microsoft", "edge beta"], "Edge"),
+    (&["microsoft", "edge dev"], "Edge"),
+    (&["microsoft", "edge sxs"], "Edge"),
+    (&["microsoft edge"], "Edge"),
+    (&["microsoft edge beta"], "Edge"),
+    (&["microsoft edge dev"], "Edge"),
+    (&["microsoft edge canary"], "Edge"),
+    (&["microsoft-edge"], "Edge"),
+    (&["microsoft-edge-beta"], "Edge"),
+    (&["microsoft-edge-dev"], "Edge"),
+    (&["bravesoftware", "brave-browser"], "Brave"),
+    (&["bravesoftware", "brave-browser-beta"], "Brave"),
+    (&["bravesoftware", "brave-browser-nightly"], "Brave"),
+    (&["vivaldi"], "Vivaldi"),
+    (&["chromium"], "Chromium"),
 ];
+/// Opera keeps its profile in the product folder itself.
+const OPERA: &[&[&str]] = &[
+    &["opera software", "opera stable"],
+    &["opera software", "opera gx stable"],
+    &["opera software", "opera next"],
+    &["com.operasoftware.opera"],
+    &["opera"],
+];
+
+fn has_run(parts: &[&str], run: &[&str]) -> bool {
+    parts.windows(run.len()).any(|window| window == run)
+}
 
 fn browser(parts: &[&str], name: &str) -> Option<Class> {
     let store = |cookies| {
@@ -115,32 +148,24 @@ fn browser(parts: &[&str], name: &str) -> Option<Class> {
             vendor: "safari",
         });
     }
-    if let Some(at) = parts.iter().position(|part| *part == "user data") {
-        let before = &parts[..at];
-        for (vendor, product, label) in CHROMIUM {
-            let hit = match product.is_empty() {
-                true => before.last() == Some(vendor),
-                false => before.ends_with(&[vendor, product]),
-            };
-            if hit {
-                return Some(Class::BrowserStore {
-                    browser: label,
-                    cookies,
-                    vendor,
-                });
-            }
-        }
+    // The vendor folder must be above the file's own folders (`Default`, `Network`).
+    let above = &parts[..parts.len().saturating_sub(1)];
+    if let Some((run, label)) = CHROMIUM.iter().find(|(run, _)| has_run(above, run)) {
+        return Some(Class::BrowserStore {
+            browser: label,
+            cookies,
+            vendor: run[0],
+        });
     }
-    parts
-        .windows(2)
-        .any(|pair| pair == ["opera software", "opera stable"])
+    OPERA
+        .iter()
+        .any(|run| has_run(above, run))
         .then_some(Class::BrowserStore {
             browser: "Opera",
             cookies,
             vendor: "opera software",
         })
 }
-
 fn cred(home: &str, path: &str, sep: char, places: &Places) -> Option<Cred> {
     let at = |sub: &str| path == places.join(home, sub);
     let name = file_name(path, sep);

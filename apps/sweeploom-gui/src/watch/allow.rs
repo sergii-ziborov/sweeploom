@@ -43,11 +43,12 @@ pub(crate) mod group {
 pub(crate) enum Root {
     /// Both Program Files folders.
     ProgramFiles,
-    /// `%SystemRoot%`, with System32, SysWOW64, WinSxS and servicing.
+    /// `%SystemRoot%`: System32, SysWOW64, WinSxS, servicing and the OS programs
+    /// directly in it; not Tasks, Temp or other user-writable folders.
     SystemRoot,
     /// `%ProgramData%\Microsoft\Windows Defender\Platform`.
     DefenderPlatform,
-    /// Any `WindowsApps` folder.
+    /// `%ProgramFiles%\WindowsApps` only, not any folder with that name.
     WindowsApps,
     /// `%LOCALAPPDATA%\Programs\<dir>`; empty means all of Programs.
     LocalPrograms(&'static str),
@@ -57,6 +58,8 @@ pub(crate) enum Root {
     MicrosoftLocal(&'static str),
     /// `%APPDATA%\<dir>`.
     Roaming(&'static str),
+    /// The Claude desktop app's bundled `claude-code` and its install folder.
+    ClaudeDesktop,
     /// `~/<dir>`.
     Home(&'static str),
     /// `%ProgramData%\<dir>`.
@@ -113,6 +116,15 @@ const PYTHON: &[Root] = &[
     Root::Home(".local/pipx"),
     Root::Home("pipx"),
     Root::LocalVendor("pipx"),
+    Root::ProgramData("anaconda3"),
+    Root::ProgramData("miniconda3"),
+    Root::LocalVendor("google/cloud sdk"),
+    Root::LocalVendor("hatch"),
+    Root::Home(".local/share/hatch"),
+    Root::Home(".rye"),
+    Root::Home(".pixi"),
+    Root::LocalVendor("mise"),
+    Root::Home(".local/share/mise"),
 ];
 
 impl Root {
@@ -126,11 +138,11 @@ impl Root {
         };
         match self {
             Self::ProgramFiles => places.program_files.iter().any(|dir| at(dir)),
-            Self::SystemRoot => places.system_root.as_deref().is_some_and(at),
+            Self::SystemRoot => places.os_root(exe),
             Self::DefenderPlatform => {
                 sub(&places.program_data, "microsoft/windows defender/platform")
             }
-            Self::WindowsApps => exe.contains(&format!("{sep}windowsapps{sep}")),
+            Self::WindowsApps => places.windows_apps(exe),
             Self::LocalPrograms(dir) => sub(
                 &places.local,
                 format!("programs/{dir}").trim_end_matches('/'),
@@ -138,6 +150,11 @@ impl Root {
             Self::LocalVendor(dir) => sub(&places.local, dir),
             Self::MicrosoftLocal(dir) => sub(&places.local, &format!("microsoft/{dir}")),
             Self::Roaming(dir) => sub(&places.roaming, dir),
+            Self::ClaudeDesktop => {
+                (sub(&places.local, "claude-data")
+                    && exe.contains(&format!("{sep}claude-code{sep}")))
+                    || sub(&places.local, "anthropicclaude")
+            }
             Self::Home(dir) => at(&places.join(&places.home, dir)),
             Self::ProgramData(dir) => sub(&places.program_data, dir),
             Self::SquirrelUpdate => places.local.as_ref().is_some_and(|local| {

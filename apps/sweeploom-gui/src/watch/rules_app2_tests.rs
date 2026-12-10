@@ -93,15 +93,59 @@ fn remote_access_is_medium_from_downloads_and_low_when_installed() {
         once(&[anydesk]).fired("app.remote_access"),
         Some(Severity::Medium)
     );
+    // Verified and installed, but first seen just now: Medium (the support-scam case).
     let teamviewer = proc(
         10,
         "TeamViewer.exe",
         Some(r"C:\Program Files\TeamViewer\TeamViewer.exe"),
     );
     assert_eq!(
-        once(&[teamviewer]).fired("app.remote_access"),
-        Some(Severity::Low)
+        once(std::slice::from_ref(&teamviewer)).fired("app.remote_access"),
+        Some(Severity::Medium)
     );
+    // The same tool seen two days ago is just an installed tool.
+    let mut bench = Bench::new();
+    let canon =
+        crate::watch::places::canon_str(&demo(r"C:\Program Files\TeamViewer\TeamViewer.exe"), true);
+    let two_days_ago = crate::watch::memory::ms(crate::watch::fixtures::at(0)) - 2 * 86_400_000;
+    bench.watch.mem_mut().exe_seen.insert(canon, two_days_ago);
+    bench.sample(0, &[teamviewer]);
+    assert_eq!(bench.fired("app.remote_access"), Some(Severity::Low));
+}
+
+#[test]
+fn a_chromium_profile_directory_is_still_the_default_profile() {
+    let launch = proc(11, "chrome.exe", Some(CHROME))
+        .cmd(r#"chrome.exe --remote-debugging-port=9222 --profile-directory="Default""#);
+    assert_eq!(
+        once(&[launch]).fired("app.browser_debug"),
+        Some(Severity::High)
+    );
+    let firefox = proc(
+        12,
+        "firefox.exe",
+        Some(r"C:\Program Files\Mozilla Firefox\firefox.exe"),
+    )
+    .cmd(r"firefox.exe -profile C:\x\p --remote-debugging-port=9222");
+    assert_eq!(once(&[firefox]).fired("app.browser_debug"), None);
+}
+
+#[test]
+fn time_in_the_tray_is_not_counted_as_busy_time() {
+    // Two busy visible minutes, then an hour of background samples, then visible again.
+    let exe = r"%R%\x\miner.exe";
+    let busy = proc(10, "miner.exe", Some(exe)).cpu(95.0);
+    let mut bench = Bench::new();
+    for secs in (0..=120).step_by(5) {
+        bench.sample(secs, std::slice::from_ref(&busy));
+    }
+    bench.kind = SampleKind::Background;
+    for secs in (150..=3720).step_by(30) {
+        bench.sample(secs, std::slice::from_ref(&busy));
+    }
+    bench.kind = SampleKind::Full;
+    bench.sample(3725, std::slice::from_ref(&busy));
+    assert_eq!(bench.fired("app.hidden_hog"), None);
 }
 
 fn gone(exe: &str, name: &str, sibling: bool) -> Bench {

@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::time::Duration;
 
-use super::allow::{Identity, group};
+use super::allow::group;
 use super::connlog::{RETAIN, Stamp, period};
 use super::finding::{FRESH, Finding, ODD, SECRET, cadence, escalate, private, public};
 use super::procs::Proc;
@@ -24,7 +24,7 @@ pub(crate) fn beacon(ctx: &Ctx, out: &mut Vec<Finding>) {
         let Some(proc) = ctx.procs.by_actor(&key.actor) else {
             continue;
         };
-        if proc.system || proc.dev || proc.is(skip) || matches!(proc.ident, Identity::Unverified) {
+        if proc.system || proc.dev || proc.is(skip) || !proc.judged() {
             continue;
         }
         let Some(stamps) = ctx.log.stamps(key) else {
@@ -122,7 +122,7 @@ pub(crate) fn fanout(ctx: &Ctx, out: &mut Vec<Finding>) {
         let Some(proc) = reach.proc else {
             continue;
         };
-        if proc.system || proc.is(skip) || matches!(proc.ident, Identity::Unverified) {
+        if proc.system || proc.is(skip) || !proc.judged() {
             continue;
         }
         let admin_tool = proc.is(group::SSH_TOOL) || proc.norm == "mstsc";
@@ -174,7 +174,10 @@ pub(crate) fn upload(ctx: &Ctx, out: &mut Vec<Finding>) {
         slot.2 += tx;
     }
     for ((_, group_name), (proc, rx, tx)) in sums {
-        let named = matches!(proc.norm.as_str(), "git" | "docker" | "rsync" | "scp");
+        // The real tools, by identity: a file named `git.exe` in Temp is not one.
+        let named = ["git", "docker", "ssh", "backup-tools"]
+            .iter()
+            .any(|id| proc.ident.is_id(id));
         if proc.is(skip) || named || tx < 100_000_000 || tx < rx.saturating_mul(10) {
             continue;
         }

@@ -49,6 +49,60 @@ fn browser_stores_are_named_by_browser_and_kind() {
     assert_eq!(of(r"~\Documents\Login Data"), None);
 }
 
+fn on(path: &str) -> Option<&'static str> {
+    let path = path.to_lowercase();
+    let parts: Vec<&str> = path.split('/').collect();
+    match browser(&parts, parts.last().copied().unwrap_or("")) {
+        Some(Class::BrowserStore { browser, .. }) => Some(browser),
+        _ => None,
+    }
+}
+
+#[test]
+fn browser_stores_are_found_on_macos_and_linux_and_in_every_channel() {
+    for (path, want) in [
+        (
+            "/Users/a/Library/Application Support/Google/Chrome/Default/Login Data",
+            "Chrome",
+        ),
+        ("/home/a/.config/google-chrome/Default/Cookies", "Chrome"),
+        (
+            "/home/a/.config/google-chrome-beta/Default/Cookies",
+            "Chrome",
+        ),
+        ("/home/a/.config/chromium/Default/Login Data", "Chromium"),
+        ("/home/a/.config/microsoft-edge/Default/Web Data", "Edge"),
+        (
+            "/Users/a/Library/Application Support/Microsoft Edge/Default/Cookies",
+            "Edge",
+        ),
+        (
+            "/Users/a/Library/Application Support/BraveSoftware/Brave-Browser/Default/Login Data",
+            "Brave",
+        ),
+        (
+            "C:/Users/a/AppData/Local/Google/Chrome Beta/User Data/Default/Login Data",
+            "Chrome",
+        ),
+        (
+            "C:/Users/a/AppData/Local/Google/Chrome SxS/User Data/Default/Cookies",
+            "Chrome",
+        ),
+        (
+            "C:/Users/a/AppData/Local/Microsoft/Edge Dev/User Data/Default/Cookies",
+            "Edge",
+        ),
+        (
+            "C:/Users/a/AppData/Roaming/Opera Software/Opera GX Stable/Login Data",
+            "Opera",
+        ),
+    ] {
+        assert_eq!(on(path), Some(want), "{path}");
+    }
+    assert_eq!(on("/home/a/.config/code/Cookies"), None);
+    assert_eq!(on("/home/a/Documents/Login Data"), None);
+}
+
 #[test]
 fn ssh_keys_are_private_keys_in_dot_ssh_only() {
     assert_eq!(of(r"~\.ssh\id_ed25519"), Some(Class::SshKey));

@@ -70,6 +70,47 @@ fn markers_and_briefs_follow_open_alerts() {
 }
 
 #[test]
+fn a_connection_marker_needs_the_connection_to_be_about_the_alert() {
+    let bench = odd_port();
+    let alert = bench.alerts("net.odd_port")[0];
+    let (key, dest) = (alert.procs[0], alert.dest.clone().expect("dest group"));
+    let remote = |text: &str| text.parse::<std::net::SocketAddr>().ok();
+    // The flagged destination, by its group or its address.
+    assert!(
+        bench
+            .watch
+            .mark_flow_to(key, remote("203.0.113.1:4444"), Some(&dest))
+            .is_some()
+    );
+    // Another destination of the same app, a listening socket and loopback: not marked.
+    assert!(
+        bench
+            .watch
+            .mark_flow_to(key, remote("198.51.100.9:443"), Some("other.example"))
+            .is_none()
+    );
+    assert!(bench.watch.mark_flow_to(key, None, None).is_none());
+    assert!(
+        bench
+            .watch
+            .mark_flow_to(key, remote("127.0.0.1:80"), None)
+            .is_none()
+    );
+    assert!(
+        bench
+            .watch
+            .flow_alert(key, remote("198.51.100.9:443"), Some("other.example"))
+            .is_none()
+    );
+    assert!(
+        bench
+            .watch
+            .flow_alert(key, remote("203.0.113.1:4444"), Some(&dest))
+            .is_some()
+    );
+}
+
+#[test]
 fn a_turned_off_rule_is_not_evaluated_and_watch_off_evaluates_nothing() {
     let mut bench = Bench::new();
     bench

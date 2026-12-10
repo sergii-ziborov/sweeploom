@@ -17,7 +17,10 @@ use super::Watch;
 /// Persistence checks run this often.
 const CHECK_EVERY: Duration = Duration::from_secs(300);
 /// Exe lookups per meta pass; the rest go to project roots.
-const META_EXES: usize = 48;
+const META_EXES: usize = 40;
+/// Folders of document writers looked up per pass, before any exe: a rewrite
+/// that moves from folder to folder is gone before a late answer arrives.
+const DOC_ROOTS: usize = 16;
 
 /// The persistence-check scheduler.
 pub(super) struct Checks {
@@ -152,6 +155,19 @@ impl Watch {
     /// Exes to stat and folders to test, at most [`META_MAX`] in all.
     fn meta_ask(&mut self, now: SystemTime) -> MetaAsk {
         let mut ask = MetaAsk::default();
+        let docs: Vec<String> = self
+            .docs
+            .ask_roots
+            .keys()
+            .take(DOC_ROOTS)
+            .cloned()
+            .collect();
+        for dir in docs {
+            if let Some(real) = self.docs.ask_roots.remove(&dir) {
+                ask.roots.push((dir, real));
+            }
+        }
+        let doc_roots = ask.roots.len();
         let now_ms = ms(now);
         let sep = self.places.sep();
         for proc in &self.procs.list {
@@ -175,19 +191,13 @@ impl Watch {
             if home
                 && !proc.dev_path
                 && self.mem.roots.peek(dir).is_none()
-                && ask.roots.len() < 8
+                && ask.roots.len() < doc_roots + 8
                 && let Some(real_dir) = real.parent()
             {
                 ask.roots.push((dir.to_owned(), real_dir.to_path_buf()));
             }
         }
-        let room = META_MAX.saturating_sub(ask.exes.len() + ask.roots.len());
-        let docs: Vec<String> = self.docs.ask_roots.keys().take(room).cloned().collect();
-        for dir in docs {
-            if let Some(real) = self.docs.ask_roots.remove(&dir) {
-                ask.roots.push((dir, real));
-            }
-        }
+        debug_assert!(ask.exes.len() + ask.roots.len() <= META_MAX);
         ask
     }
 

@@ -18,6 +18,29 @@ fn open(alert: &Alert) -> bool {
     matches!(alert.state, AlertState::New | AlertState::Seen)
 }
 
+/// A network alert of `owner` that is about this connection. An alert with a
+/// destination matches its address or destination group (a listening socket
+/// has neither, so it matches none); `exact` false means the connection is not
+/// known and the owner is enough. An alert with no destination (a listener, a
+/// proxy) matches every connection of its owner.
+fn flow_hit(
+    alert: &Alert,
+    owner: ProcessKey,
+    remote: Option<SocketAddr>,
+    group: Option<&str>,
+    exact: bool,
+) -> bool {
+    if alert.rule.family != Family::Network || !alert.procs.contains(&owner) {
+        return false;
+    }
+    match alert.dest.as_deref() {
+        Some(dest) if exact => {
+            group == Some(dest) || remote.is_some_and(|remote| remote.ip().to_string() == dest)
+        }
+        _ => true,
+    }
+}
+
 // K draws the markers; until it does the mark queries are unused.
 #[allow(dead_code)]
 impl Watch {
@@ -60,10 +83,46 @@ impl Watch {
         self.mark(|alert| alert.service.as_deref() == Some(label))
     }
 
-    /// Marker for one connection: the network alerts of its owner.
-    pub(crate) fn mark_flow(&self, owner: ProcessKey, _remote: Option<SocketAddr>) -> Option<Mark> {
-        self.mark(|alert| alert.rule.family == Family::Network && alert.procs.contains(&owner))
+    /// Marker for one connection: the network alerts of its owner. With a
+    /// remote address, only alerts about that address count (or no destination).
+    pub(crate) fn mark_flow(&self, owner: ProcessKey, remote: Option<SocketAddr>) -> Option<Mark> {
+        self.mark(|alert| flow_hit(alert, owner, remote, None, remote.is_some()))
     }
+
+    /// Like [`Self::mark_flow`], also knowing the connection's destination
+    /// group (its host name's group), so a named destination is matched too.
+    ///
+    /// An alert with a destination marks only connections to it; one without
+    /// (a listener, a proxy) marks every connection of its owner.
+    pub(crate) fn mark_flow_to(
+        &self,
+        owner: ProcessKey,
+        remote: Option<SocketAddr>,
+        group: Option<&str>,
+    ) -> Option<Mark> {
+        self.mark(|alert| flow_hit(alert, owner, remote, group, true))
+    }
+
+    /// The alert a connection's marker opens: the most severe, then the newest.
+    pub(crate) fn flow_alert(
+        &self,
+        owner: ProcessKey,
+        remote: Option<SocketAddr>,
+        group: Option<&str>,
+    ) -> Option<AlertBrief> {
+        self.book
+            .alerts
+            .iter()
+            .filter(|alert| open(alert) && flow_hit(alert, owner, remote, group, true))
+            .max_by_key(|alert| (alert.severity, alert.last_seen))
+            .map(|alert| AlertBrief {
+                id: alert.id,
+                severity: alert.severity,
+                title: alert.title.clone(),
+                last_seen: alert.last_seen,
+            })
+    }
+
     /// New and Seen alerts about `query`, most severe and newest first, at most 8.
     pub(crate) fn alerts_for(&self, query: Query<'_>) -> Vec<AlertBrief> {
         let hit = |alert: &Alert| match query {
@@ -168,9 +227,18 @@ impl Watch {
             return;
         };
         let key = self.book.actor_key(id).to_owned();
-        let label = alert.actor.name.clone();
-        let mute = if all_rules {
+        let unknown = alert.actor.name == "unknown";
+        // Entries, hosts and proxy changes have no app: a mute names the change.
+        let mut label = if unknown {
+            alert.target.clone()
+        } else {
+            alert.actor.name.clone()
+        };
+        let mute = if all_rules && !unknown {
             Mute::App(key)
+        } else if super::book::TARGETED.contains(&alert.rule.id) {
+            label = format!("{label} ({})", alert.target);
+            Mute::RuleApp(alert.rule, format!("{key}|{}", alert.target))
         } else {
             Mute::RuleApp(alert.rule, key)
         };

@@ -1,6 +1,6 @@
 //! What the node modal says about a node: one pass over the flows in scope.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::net::IpAddr;
 use std::time::SystemTime;
 
@@ -12,7 +12,7 @@ use super::domain;
 use super::flow_history::{FlowKey, FlowRecord};
 use super::flow_rows::is_loopback_flow;
 use super::node::NodeRef;
-use super::node_match::{Place, Tally, matches, place};
+use super::node_match::{Place, Tally, better, matches, place, record_source};
 use super::node_text;
 
 /// Most connections kept for the table.
@@ -108,6 +108,8 @@ pub(super) fn facts(ctx: &NetCtx<'_>, node: &NodeRef, loopback: bool) -> NodeFac
     let mut flows: Vec<(SystemTime, u32, FlowKey)> = Vec::new();
     let mut per: HashMap<String, MemberRow> = HashMap::new();
     let mut first_remote = None;
+    let mut source: Option<NameSource> = None;
+    let mut port_names: HashMap<String, BTreeSet<String>> = HashMap::new();
     for record in ctx.records() {
         let late = record
             .closed_at
@@ -125,6 +127,7 @@ pub(super) fn facts(ctx: &NetCtx<'_>, node: &NodeRef, loopback: bool) -> NodeFac
             continue;
         };
         first_remote.get_or_insert(remote);
+        source = better(source, record_source(record, &remote));
         let (active, ended) = if record.is_closed() { (0, 1) } else { (1, 0) };
         out.active += active;
         out.ended += ended;
@@ -149,7 +152,9 @@ pub(super) fn facts(ctx: &NetCtx<'_>, node: &NodeRef, loopback: bool) -> NodeFac
         *procs.entry(record.key.owner).or_default() += 1;
         apps.add(record.process.clone());
         services.add(at.label.clone());
-        ports.add(port_label(record));
+        let (port, name) = port_parts(record);
+        ports.add(port.clone());
+        port_names.entry(port).or_default().insert(name);
         if let Some(dest) = &at.dest {
             dests.add(dest.clone());
         }
@@ -169,24 +174,45 @@ pub(super) fn facts(ctx: &NetCtx<'_>, node: &NodeRef, loopback: bool) -> NodeFac
     (out.apps, out.services, out.dests, out.ports) =
         (apps.top(), services.top(), dests.top(), ports.top());
     out.rows = member_rows(node, per);
+    out.ports = port_labels(out.ports, port_names);
     describe(ctx, node, first_remote, &mut out);
+    // The name the title shows came from the connections, not only from today's
+    // resolver cache: say where it really came from.
+    out.source = source.or(out.source);
     out
 }
 
-fn port_label(record: &FlowRecord) -> String {
+/// `443 (HTTPS, QUIC)`: each port once, with every service seen on it.
+fn port_labels(
+    ports: Vec<(String, usize)>,
+    mut names: HashMap<String, BTreeSet<String>>,
+) -> Vec<(String, usize)> {
+    ports
+        .into_iter()
+        .map(|(port, n)| {
+            let named: Vec<String> = names.remove(&port).into_iter().flatten().collect();
+            (format!("{port} ({})", named.join(", ")), n)
+        })
+        .collect()
+}
+
+/// The port number and the service name for it (`TCP`/`UDP` when it has none).
+/// Services that share a port (HTTPS and QUIC on 443) are listed together.
+fn port_parts(record: &FlowRecord) -> (String, String) {
     let key = &record.key;
     let port = domain::service_port(&key.local, key.remote.as_ref(), record.inbound);
     let name = domain::service(key.proto, port);
-    if name.contains('/') || name == "-" {
-        let proto = if key.proto == NetProto::Tcp {
+    let name = if name.contains('/') || name == "-" {
+        if key.proto == NetProto::Tcp {
             "TCP"
         } else {
             "UDP"
-        };
-        format!("{port} ({proto})")
+        }
+        .to_owned()
     } else {
-        format!("{port} ({name})")
-    }
+        name
+    };
+    (port.to_string(), name)
 }
 
 fn member_row(

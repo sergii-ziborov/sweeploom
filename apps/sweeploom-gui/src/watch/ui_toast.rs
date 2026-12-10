@@ -14,8 +14,12 @@ use crate::nav::Nav;
 use crate::theme::{self, Tone};
 use crate::widgets;
 
-/// Longest title shown in a toast, in characters.
-const TITLE_MAX: usize = 70;
+/// Longest title kept in a toast, in characters (the label also elides to fit).
+const TITLE_MAX: usize = 120;
+/// Toast width. A High toast stays until dismissed, so it must not cover much.
+const TOAST_W: f32 = 400.0;
+/// Width left for the title: the dot, the Open chip, the close button, spacing.
+const TITLE_W: f32 = TOAST_W - 14.0 - 56.0 - 18.0 - 40.0;
 
 /// What a toast asked for this frame.
 #[derive(Default)]
@@ -75,8 +79,9 @@ fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
         .corner_radius(theme::RADIUS_LG)
         .inner_margin(egui::Margin::symmetric(14, 10))
         .show(ui, |ui| {
+            ui.set_width(TOAST_W);
             ui.spacing_mut().item_spacing.x = 10.0;
-            ui.horizontal(add);
+            add(ui);
         });
 }
 
@@ -92,40 +97,49 @@ fn high_toast(ui: &mut egui::Ui, app: &SweepLoomApp, ids: &[AlertId], out: &mut 
         return;
     };
     card(ui, |ui| {
-        let (rect, _) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
-        dot(
-            ui.painter(),
-            rect.center(),
-            theme::tone(ui, Tone::Warn),
-            false,
-        );
-        ui.label(
-            RichText::new("Watch: High alert")
-                .size(12.5)
-                .color(theme::muted(ui)),
-        );
-        ui.label(RichText::new(shorten(&alert.title)).size(13.5).strong());
-        if ids.len() > 1 {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
+            dot(
+                ui.painter(),
+                rect.center(),
+                theme::tone(ui, Tone::Warn),
+                false,
+            );
+            let more = match ids.len() {
+                1 => String::new(),
+                n => format!("  +{} more", n - 1),
+            };
             ui.label(
-                RichText::new(format!("+{} more", ids.len() - 1))
+                RichText::new(format!("Watch: High alert{more}"))
                     .size(12.5)
                     .color(theme::muted(ui)),
             );
-        }
-        if widgets::link_chip(ui, "Open \u{203a}").clicked() {
-            out.open = Some(alert.id);
-        }
-        out.hide |= close_button(ui);
+        });
+        ui.horizontal(|ui| {
+            let title = RichText::new(shorten(&alert.title)).size(13.5).strong();
+            ui.add_sized(
+                vec2(TITLE_W + 14.0 + 10.0, 20.0),
+                egui::Label::new(title).truncate(),
+            )
+            .on_hover_text(&alert.title);
+            if widgets::link_chip(ui, "Open \u{203a}").clicked() {
+                out.open = Some(alert.id);
+            }
+            out.hide |= close_button(ui);
+        });
     });
 }
 
 fn undo_toast(ui: &mut egui::Ui, out: &mut Out) {
     card(ui, |ui| {
-        ui.label(RichText::new("Alert dismissed").size(13.5));
-        if widgets::link_chip(ui, "Undo").clicked() {
-            out.undo = true;
-        }
-        out.close_undo |= close_button(ui);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Alert dismissed").size(13.5));
+            if widgets::link_chip(ui, "Undo").clicked() {
+                out.undo = true;
+            }
+            out.close_undo |= close_button(ui);
+        });
     });
 }
 

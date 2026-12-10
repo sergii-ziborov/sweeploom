@@ -12,7 +12,7 @@ use super::flow_tint::{self, Tint, TintInput};
 use super::flows_cols::Slot;
 use super::fmt;
 use crate::theme;
-use crate::watch::{AlertBrief, AlertId, Query, Watch};
+use crate::watch::{AlertBrief, AlertId, Watch};
 use crate::widgets;
 
 /// Inputs that are the same for every row of a frame.
@@ -180,11 +180,15 @@ fn first_cell(ui: &mut Ui, row: &FlowRow, ink: Color32, env: &Env) {
         "First seen {after} after SweepLoom started watching"
     ));
 }
-/// The alert to show for a row: the highest severity, then the newest.
-fn top_alert(watch: &Watch, owner: sweeploom_core::ProcessKey) -> Option<AlertBrief> {
-    let all = watch.alerts_for(Query::Process(&[owner]));
-    all.into_iter()
-        .max_by(|a, b| (a.severity, a.last_seen).cmp(&(b.severity, b.last_seen)))
+/// The destination group of a row, when it has a name.
+fn row_group(row: &FlowRow) -> Option<String> {
+    (row.host != "-" && !row.host.is_empty()).then(|| super::dest_group(&row.host))
+}
+
+/// The alert to show for a row: the highest severity, then the newest, among
+/// the alerts about this connection (its destination), not every alert of its app.
+fn top_alert(watch: &Watch, row: &FlowRow) -> Option<AlertBrief> {
+    watch.flow_alert(row.owner, row.key.remote, row_group(row).as_deref())
 }
 
 /// A 3-px bar at the left of the process cell in the tone of the row's alert.
@@ -203,12 +207,11 @@ fn marker(
     let color = theme::tone(ui, tone);
     ui.painter().rect_filled(rect, theme::RADIUS_SM, color);
     let response = widgets::pointer(response).on_hover_ui(|ui| {
-        let title =
-            top_alert(watch, row.owner).map_or_else(|| "Watch alert".to_owned(), |a| a.title);
+        let title = top_alert(watch, row).map_or_else(|| "Watch alert".to_owned(), |a| a.title);
         ui.label(title);
     });
     if response.clicked() {
-        *alert = top_alert(watch, row.owner).map(|a| a.id);
+        *alert = top_alert(watch, row).map(|a| a.id);
     }
 }
 
@@ -221,7 +224,7 @@ fn process_cell(
 ) -> bool {
     ui.spacing_mut().item_spacing.x = 6.0;
     if let Some(watch) = env.ctx.watch
-        && let Some(mark) = watch.mark_flow(row.owner, row.key.remote)
+        && let Some(mark) = watch.mark_flow_to(row.owner, row.key.remote, row_group(row).as_deref())
     {
         marker(ui, watch, row, mark.severity.tone(), alert);
     }

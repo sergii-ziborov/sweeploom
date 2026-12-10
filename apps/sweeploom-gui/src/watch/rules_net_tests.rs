@@ -127,6 +127,49 @@ fn listen_any_fires_for_new_programs_and_admin_ports() {
 }
 
 #[test]
+fn elevated_programs_are_judged_by_name_except_windows_services() {
+    // No readable exe: an administrator process. An unknown name on an admin
+    // port is still reported; the Windows services that own those ports are not.
+    let implant = proc(10, "implant.exe", None).flows(vec![listen("0.0.0.0:3389")]);
+    assert_eq!(
+        once(&[implant]).fired("net.listen_any"),
+        Some(Severity::Medium)
+    );
+    for name in ["svchost.exe", "System", "sshd.exe"] {
+        let service = proc(11, name, None).flows(vec![listen("0.0.0.0:3389")]);
+        assert_eq!(once(&[service]).fired("net.listen_any"), None, "{name}");
+    }
+    let mshta = proc(12, "mshta.exe", None).flows(vec![out(50000, "203.0.113.1:443", "x.example")]);
+    assert_eq!(once(&[mshta]).fired("net.lolbin"), Some(Severity::High));
+}
+
+#[test]
+fn a_freshly_built_program_is_not_a_new_program_listening() {
+    // `go run` output in the Go build cache, new on every run.
+    let built = proc(
+        10,
+        "main.exe",
+        Some(r"%L%\Temp\go-build123456\b001\exe\main.exe"),
+    )
+    .flows(vec![listen("0.0.0.0:8080")]);
+    let mut bench = Bench::new();
+    bench.watch.mem_mut().meta.insert(
+        crate::watch::places::canon_str(
+            &crate::watch::fixtures::demo(r"%L%\Temp\go-build123456\b001\exe\main.exe"),
+            true,
+        ),
+        crate::watch::memory::ExeMeta {
+            created_ms: Some(crate::watch::memory::ms(crate::watch::fixtures::at(0))),
+            exists: Some(true),
+            sibling: false,
+            checked_ms: 0,
+        },
+    );
+    bench.sample(0, &[built]);
+    assert_eq!(bench.fired("net.listen_any"), None);
+}
+
+#[test]
 fn listen_any_stays_quiet_for_dev_servers_docker_loopback_and_sshd() {
     let cases = [
         proc(10, "node.exe", Some(r"C:\Program Files\nodejs\node.exe"))

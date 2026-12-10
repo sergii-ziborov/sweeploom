@@ -204,7 +204,7 @@ fn circles(shape: &Shape, found: &mut Vec<(f32, egui::Color32)>) {
 }
 
 #[test]
-fn a_marker_is_a_dot_of_radius_3_5_in_the_severity_tone() {
+fn a_marker_is_a_dot_of_radius_4_in_the_severity_tone() {
     use crate::watch::{Mark, Severity};
     let ctx = egui::Context::default();
     let mut found = Vec::new();
@@ -228,7 +228,7 @@ fn a_marker_is_a_dot_of_radius_3_5_in_the_severity_tone() {
         circles(&clipped.shape, &mut found);
     }
     assert!(
-        found.iter().any(|(radius, _)| (*radius - 3.5).abs() < 1e-3),
+        found.iter().any(|(radius, _)| (*radius - 4.0).abs() < 1e-3),
         "{found:?}"
     );
 }

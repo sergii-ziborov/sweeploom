@@ -9,7 +9,7 @@ use crate::theme;
 use crate::watch::{Mark, Watch};
 
 /// Dot radius.
-pub(crate) const RADIUS: f32 = 3.5;
+pub(crate) const RADIUS: f32 = 4.0;
 
 /// The strongest marker among `names`, with their alerts added up.
 fn union(names: &[String], mark: impl Fn(&str) -> Option<Mark>) -> Option<Mark> {
@@ -53,22 +53,24 @@ pub(crate) fn marks(ctx: &NetCtx<'_>, scene: &Scene) -> Vec<Option<Mark>> {
     }
 }
 
-/// Where the dot of node `at` sits: the outer top corner of its bar, offset
-/// (+3, -3). Apps and services take the right corner, destinations the left;
-/// a service dot rides on the corner of its pill.
+/// Where the dot of node `at` sits: on the outer edge of its own bar, just below
+/// the top, so it cannot be read as the corner of the node above (nodes are
+/// only a few pixels apart). Apps and services take the right edge,
+/// destinations the left; a service dot rides on the corner of its pill.
 fn anchor(scene: &Scene, at: usize) -> Pos2 {
     let bar = scene.layout.nodes[at];
+    let down = (RADIUS + 1.0).min(bar.height() / 2.0);
     match scene.model.nodes[at].col {
-        0 => pos2(bar.right() + 3.0, bar.top() - 3.0),
+        0 => pos2(bar.right(), bar.top() + down),
         1 => {
             let pill: Rect = scene.labels[at];
             if pill.is_positive() {
                 pos2(pill.right() - 2.0, pill.top() + 1.0)
             } else {
-                pos2(bar.right() + 3.0, bar.top() - 3.0)
+                pos2(bar.right(), bar.top() + down)
             }
         }
-        _ => pos2(bar.left() - 3.0, bar.top() - 3.0),
+        _ => pos2(bar.left(), bar.top() + down),
     }
 }
 

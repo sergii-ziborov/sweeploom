@@ -108,20 +108,21 @@ fn base(rule: &'static str, severity: Severity, actor: &str, title: &str) -> Spe
     }
 }
 
-/// The public destination groups of the flows, in first-seen order.
-pub(crate) fn public_dests(flows: &FlowHistory) -> Vec<String> {
+/// The public destination groups of `owner`'s flows (all flows when `None`),
+/// in first-seen order: a marker must sit on its own app's connections.
+pub(crate) fn public_dests(flows: &FlowHistory, owner: Option<ProcessKey>) -> Vec<String> {
     let mut seen: Vec<String> = Vec::new();
-    for record in flows.iter() {
-        if let Some(remote) = super::rules::public_remote(record) {
-            let group = super::rules_net::dest_of(record, remote);
-            if !group.is_empty() && !seen.contains(&group) {
-                seen.push(group);
-            }
+    let mine = flows
+        .iter()
+        .filter(|r| owner.is_none_or(|key| r.key.owner == key));
+    for (record, remote) in mine.filter_map(|r| super::rules::public_remote(r).map(|a| (r, a))) {
+        let group = super::rules_net::dest_of(record, remote);
+        if !group.is_empty() && !seen.contains(&group) {
+            seen.push(group);
         }
     }
     seen
 }
-
 fn high(now: SystemTime) -> Vec<Alert> {
     let temp = r"C:\Users\demo\AppData\Local\Temp\unknown.exe";
     let mut stealer = base(
@@ -234,17 +235,17 @@ fn lower(now: SystemTime, owner: Option<&(ProcessKey, String)>, dests: &[String]
         2100,
         "Running for 12 min from C:\\Users\\demo\\Downloads".to_owned(),
     )];
-    let raw_dest = dest(1, "198.51.100.23");
+    let (raw_ip, raw_dest) = ("198.51.100.23", dest(1, "198.51.100.23"));
     let mut raw = base(
         "net.raw_ip",
         Severity::Low,
-        "syncthing.exe",
-        &format!("Unnamed address {raw_dest} on port 22000"),
+        "tasksync.exe",
+        &format!("tasksync.exe talked to unnamed address {raw_ip} on port 22000"),
     );
-    raw.exe = Some(r"C:\Users\demo\AppData\Local\Syncthing\syncthing.exe");
-    raw.target = raw_dest.clone();
+    raw.exe = Some(r"C:\Users\demo\AppData\Roaming\TaskSync\tasksync.exe");
+    raw.target = raw_ip.to_owned();
     raw.mins = 20;
-    raw.evidence = vec![(1200, format!("Connected to {raw_dest}:22000 for 41 s"))];
+    raw.evidence = vec![(1200, format!("Connection to {raw_ip}:22000"))];
     let mut tunnel = base(
         "net.tunnel",
         Severity::Low,

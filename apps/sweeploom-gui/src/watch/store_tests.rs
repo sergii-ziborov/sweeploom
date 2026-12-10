@@ -114,6 +114,18 @@ fn a_corrupt_or_unknown_version_file_is_set_aside() {
 }
 
 #[test]
+fn a_file_that_cannot_be_read_is_not_a_fresh_start() {
+    // A directory where the file should be stands in for a locked file.
+    let path = scratch("locked");
+    std::fs::create_dir_all(&path).expect("dir");
+    let (file, note) = load(&path);
+    assert!(file.alerts.is_empty());
+    assert_eq!(note, Some(io::LOCKED_NOTE));
+    assert!(path.exists(), "the file is left alone");
+    let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+}
+
+#[test]
 fn saves_are_debounced_to_thirty_seconds() {
     let path = scratch("debounce");
     let mut store = Store::new(path.clone());

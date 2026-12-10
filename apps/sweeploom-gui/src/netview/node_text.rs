@@ -192,7 +192,7 @@ fn dest_text(f: &NodeFacts) -> String {
     match f.source {
         Some(NameSource::Local) if f.link_local_only() => "A device on your local network segment.".to_owned(),
         Some(NameSource::Local) => "This computer: programs talking to each other. Nothing leaves the machine.".to_owned(),
-        Some(NameSource::ReverseDns) => "The name comes from reverse DNS: a label the owner of the address published. It is not necessarily the name the app asked for, and anyone who controls the address can set it.".to_owned(),
+        Some(NameSource::ReverseDns) => "The name is a reverse DNS label the owner of the address published. It is not necessarily the name the app asked for.".to_owned(),
         Some(NameSource::Owner) => format!(
             "The address is in a range SweepLoom knows belongs to {}.",
             f.org.unwrap_or("a known network")

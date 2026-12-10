@@ -13,6 +13,8 @@ use super::{browser_name, remote_tool};
 
 /// How long a hog must stay busy.
 const HOG_FOR: Duration = Duration::from_secs(600);
+/// How long a remote-access tool counts as new.
+const DAY_SECS: f32 = 86_400.0;
 
 /// `app.hidden_hog`: a program from an odd folder or Roaming kept a core busy.
 /// Not judged from background samples.
@@ -71,7 +73,15 @@ fn flag_value<'a>(cmd: &'a str, flag: &str) -> Option<&'a str> {
 }
 /// No `--user-data-dir` (or the browser's own `User Data`) and no Firefox `-profile`.
 fn default_profile(proc: &Proc) -> bool {
-    if proc.cmd_l.contains(" -profile") || proc.cmd_l.contains(" --profile") {
+    // Firefox's `-profile <dir>`, as whole tokens. Chromium's
+    // `--profile-directory=<name>` picks a profile inside the real User Data
+    // folder, so it still counts as the default.
+    let own = |token: &str| {
+        matches!(token, "-profile" | "--profile")
+            || token.starts_with("-profile=")
+            || token.starts_with("--profile=")
+    };
+    if proc.cmd_l.split_whitespace().any(own) {
         return false;
     }
     match flag_value(&proc.cmd_l, "--user-data-dir") {
@@ -93,7 +103,7 @@ pub(crate) fn browser_debug(ctx: &Ctx, out: &mut Vec<Finding>) {
         let default = default_profile(proc);
         let parent = ctx.procs.parent(proc);
         let trusted_parent = parent.is_some_and(|parent| {
-            browser_name(&parent.norm) || parent.dev || parent.is(group::IDE_SHELL)
+            parent.is(group::BROWSER) || parent.dev || parent.is(group::IDE_SHELL)
         });
         let debug = proc.cmd_l.contains("--remote-debugging-port")
             || proc.cmd_l.contains("--remote-debugging-pipe");
@@ -153,14 +163,21 @@ fn push(
 }
 
 /// `app.remote_access`: a remote-control tool is running. Low when it is the
-/// verified install outside odd folders; Medium otherwise.
+/// verified install outside odd folders and not new; Medium otherwise, and for
+/// the first day after Watch first saw the tool (the tech-support-scam case).
 pub(crate) fn remote_access(ctx: &Ctx, out: &mut Vec<Finding>) {
     for proc in &ctx.procs.list {
         if !remote_tool(&proc.norm) {
             continue;
         }
         let verified = matches!(proc.ident, Identity::Verified(_));
-        let severity = if verified && !proc.odd {
+        let first_sight = proc.exe_c.as_deref().is_some_and(|exe| {
+            ctx.mem
+                .exe_seen
+                .peek(exe)
+                .is_none_or(|first| ctx.age(super::super::memory::from_ms(*first)) < DAY_SECS)
+        });
+        let severity = if verified && !proc.odd && !first_sight {
             Severity::Low
         } else {
             Severity::Medium

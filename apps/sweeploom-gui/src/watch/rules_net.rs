@@ -80,7 +80,10 @@ pub(crate) fn lolbin(ctx: &Ctx, out: &mut Vec<Finding>) {
         };
         let high = LOLBIN_HIGH.contains(&proc.norm.as_str());
         let low = matches!(proc.norm.as_str(), "powershell" | "pwsh");
-        let genuine = proc.system || (proc.norm == "pwsh" && proc.ident.is_id("pwsh"));
+        // An elevated tool has no readable path: judged by name, never escalated.
+        let genuine = proc.system
+            || matches!(proc.ident, Identity::Unverified)
+            || (proc.norm == "pwsh" && proc.ident.is_id("pwsh"));
         if !(high || low) || !genuine {
             continue;
         }
@@ -98,7 +101,7 @@ pub(crate) fn lolbin(ctx: &Ctx, out: &mut Vec<Finding>) {
 
 /// Skips shared by the quiet network rules.
 fn quiet_skip(proc: &Proc, groups: u32) -> bool {
-    proc.system || proc.dev || proc.is(groups) || matches!(proc.ident, Identity::Unverified)
+    proc.system || proc.dev || proc.is(groups) || !proc.judged()
 }
 
 /// `net.raw_ip`: a public address with no name, on an unusual port, for a while.
@@ -153,7 +156,8 @@ pub(crate) fn odd_port(ctx: &Ctx, out: &mut Vec<Finding>) {
             continue;
         };
         let port = remote.port();
-        if !ODD_PORTS.contains(&port) || (port == 5555 && proc.norm == "adb") {
+        // `adb` on 5555 is the Android debug bridge, but only the real one.
+        if !ODD_PORTS.contains(&port) || (port == 5555 && proc.ident.is_id("adb")) {
             continue;
         }
         let tor_browser = proc.norm == "tor" && in_tor_browser(proc, ctx);
@@ -204,7 +208,7 @@ pub(crate) fn listen_any(ctx: &Ctx, out: &mut Vec<Finding>) {
         let local = record.key.local;
         if record.key.proto != NetProto::Tcp
             || record.state != NetState::Listen
-            || !proc.readable()
+            || !proc.judged()
             || local.ip().is_loopback()
         {
             continue;

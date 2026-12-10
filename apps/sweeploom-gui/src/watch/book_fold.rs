@@ -3,9 +3,10 @@
 use std::collections::HashMap;
 use std::time::SystemTime;
 
+use super::super::catalog::Rule;
 use super::super::finding::Finding;
-use super::super::types::{Actor, Alert, AlertId, AlertState, Evidence, Severity};
-use super::{MAX_EVIDENCE, MAX_PROCS, REFIRE_AFTER, older};
+use super::super::types::{Actor, Alert, AlertId, AlertState, Evidence, Mute, Severity};
+use super::{Book, MAX_EVIDENCE, MAX_PROCS, REFIRE_AFTER, older};
 
 /// Fold into an existing alert. True when it reopens after a dismissal.
 pub(super) fn update(
@@ -92,4 +93,26 @@ pub(super) fn trim(alerts: &mut Vec<Alert>, cap: usize) -> bool {
         !gone[at - 1]
     });
     true
+}
+
+/// Rules where "mute this rule for the app" covers one target (one pattern),
+/// not every pattern of the app: muting `policy bypass` must not hide `decode and run`.
+pub(crate) const TARGETED: &[&str] = &["app.cmdline"];
+
+impl Book {
+    /// Dropped by a mute.
+    ///
+    /// A rule mute is `actor_key`, or `actor_key|target` when it covers one
+    /// target only (see [`TARGETED`]).
+    pub(crate) fn muted(&self, rule: &Rule, actor_key: &str, target: &str) -> bool {
+        let one_target = |key: &str| {
+            key.strip_prefix(actor_key)
+                .and_then(|rest| rest.strip_prefix('|'))
+                == Some(target)
+        };
+        self.mutes.iter().any(|(mute, _)| match mute {
+            Mute::App(key) => key == actor_key,
+            Mute::RuleApp(muted, key) => *muted == rule && (key == actor_key || one_target(key)),
+        })
+    }
 }

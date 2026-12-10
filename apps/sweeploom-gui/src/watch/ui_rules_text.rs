@@ -28,7 +28,8 @@ pub(super) fn cannot_see(rule: &Rule) -> &'static str {
         }
         (Family::Network, _) => {
             "Connections that open and close between two checks are usually not seen. Traffic \
-             contents are never read."
+             contents are never read. Programs running as administrator are judged by name \
+             only, and Windows' own service names are left out."
         }
         (Family::Apps, _) => {
             "Programs that start and exit between two checks are usually missed. Programs running \
@@ -100,7 +101,7 @@ pub(super) const SEEN: &[(&str, &str, &str)] = &[
     ),
     (
         "Elevated or other users' processes",
-        "Name only",
+        "Name only; network rules still judge them by name",
         "Program file, command line, open files",
     ),
 ];

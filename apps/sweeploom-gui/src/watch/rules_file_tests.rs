@@ -44,11 +44,6 @@ fn browser_secrets_stay_quiet_for_browsers_updaters_backups_and_self() {
             Some(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
         ),
         proc(
-            11,
-            "updater.exe",
-            Some(r"C:\Program Files (x86)\Google\GoogleUpdater\131.0.6778.0\updater.exe"),
-        ),
-        proc(
             12,
             "bztransmit64.exe",
             Some(r"C:\Program Files\Backblaze\bztransmit64.exe"),
@@ -60,6 +55,26 @@ fn browser_secrets_stay_quiet_for_browsers_updaters_backups_and_self() {
             fired(case, LOGIN_DATA, "file.browser_secrets"),
             None,
             "{name}"
+        );
+    }
+    // A vendor folder in the path is not trust: only browsers and sync clients read the stores.
+    for (pid, exe) in [
+        (
+            11,
+            r"C:\Program Files (x86)\Google\GoogleUpdater\131.0.6778.0\updater.exe",
+        ),
+        (13, r"%L%\Google\x\updater.exe"),
+        (14, r"%L%\Programs\Google\node.exe"),
+    ] {
+        let name = exe.rsplit('\\').next().unwrap_or(exe);
+        assert_eq!(
+            fired(
+                proc(pid, name, Some(exe)),
+                LOGIN_DATA,
+                "file.browser_secrets"
+            ),
+            Some(Severity::High),
+            "{exe}"
         );
     }
     let mut bench = Bench::with(held_files, Default::default);
