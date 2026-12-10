@@ -12,7 +12,7 @@ use super::flow_rows::{Query, RowSet, rows_for};
 use super::flows_table::{self, Opts, TableEvent};
 use crate::icons::{self, Glyph, TabGlyph};
 use crate::theme;
-use crate::widgets;
+use crate::widgets::{self, fit};
 
 /// Body width from which the details dock to the right.
 const DOCK_WIDTH: f32 = 1000.0;
@@ -84,11 +84,14 @@ pub(crate) fn show(
         widgets::caption(ui, text);
         return None;
     }
-    if ui.available_width() >= DOCK_WIDTH {
-        docked(ui, ctx, state, set, place)
-    } else {
-        stacked(ui, ctx, state, set, place)
-    }
+    // The table is the last block of the page: it takes what is left.
+    fit::trailing(ui, 0.0, |ui, _| {
+        if ui.available_width() >= DOCK_WIDTH {
+            docked(ui, ctx, state, set, place)
+        } else {
+            stacked(ui, ctx, state, set, place)
+        }
+    })
 }
 
 fn table_opts(place: &Place, height: f32) -> Opts {

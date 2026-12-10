@@ -11,6 +11,13 @@ use sweeploom_platform::NetworkCapability;
 pub use localtime::local_utc_offset_secs;
 pub use names::{NameSource, name_source};
 
+/// Operator of a published address range, when SweepLoom knows it. Reads a
+/// built-in table only; nothing is looked up online.
+#[must_use]
+pub fn owner_of(ip: IpAddr) -> Option<&'static str> {
+    nets::owner(ip)
+}
+
 /// One socket of a process, as the platform reported it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Endpoint {

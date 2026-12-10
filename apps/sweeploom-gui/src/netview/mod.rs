@@ -17,12 +17,28 @@ mod flows_view;
 mod fmt;
 mod modal_tab;
 mod node;
+mod node_apply;
+mod node_body;
+mod node_conn;
+mod node_cook;
+mod node_facts;
+mod node_footer;
+mod node_header;
+mod node_lists;
+mod node_match;
+mod node_modal;
+mod node_rows;
+mod node_showcase;
+mod node_text;
 mod sankey_assemble;
+mod sankey_click;
 mod sankey_draw;
 mod sankey_layout;
+mod sankey_marks;
 mod sankey_model;
 mod sankey_paint;
 mod sankey_paths;
+mod sankey_tip;
 mod sankey_view;
 mod screen_flows;
 mod screen_listen;
@@ -36,6 +52,18 @@ mod fixtures;
 #[cfg(test)]
 mod flow_rows_tests;
 #[cfg(test)]
+mod node_action_tests;
+#[cfg(test)]
+mod node_facts_tests;
+#[cfg(test)]
+mod node_fit_tests;
+#[cfg(test)]
+mod node_render_tests;
+#[cfg(test)]
+mod node_tests;
+#[cfg(test)]
+mod sankey_hover_tests;
+#[cfg(test)]
 mod sankey_tests;
 
 use sweeploom_process::ProcessSnapshotSet;
@@ -46,6 +74,9 @@ pub(crate) use flow_history::{FlowHistory, FlowKey};
 pub(crate) use flow_rows::FlowSort;
 pub(crate) use modal_tab::modal_tab;
 // The Watch contract (spec W.6): these names and signatures are frozen.
+#[cfg(debug_assertions)]
+pub(crate) use node_showcase::Showcase;
+// The Watch contract (W.6) names `NodeRef`; nothing outside netview needs it yet.
 #[allow(unused_imports)]
 pub(crate) use node::{NodeOpen, NodeRef, NodeTab, node_open, show_node};
 pub(crate) use screen_flows::ui as ui_flows;

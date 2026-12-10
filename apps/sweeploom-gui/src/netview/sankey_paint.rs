@@ -41,6 +41,8 @@ pub(crate) struct Scene {
     pub model: Model,
     /// Geometry.
     pub layout: Layout,
+    /// Label rect of each node, `Rect::NOTHING` when the label is hidden.
+    pub labels: Vec<Rect>,
     /// Sampled edges per link.
     pub edges: Vec<Edges>,
     /// Band colors per link, before alpha.
@@ -104,6 +106,9 @@ pub(crate) fn push_strip(mesh: &mut Mesh, edges: &Edges, color: Color32) {
 pub(crate) fn build(ui: &Ui, model: Model, rect: Rect, bytes: bool) -> Scene {
     let widths = super::sankey_draw::measure(ui, &model, bytes);
     let layout = lay::layout(&model, rect, widths);
+    let labels = (0..model.nodes.len())
+        .map(|at| super::sankey_draw::label_rect(ui.painter(), &model, &layout, at, bytes))
+        .collect();
     let edges: Vec<Edges> = layout.bands.iter().map(sample).collect();
     let alpha = band_alpha(ui);
     let colors: Vec<Color32> = model
@@ -118,6 +123,7 @@ pub(crate) fn build(ui: &Ui, model: Model, rect: Rect, bytes: bool) -> Scene {
     Scene {
         model,
         layout,
+        labels,
         edges,
         colors,
         mesh: Arc::new(mesh),
@@ -126,7 +132,7 @@ pub(crate) fn build(ui: &Ui, model: Model, rect: Rect, bytes: bool) -> Scene {
     }
 }
 
-/// What lies under `pos`: nodes first, then bands.
+/// What lies under `pos`: bars, then their visible labels, then bands.
 #[must_use]
 pub(crate) fn hit_test(scene: &Scene, pos: Pos2) -> Option<Hit> {
     if let Some(at) = scene
@@ -135,6 +141,9 @@ pub(crate) fn hit_test(scene: &Scene, pos: Pos2) -> Option<Hit> {
         .iter()
         .position(|node| node.expand(2.0).contains(pos))
     {
+        return Some(Hit::Node(at));
+    }
+    if let Some(at) = scene.labels.iter().position(|label| label.contains(pos)) {
         return Some(Hit::Node(at));
     }
     scene

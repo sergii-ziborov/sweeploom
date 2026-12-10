@@ -13,6 +13,7 @@ pub(super) fn assemble(
     stage1: &BTreeMap<Key, Acc>,
     stage2: &BTreeMap<Key, Acc>,
     by_service: bool,
+    members: &[Vec<String>; 3],
 ) -> Model {
     let mut model = Model {
         by_service,
@@ -37,6 +38,11 @@ pub(super) fn assemble(
                     .process
                     .filter(|_| col == 0)
                     .map_or(1, |(_, procs)| procs),
+                members: if other {
+                    members[col].clone()
+                } else {
+                    Vec::new()
+                },
                 source: acc.source.filter(|_| col == 2 && !other),
                 color: ColorKey::Neutral,
             });

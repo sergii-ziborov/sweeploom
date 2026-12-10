@@ -1,7 +1,7 @@
 //! Sankey model: paths folded into three columns of nodes (app, service,
 //! destination) with the links between them.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use sweeploom_core::ProcessKey;
 use sweeploom_network::NameSource;
@@ -11,6 +11,10 @@ use super::sankey_paths::SankeyPath;
 
 /// Most second-stage bands kept; the smallest fold into the destination `Other`.
 pub(crate) const MAX_BANDS: usize = 400;
+/// Most names an `Other` node lists.
+const MAX_MEMBERS: usize = 200;
+/// Stand-in label of the destination `Other` until its member count is known.
+const OTHER_DEST: &str = "Other (0)";
 
 /// Color slot of a node or band; resolved against the theme at paint time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +46,8 @@ pub(crate) struct Node {
     pub process: Option<ProcessKey>,
     /// Processes folded into the app.
     pub procs: u32,
+    /// Names folded into an `Other` node, sorted; empty for named nodes.
+    pub members: Vec<String>,
     /// Name source of a destination.
     pub source: Option<NameSource>,
     /// Bar color.
@@ -177,7 +183,11 @@ pub(crate) fn build_capped(paths: &[SankeyPath], height: f32, cap: usize) -> Mod
     for path in paths {
         let app = fold(&kept[0], &path.process.1, apps.len());
         let service = fold(&kept[1], &path.service, services.len());
-        let dest = fold(&kept[2], &path.dest, dests.len());
+        let dest = if kept[2].contains(&path.dest) {
+            path.dest.clone()
+        } else {
+            OTHER_DEST.to_owned()
+        };
         let owner = if by_service {
             String::new()
         } else {
@@ -189,27 +199,66 @@ pub(crate) fn build_capped(paths: &[SankeyPath], height: f32, cap: usize) -> Mod
             .add(path);
         stage2.entry((service, dest, owner)).or_default().add(path);
     }
-    cap_stage2(&mut stage2, cap, dests.len().saturating_sub(kept[2].len()));
-    assemble(&stage1, &stage2, by_service)
+    // The destination `Other` lists the names left out of the top N and the
+    // ones whose bands the cap folded, so its count is that union.
+    let mut folded = cap_stage2(&mut stage2, cap);
+    folded.extend(unkept(&dests, &kept[2]));
+    relabel_other(&mut stage2, folded.len());
+    let members = [
+        unkept(&apps, &kept[0]).into_iter().collect(),
+        unkept(&services, &kept[1]).into_iter().collect(),
+        folded.into_iter().take(MAX_MEMBERS).collect(),
+    ];
+    assemble(&stage1, &stage2, by_service, &members)
+}
+
+/// Names of `totals` that `kept` left out, sorted.
+fn unkept(totals: &HashMap<String, f64>, kept: &HashSet<String>) -> BTreeSet<String> {
+    totals
+        .keys()
+        .filter(|name| !kept.contains(*name))
+        .cloned()
+        .collect()
 }
 
 /// More than `cap` second-stage bands: the smallest fold into the `Other`
-/// destination of their service and app.
-fn cap_stage2(stage2: &mut BTreeMap<Key, Acc>, cap: usize, folded: usize) {
-    let other = format!("Other ({})", folded.max(1));
+/// destination of their service and app. Returns the destinations they hid.
+fn cap_stage2(stage2: &mut BTreeMap<Key, Acc>, cap: usize) -> BTreeSet<String> {
+    let mut hidden = BTreeSet::new();
     while stage2.len() > cap {
         let smallest = stage2
             .iter()
-            .filter(|(key, _)| key.1 != other)
+            .filter(|(key, _)| key.1 != OTHER_DEST)
             .min_by(|a, b| a.1.value.total_cmp(&b.1.value).then_with(|| a.0.cmp(b.0)))
             .map(|(key, _)| key.clone());
         let Some(acc) = smallest.as_ref().and_then(|key| stage2.remove(key)) else {
-            return;
+            break;
         };
-        let (service, _, owner) = smallest.unwrap_or_default();
+        let (service, dest, owner) = smallest.unwrap_or_default();
+        hidden.insert(dest);
         stage2
-            .entry((service, other.clone(), owner))
+            .entry((service, OTHER_DEST.to_owned(), owner))
             .or_default()
             .merge(&acc);
+    }
+    hidden
+}
+
+/// Give the destination `Other` bands their final `Other (n)` label.
+fn relabel_other(stage2: &mut BTreeMap<Key, Acc>, count: usize) {
+    let label = format!("Other ({count})");
+    let keys: Vec<Key> = stage2
+        .keys()
+        .filter(|key| key.1 == OTHER_DEST)
+        .cloned()
+        .collect();
+    for key in keys {
+        if let Some(acc) = stage2.remove(&key) {
+            let (service, _, owner) = key;
+            stage2
+                .entry((service, label.clone(), owner))
+                .or_default()
+                .merge(&acc);
+        }
     }
 }

@@ -8,7 +8,7 @@ use sweeploom_core::{NetProto, NetState, ProcessKey};
 
 use super::ctx::NetCtx;
 use super::domain;
-use super::flow_filter::Needle;
+use super::flow_filter::Needles;
 use super::flow_history::{FlowKey, FlowRecord};
 use super::flow_tint::state_label;
 
@@ -162,7 +162,7 @@ pub(crate) fn is_loopback_flow(record: &FlowRecord) -> bool {
 
 /// Build the rows of `query` over the records in scope.
 pub(crate) fn build(ctx: &NetCtx, query: &Query) -> RowSet {
-    let needle = Needle::parse(&query.filter);
+    let needle = Needles::parse(&query.filter);
     let mut summary = Summary::default();
     let mut rows = Vec::new();
     for record in ctx.records() {

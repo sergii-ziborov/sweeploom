@@ -6,7 +6,7 @@
 use std::net::{IpAddr, Ipv6Addr};
 
 /// Network name, when this address sits in a range we know.
-pub(super) fn owner(ip: IpAddr) -> Option<&'static str> {
+pub(crate) fn owner(ip: IpAddr) -> Option<&'static str> {
     match ip {
         IpAddr::V4(addr) => v4(u32::from(addr)),
         IpAddr::V6(addr) => v6(&addr.octets()),

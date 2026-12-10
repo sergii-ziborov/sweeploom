@@ -9,7 +9,7 @@ use eframe::egui::{
 };
 
 use super::ctx::NetCtx;
-use super::sankey_layout::{LabelWidths, NODE_W, PAD};
+use super::sankey_layout::{LabelWidths, Layout, NODE_W, PAD};
 use super::sankey_model::{Model, Node};
 use super::sankey_paint::{Edges, Hit, Scene, band_alpha, color_of, push_strip};
 use crate::format::format_bytes;
@@ -174,6 +174,63 @@ fn bars(ui: &Ui, painter: &Painter, scene: &Scene, hover: Option<Hit>) {
     }
 }
 
+/// Height of the clickable strip of an app or destination label.
+const LABEL_H: f32 = 16.0;
+
+/// Rect of the label painted for node `at`, or `Rect::NOTHING` when its bar is
+/// too short to carry one. Hit testing and `labels` both read it, so a click
+/// can only land where text is drawn.
+///
+/// - App: the icon, name and value span of the left gutter.
+/// - Service: the pill.
+/// - Destination: the text right of the bar.
+#[must_use]
+pub(crate) fn label_rect(
+    painter: &Painter,
+    model: &Model,
+    layout: &Layout,
+    at: usize,
+    bytes: bool,
+) -> Rect {
+    if layout.nodes[at].height() < LABEL_MIN {
+        return Rect::NOTHING;
+    }
+    label_geometry(painter, model, layout, at, bytes)
+}
+
+/// Where the label of node `at` goes, whatever the bar height.
+fn label_geometry(
+    painter: &Painter,
+    model: &Model,
+    layout: &Layout,
+    at: usize,
+    bytes: bool,
+) -> Rect {
+    let node = &model.nodes[at];
+    let bar = layout.nodes[at];
+    let mid = bar.center().y;
+    let text = |room: f32| {
+        let value = value_text(node, bytes);
+        galley(
+            painter,
+            &format!("{} \u{00b7} {value}", node.label),
+            Color32::WHITE,
+            room,
+        )
+    };
+    match node.col {
+        0 => Rect::from_min_max(
+            pos2(layout.plot.left(), mid - LABEL_H / 2.0),
+            pos2(bar.left() - 4.0, mid + LABEL_H / 2.0),
+        ),
+        1 => Rect::from_center_size(bar.center(), text(160.0).size() + vec2(14.0, 4.0)),
+        _ => Rect::from_min_size(
+            pos2(bar.right() + 8.0, mid - LABEL_H / 2.0),
+            vec2(text(layout.gutter_r - 18.0).size().x, LABEL_H),
+        ),
+    }
+}
+
 fn labels(ui: &mut Ui, painter: &Painter, scene: &Scene, hover: Option<Hit>, ctx: &NetCtx) {
     let ink = ui.visuals().text_color();
     let muted = theme::muted(ui);
@@ -183,33 +240,25 @@ fn labels(ui: &mut Ui, painter: &Painter, scene: &Scene, hover: Option<Hit>, ctx
         if bar.height() < LABEL_MIN && !lit {
             continue;
         }
-        let value = value_text(node, scene.bytes);
+        let rect = label_geometry(painter, &scene.model, &scene.layout, at, scene.bytes);
+        let text = format!("{} \u{00b7} {}", node.label, value_text(node, scene.bytes));
         match node.col {
             0 => app_label_at(ui, painter, scene, at, (ink, muted), ctx),
             1 => {
-                let text = format!("{} \u{00b7} {value}", node.label);
                 let g = galley(painter, &text, ink, 160.0);
-                let size = g.size() + vec2(14.0, 4.0);
-                let pill = Rect::from_center_size(bar.center(), size);
                 painter.rect(
-                    pill,
+                    rect,
                     CornerRadius::same(8),
                     theme::inset(ui),
                     theme::card_stroke(ui),
                     StrokeKind::Inside,
                 );
-                painter.galley(pill.center() - g.size() / 2.0, g, ink);
+                painter.galley(rect.center() - g.size() / 2.0, g, ink);
             }
             _ => {
-                let room = scene.layout.gutter_r - 18.0;
-                let g = galley(
-                    painter,
-                    &format!("{} \u{00b7} {value}", node.label),
-                    ink,
-                    room,
-                );
+                let g = galley(painter, &text, ink, scene.layout.gutter_r - 18.0);
                 painter.galley(
-                    pos2(bar.right() + 8.0, bar.center().y - g.size().y / 2.0),
+                    pos2(rect.left(), rect.center().y - g.size().y / 2.0),
                     g,
                     ink,
                 );
