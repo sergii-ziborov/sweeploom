@@ -27,6 +27,7 @@ pub fn panel_title(ui: &mut egui::Ui, title: &str) {
 }
 
 /// Inset sub-panel inside a card: subtle fill, optional title, 12 px padding.
+#[allow(dead_code)]
 pub fn panel<R>(
     ui: &mut egui::Ui,
     title: &str,

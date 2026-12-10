@@ -105,6 +105,7 @@ pub fn section_header(ui: &mut egui::Ui, title: &str, hint: &str) {
 }
 
 /// In-page section title.
+#[allow(dead_code)]
 pub fn section_heading(ui: &mut egui::Ui, title: &str) {
     ui.add_space(theme::XS);
     ui.label(RichText::new(title).size(15.5).strong());

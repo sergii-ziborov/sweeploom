@@ -23,8 +23,6 @@ const PANE_KEY: &str = "sweeploom-shot-pane";
 const HEADER_CAP_KEY: &str = "sweeploom-shot-header-cap";
 /// Requested 16:10 window; the OS may keep a larger (zoomed) frame.
 const SIZE: egui::Vec2 = egui::vec2(1374.0, 858.75);
-/// Marker that scrolls the Sessions detail.
-const SCROLL: usize = 99;
 
 struct Shot {
     name: String,
@@ -98,13 +96,6 @@ fn start(app: &SweepLoomApp) -> Option<Tour> {
 /// Width in px the header strip is limited to, for the overflow shot.
 pub fn header_cap(ctx: &egui::Context) -> Option<f32> {
     ctx.data(|data| data.get_temp::<f32>(egui::Id::new(HEADER_CAP_KEY)))
-}
-
-/// Detail scroll offset forced by the tour, if any.
-pub fn scroll(ctx: &egui::Context) -> Option<f32> {
-    ctx.data(|data| data.get_temp::<usize>(egui::Id::new(PANE_KEY)))
-        .filter(|pane| *pane == SCROLL)
-        .map(|_| 430.0)
 }
 
 /// Close the modal, restore the size, then run the shot's setup once.

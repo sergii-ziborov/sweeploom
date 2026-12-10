@@ -7,107 +7,56 @@ use sweeploom_history::{summarize_cpu, summarize_rss};
 use crate::app::SweepLoomApp;
 use crate::format::format_bytes;
 use crate::theme;
-use crate::widgets::Segment;
 
-pub fn draw(app: &SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
+/// The Activity part of a session: CPU and memory trends, then one line each
+/// for the host, the disk and the network.
+pub fn compact(app: &SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
     draw_history(app, ui, session);
+    ui.add_space(theme::SM);
+    let mut lines = Vec::new();
+    let mut host = None;
     if let Some(snapshot) = &app.snapshot {
-        let cores = crate::widgets::cpu_cores::history(ui.ctx());
-        crate::widgets::pair(
-            ui,
-            ("session-host", session.id.0),
-            crate::widgets::panel_frame,
-            |ui| host_memory(ui, session, snapshot),
-            |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Host CPU").size(13.5).strong());
-                    ui.label(
-                        RichText::new(format!("{:.0}%", snapshot.cpu.usage_percent))
-                            .size(13.5)
-                            .strong()
-                            .color(theme::load(ui, snapshot.cpu.usage_percent)),
-                    )
-                    .on_hover_text(super::session_pressure::share_line(
-                        session,
-                        snapshot.memory.used_bytes,
-                        snapshot.memory.total_bytes,
-                        snapshot.cpu.usage_percent,
-                        cores.cores.len(),
-                    ));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        crate::widgets::caption(
-                            ui,
-                            format!("{} · last {} s", cores.summary(), cores.total.len()),
-                        );
-                    });
-                });
-                ui.add_space(theme::SM);
-                crate::widgets::cpu_cores::heat_strip(ui, &cores);
-            },
-        );
+        let memory = snapshot.memory;
+        let available = memory
+            .available_bytes
+            .max(memory.total_bytes.saturating_sub(memory.used_bytes));
+        host = Some(super::session_pressure::share_line(
+            session,
+            memory.used_bytes,
+            memory.total_bytes,
+            snapshot.cpu.usage_percent,
+            crate::widgets::logical_cores(ui.ctx()),
+        ));
+        lines.push((
+            "Host",
+            format!(
+                "CPU {:.0}% · memory {} of {} in use",
+                snapshot.cpu.usage_percent,
+                format_bytes(memory.total_bytes.saturating_sub(available)),
+                format_bytes(memory.total_bytes)
+            ),
+        ));
     }
-    crate::widgets::panel(ui, "Disk & network", |ui| {
-        egui::Grid::new(("session-activity", session.id.0))
-            .num_columns(2)
-            .spacing([theme::LG, 6.0])
-            .show(ui, |ui| {
-                super::session_detail::field(
-                    ui,
-                    "Disk this interval",
-                    format!(
-                        "Read {} · Write {}",
-                        format_bytes(session.disk.read_bytes),
-                        format_bytes(session.disk.write_bytes)
-                    ),
-                );
-                draw_network(ui, session);
-            });
-    });
-}
-
-fn host_memory(
-    ui: &mut egui::Ui,
-    session: &LiveSession,
-    snapshot: &sweeploom_process::ProcessSnapshotSet,
-) {
-    let memory = snapshot.memory;
-    let available = memory
-        .available_bytes
-        .max(memory.total_bytes.saturating_sub(memory.used_bytes));
-    let in_use = memory.total_bytes.saturating_sub(available);
-    let mine = session.rss_bytes.min(in_use);
-    let segments = [
-        Segment {
-            label: "This session".into(),
-            value: mine as f64,
-            detail: format_bytes(session.rss_bytes),
-            color: theme::series(ui, 0),
-        },
-        Segment {
-            label: "Other in use".into(),
-            value: in_use.saturating_sub(mine) as f64,
-            detail: format_bytes(in_use.saturating_sub(mine)),
-            color: theme::series_rest(ui),
-        },
-        Segment {
-            label: "Available".into(),
-            value: available as f64,
-            detail: format_bytes(available),
-            color: theme::inset(ui),
-        },
-    ];
-    crate::widgets::breakdown(
-        ui,
-        "Host memory",
-        &format!(
-            "{} of {}",
-            format_bytes(in_use),
-            format_bytes(memory.total_bytes)
+    lines.push((
+        "Disk",
+        format!(
+            "Read {} · Write {} this interval",
+            format_bytes(session.disk.read_bytes),
+            format_bytes(session.disk.write_bytes)
         ),
-        &segments,
-    );
+    ));
+    lines.push(("Network", network_line(session)));
+    for (name, text) in lines {
+        crate::widgets::row(ui, 20.0, |ui| {
+            ui.add_sized(
+                [72.0, 18.0],
+                egui::Label::new(RichText::new(name).color(theme::muted(ui))),
+            );
+            let tip = host.as_deref().filter(|_| name == "Host").unwrap_or(&text);
+            ui.add(egui::Label::new(&text).truncate()).on_hover_text(tip);
+        });
+    }
 }
-
 fn draw_history(app: &SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
     let mut rings = Vec::with_capacity(session.processes.len());
     for key in &session.processes {
@@ -217,29 +166,22 @@ fn avg_label(value: Option<f32>, logical_cores: usize) -> String {
         .unwrap_or_else(|| "Not enough history".into())
 }
 
-fn draw_network(ui: &mut egui::Ui, session: &LiveSession) {
+fn network_line(session: &LiveSession) -> String {
     let ports = if !session.network.connections_available {
-        "Unavailable on this OS".into()
+        "Unavailable on this OS".to_owned()
     } else if session.network.listening_ports.is_empty() {
-        "None observed".into()
+        "no listening ports observed".to_owned()
     } else {
-        session
-            .network
-            .listening_ports
-            .iter()
-            .map(u16::to_string)
-            .collect::<Vec<_>>()
-            .join(", ")
+        let list: Vec<String> = session.network.listening_ports.iter().map(u16::to_string).collect();
+        format!("listening on {}", list.join(", "))
     };
-    super::session_detail::field(ui, "Listening ports", ports);
-    let traffic = if session.network.byte_rate_available {
+    if session.network.byte_rate_available {
         format!(
-            "Received {} · Sent {} (since observation began)",
+            "{ports} · received {} · sent {}",
             format_bytes(session.network.observed_rx_bytes),
             format_bytes(session.network.observed_tx_bytes)
         )
     } else {
-        "Unavailable on this OS".into()
-    };
-    super::session_detail::field(ui, "TCP traffic", traffic);
+        ports
+    }
 }

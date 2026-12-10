@@ -1,17 +1,13 @@
-//! Setup functions for the screen shots: tab picks, scroll markers and Cleanup panes.
+//! Setup functions for the screen shots: tab picks and Cleanup panes.
 
 use eframe::egui;
 use sweeploom_core::SessionId;
 
 use super::{ShotSpec, TourPicks, none, shot};
 use crate::app::SweepLoomApp;
-use crate::chrome::shots::{PANE_KEY, SCROLL};
+
 use crate::nav::Nav;
 use crate::top_tabs::{NetView, SessionsView, TabKey};
-fn scroll(ctx: &egui::Context, marker: usize) {
-    ctx.data_mut(|data| data.insert_temp(egui::Id::new(PANE_KEY), marker));
-}
-
 pub(super) fn pick(app: &mut SweepLoomApp, key: TabKey) {
     app.nav = match key {
         TabKey::Cleanup(_) => Nav::Cleanup,
@@ -75,14 +71,13 @@ fn sessions_dev(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks
     sessions(app, SessionsView::Dev, picks);
 }
 
-fn sessions_detail(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
+fn sessions_detail(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
     sessions(app, SessionsView::Dev, picks);
     if let Some(id) = app.selected_session {
         let tab = crate::inspect::InspectTab::Overview;
         app.inspect
             .open(crate::inspect::Subject::Session(id), tab, None);
     }
-    scroll(ctx, SCROLL);
 }
 
 fn sessions_all(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {

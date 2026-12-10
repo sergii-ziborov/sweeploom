@@ -6,15 +6,26 @@ use super::facts;
 use super::io_series::{Series, WINDOW_S};
 use crate::theme::{self, Tone};
 use crate::widgets;
+use crate::widgets::fit::Tier;
 
-const HEIGHT: f32 = 72.0;
+/// Plot height per tier.
+fn plot_height(tier: Tier) -> f32 {
+    match tier {
+        Tier::Roomy => 72.0,
+        Tier::Compact => 56.0,
+        Tier::Tight => 40.0,
+    }
+}
 
-/// Title row, legend, peak, and the plot.
-pub(super) fn draw(ui: &mut egui::Ui, series: &Series) {
-    heading(ui, series);
+/// Title row, legend, peak, and the plot. Below the roomiest tier the
+/// explanation moves into a help mark and the "collecting" note into the row.
+pub(super) fn draw(ui: &mut egui::Ui, series: &Series, tier: Tier, note: &str) {
+    heading(ui, series, (tier != Tier::Roomy).then_some(note));
     ui.add_space(theme::XS);
-    let (rect, _) =
-        ui.allocate_exact_size(vec2(ui.available_width(), HEIGHT), egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), plot_height(tier)),
+        egui::Sense::hover(),
+    );
     ui.painter()
         .rect_filled(rect, theme::RADIUS, theme::inset(ui));
     let plot = rect.shrink2(vec2(6.0, 6.0));
@@ -50,7 +61,7 @@ pub(super) fn draw(ui: &mut egui::Ui, series: &Series) {
         plot.bottom(),
         Stroke::new(1.0_f32, theme::card_stroke(ui).color),
     );
-    if series.span < WINDOW_S - 1.0 {
+    if series.span < WINDOW_S - 1.0 && tier == Tier::Roomy {
         ui.add_space(2.0);
         widgets::caption(
             ui,
@@ -62,12 +73,15 @@ pub(super) fn draw(ui: &mut egui::Ui, series: &Series) {
     }
 }
 
-fn heading(ui: &mut egui::Ui, series: &Series) {
-    ui.horizontal(|ui| {
+fn heading(ui: &mut egui::Ui, series: &Series, help: Option<&str>) {
+    widgets::row(ui, 20.0, |ui| {
         ui.spacing_mut().item_spacing.x = theme::SM;
         ui.label(RichText::new("I/O, last 5 min").size(13.5).strong());
         legend(ui, Tone::Info, "read", true);
         legend(ui, Tone::Caution, "write", false);
+        if let Some(help) = help {
+            widgets::info_mark(ui, help);
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if series.peak > 0.0 {
                 widgets::caption(ui, format!("peak {}", facts::rate(f64::from(series.peak))));

@@ -261,23 +261,6 @@ pub fn page(ui: &mut egui::Ui, draw: impl FnOnce(&mut egui::Ui)) {
         });
 }
 
-/// Body of a modal or other fixed rect drawn the same way (Inspector, node
-/// modal). `min` is the smallest size the body is designed for; `at` are the
-/// tier thresholds `[roomy, compact]` on the height of `rect`.
-pub fn fixed(
-    ui: &mut egui::Ui,
-    rect: Rect,
-    min: Vec2,
-    at: [f32; 2],
-    draw: impl FnOnce(&mut egui::Ui, Tier),
-) {
-    let tier = tier_for(rect.height(), at);
-    let body = Rect::from_min_size(rect.min, rect.size().max(min));
-    let mut child = ui.new_child(
-        UiBuilder::new()
-            .max_rect(body)
-            .layout(Layout::top_down(Align::Min)),
-    );
-    child.set_clip_rect(rect.intersect(ui.clip_rect()));
-    draw(&mut child, tier);
-}
+#[path = "widgets_fixed.rs"]
+mod fixed_body;
+pub use fixed_body::{fixed, fixed_scrolled, last_fixed};

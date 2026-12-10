@@ -20,15 +20,6 @@ fn area(tier: Tier) -> f32 {
     }
 }
 
-/// Card height per tier, for budgets and tests: padding 32 plus the content.
-#[cfg(test)]
-pub(super) fn card_height(tier: Tier) -> f32 {
-    match tier {
-        Tier::Tight => 32.0 + area(tier),
-        _ => 32.0 + 20.0 + theme::SM + area(tier),
-    }
-}
-
 /// Title, summary and the bars.
 pub(super) fn card(ui: &mut egui::Ui, cores: &CoreHistory, tier: Tier) {
     let summary = format!("{} · last {} s", cores.summary(), cores.total.len());

@@ -7,6 +7,7 @@ use sweeploom_core::{LiveSession, ProcessKey};
 use crate::app::SweepLoomApp;
 use crate::format::format_bytes;
 use crate::theme;
+use crate::widgets::fit::Tier;
 use crate::widgets::{self, StatTile, TileViz, Tone};
 
 use super::session_actions;
@@ -24,7 +25,9 @@ pub(super) fn body(
     app: &mut SweepLoomApp,
     ui: &mut egui::Ui,
     session: &LiveSession,
+    tier: Tier,
 ) -> Option<ProcessKey> {
+    ui.spacing_mut().item_spacing.y = 0.0;
     {
         let processes = app
             .snapshot
@@ -33,18 +36,29 @@ pub(super) fn body(
             .unwrap_or(&[]);
         let index = ProcessIndex::new(processes);
         let (memory_hold, memory_tip) = super::session_memory::note(session, &index);
-        widgets::stat_row(ui, &stat_tiles(app, session, &index, &memory_hold), 170.0);
+        let cards = stat_tiles(app, session, &index, &memory_hold);
+        stat_row(ui, &cards, tier);
         ui.add_space(theme::XS);
-        widgets::caption(ui, &memory_tip);
-        info::draw_identity(app, ui, session, &index);
+        let note = egui::RichText::new(&memory_tip).size(12.5).color(theme::muted(ui));
+        ui.add(egui::Label::new(note).truncate()).on_hover_text(&memory_tip);
     }
-    ui.add_space(theme::LG);
-    widgets::section_heading(ui, "Activity");
-    session_observe::draw(app, ui, session);
-    let opened = session_members::draw(app, ui, session);
-    ui.add_space(theme::MD);
-    ui.separator();
-    ui.add_space(theme::XS);
+    ui.add_space(theme::SM);
+    let part = part_switch(app, ui, session);
+    ui.add_space(theme::SM);
+    let mut opened = None;
+    widgets::fit::trailing(ui, actions_height(app, session), |ui, _| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        match part {
+            Part::Members => opened = session_members::draw(app, ui, session),
+            Part::Activity => session_observe::compact(app, ui, session),
+            Part::Details => {
+                let processes = super::overview::processes_of(app);
+                let index = ProcessIndex::new(processes);
+                info::draw_identity(app, ui, session, &index);
+            }
+        }
+    });
+    ui.add_space(theme::SM);
     if session.safety.terminate_disabled {
         ui.label(
             egui::RichText::new("Terminate disabled (system-critical).")
@@ -54,6 +68,71 @@ pub(super) fn body(
     session_actions::draw(app, ui, session);
     let _ = session_actions::draw_force(app, ui);
     opened
+}
+
+/// The parts of a session Overview, one shown at a time under the stat row.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Members,
+    Activity,
+    Details,
+}
+
+fn part_switch(app: &SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) -> Part {
+    let key = egui::Id::new("session-part");
+    let mut part = ui.data(|data| data.get_temp::<usize>(key)).unwrap_or(0);
+    let label = format!("Members {}", session.processes.len());
+    let _ = app;
+    widgets::row(ui, 28.0, |ui| {
+        widgets::segmented(
+            ui,
+            &mut part,
+            &[(0, label.as_str()), (1, "Activity"), (2, "Details")],
+        );
+    });
+    ui.data_mut(|data| data.insert_temp(key, part));
+    [Part::Members, Part::Activity, Part::Details][part.min(2)]
+}
+
+/// Room the terminate controls under the part need: the button, and what a
+/// pending confirmation, a warning or a message adds.
+fn actions_height(app: &SweepLoomApp, session: &LiveSession) -> f32 {
+    if session.safety.terminate_disabled {
+        return 28.0;
+    }
+    let mut height = 8.0;
+    if session.kind != sweeploom_core::SessionKind::Browser {
+        height += 28.0;
+    }
+    if app.confirm_terminate {
+        height += 64.0;
+    } else if app.action_message.is_some() {
+        height += 22.0;
+    }
+    if app.pending_force.is_some() {
+        height += 58.0;
+    }
+    if session.project.is_some() {
+        height += 22.0;
+    }
+    height
+}
+
+/// Stat tiles in one row of fixed height.
+fn stat_row(ui: &mut egui::Ui, cards: &[StatTile], tier: Tier) {
+    let height = match tier {
+        Tier::Roomy => 108.0,
+        Tier::Compact => 96.0,
+        Tier::Tight => 76.0,
+    };
+    let gap = theme::MD;
+    let width = ((ui.available_width() - gap * (cards.len() - 1) as f32) / cards.len() as f32).floor();
+    widgets::row(ui, height, |ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        for card in cards {
+            widgets::fit_tile(ui, card, egui::vec2(width, height));
+        }
+    });
 }
 
 /// Stat tiles of a session that has left the sample: the last numbers seen.
