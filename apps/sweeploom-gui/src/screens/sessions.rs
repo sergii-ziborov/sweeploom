@@ -67,7 +67,7 @@ fn sync_board(app: &mut SweepLoomApp) {
         versions: &app.node_versions,
         search: &app.session_search,
         show_all: app.show_all_apps,
-        sort: app.session_sort,
+        sort: app.sorts.session,
         expanded: &app.expanded_sessions,
     };
     app.session_board.ensure(&view);
@@ -122,7 +122,7 @@ fn cursor_keys(
 }
 
 fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let mut sort = app.session_sort;
+    let mut sort = app.sorts.session;
     let before = app.selected_session;
     let mut selected = before;
     if selected.is_some_and(|id| {
@@ -198,7 +198,7 @@ fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         crate::file_icon::note_motion(ui, scrolled.state.offset, scrolled.state.velocity());
     });
     app.planned_keys = planned;
-    app.session_sort = sort;
+    app.sorts.session = sort;
     if let Some(key) = clicks.toggle
         && !app.expanded_sessions.remove(&key)
     {

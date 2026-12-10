@@ -31,6 +31,8 @@ impl SweepLoomApp {
             Dest::Projects => self.native_cleanup.show_projects(),
             Dest::DiskScans => self.history_view = crate::screens::HistoryView::DiskScans,
             Dest::Explorer => self.native_cleanup.show_explorer(),
+            Dest::VaultView(view) => self.vault_view = view,
+            Dest::SettingsView(view) => self.settings_view = view,
             Dest::Screen(_) => {}
         }
     }
@@ -237,14 +239,11 @@ impl SweepLoomApp {
         self.browser
             .tree_ids
             .retain(|id| live_sessions.contains(id));
-        if let Some(handle) = &self.tray {
-            tray::set_meter(
-                handle,
-                &crate::app_tray::meter_title(
-                    snapshot.cpu.usage_percent,
-                    snapshot.memory.used_bytes,
-                ),
-            );
+        if self.tray.is_some() {
+            let (cpu, used) = (snapshot.cpu.usage_percent, snapshot.memory.used_bytes);
+            self.tray_parts
+                .set_meter(Some(crate::app_tray::meter_title(cpu, used)));
+            crate::app_tray::publish(self);
         }
         self.net.ingest(&snapshot);
         let info = SampleInfo {

@@ -18,6 +18,7 @@ fn round_trip_json() {
         tray_meter: true,
         watch_live: false,
         watch_background: true,
+        ..Prefs::default()
     };
     prefs.save(&path);
     let loaded = Prefs::load(&path);

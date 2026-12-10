@@ -21,6 +21,9 @@ members = [
     "crates/sweeploom-autofill",
     "crates/sweeploom-workstation",
     "crates/sweeploom-disks",
+    "crates/sweeploom-devices",
+    "crates/sweeploom-drivesync",
+    "crates/sweeploom-oskit",
     "crates/sweeploom-cli",
     "apps/sweeploom-gui",
 ]
@@ -56,6 +59,9 @@ sweeploom-vault = { path = "crates/sweeploom-vault", version = "0.1.0" }
 sweeploom-autofill = { path = "crates/sweeploom-autofill", version = "0.1.0" }
 sweeploom-workstation = { path = "crates/sweeploom-workstation", version = "0.1.0" }
 sweeploom-disks = { path = "crates/sweeploom-disks", version = "0.1.0" }
+sweeploom-devices = { path = "crates/sweeploom-devices", version = "0.1.0" }
+sweeploom-drivesync = { path = "crates/sweeploom-drivesync", version = "0.1.0" }
+sweeploom-oskit = { path = "crates/sweeploom-oskit", version = "0.1.0" }
 
 weavatrix-scan = { version = "0.5.3", default-features = false }
 weavatrix-git = { version = "0.3.4", default-features = false }
@@ -68,6 +74,7 @@ crossbeam-channel = "0.5.15"
 libc = "0.2.177"
 toml = "1.0.6"
 etcetera = "0.11.0"
+uuid = { version = "1.26.1", features = ["v4", "serde"] }
 
 eframe = { version = "0.33.3", default-features = false, features = ["glow", "persistence", "accesskit", "x11", "wayland"] }
 egui = "0.33.3"

@@ -83,11 +83,42 @@ impl SweepLoomApp {
 }
 
 fn publish_meter(app: &mut crate::app::SweepLoomApp) {
-    let (Some(sampler), Some(handle)) = (app.sampler.as_mut(), &app.tray) else {
+    let (Some(sampler), true) = (app.sampler.as_mut(), app.tray.is_some()) else {
         return;
     };
     let (cpu, memory) = sampler.quiet_meter();
-    crate::tray::set_meter(handle, &meter_title(cpu, memory.used_bytes));
+    app.tray_parts
+        .set_meter(Some(meter_title(cpu, memory.used_bytes)));
+    publish(app);
+}
+
+/// Write the tooltip parts that changed. P0 keeps today's text for each part; package C replaces
+/// this with the composer that joins every part (D.5).
+pub(crate) fn publish(app: &mut crate::app::SweepLoomApp) {
+    use crate::app_tray_parts::{Part, watch_text};
+    let changed = app.tray_parts.take_changed();
+    let Some(handle) = &app.tray else {
+        return;
+    };
+    let parts = &app.tray_parts;
+    for part in changed {
+        match part {
+            Part::Meter => {
+                if let Some(text) = &parts.meter {
+                    tray::set_meter(handle, text);
+                }
+            }
+            Part::Watch => tray::set_tooltip(handle, &watch_text(parts.watch_new)),
+            Part::FillHotkey => {
+                let text = parts.fill_hotkey.as_deref().map_or_else(
+                    || "SweepLoom".to_owned(),
+                    |label| format!("SweepLoom - Quick fill: {label}"),
+                );
+                tray::set_tooltip(handle, &text);
+            }
+            Part::Sync | Part::Vault => {}
+        }
+    }
 }
 
 /// Menu-bar label: machine CPU share and RAM in use.

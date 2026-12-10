@@ -1,0 +1,24 @@
+[package]
+name = "sweeploom-drivesync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Folder sync engine for removable drives: plan, run, archive. No GUI, no FFI"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+sha2 = "0.10.9"
+uuid = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

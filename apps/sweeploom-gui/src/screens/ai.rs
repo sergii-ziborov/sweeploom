@@ -48,7 +48,7 @@ pub fn ui_ai(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 }
 
 fn draw_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let mut sort = app.ai_sort;
+    let mut sort = app.sorts.ai;
     let group = app.ai_group;
     let collapsed = app.collapsed_ai_groups.clone();
     let mut toggle = None;
@@ -118,7 +118,7 @@ fn draw_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 });
             });
     }
-    app.ai_sort = sort;
+    app.sorts.ai = sort;
     if let Some(action) = action {
         app.path_action(action);
     }

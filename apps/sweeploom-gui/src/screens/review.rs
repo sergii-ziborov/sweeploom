@@ -35,7 +35,7 @@ pub fn ui_review(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         if widgets::input_group(
             ui,
             "Free up",
-            Some((&mut app.free_gb, "GB")),
+            Some((&mut app.targets.free_gb, "GB")),
             "Select",
             "Select the cheapest auto-eligible rows until this many GB",
         ) {
@@ -104,7 +104,7 @@ fn can_auto_select(row: &ReviewRow) -> bool {
 }
 
 fn draw_review_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let mut sort = app.review_sort;
+    let mut sort = app.sorts.review;
     let order = review_order(&app.review, sort);
     let selectable = app.review.iter().filter(|row| can_select(row)).count();
     let chosen = app
@@ -159,7 +159,7 @@ fn draw_review_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 );
             });
         });
-    app.review_sort = sort;
+    app.sorts.review = sort;
     if let Some(action) = action {
         app.path_action(action);
     }

@@ -87,7 +87,7 @@ fn activity(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         return;
     }
     sync_board(app);
-    let mut sort = app.history_sort;
+    let mut sort = app.sorts.history;
     let mut open = None;
     let mut toggle = None;
     draw_table(
@@ -97,7 +97,7 @@ fn activity(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         &mut open,
         &mut toggle,
     );
-    app.history_sort = sort;
+    app.sorts.history = sort;
     if let Some(key) = toggle
         && !app.expanded_history.remove(&key)
     {
@@ -118,7 +118,7 @@ fn sync_board(app: &mut SweepLoomApp) {
         processes: snapshot.processes.as_slice(),
         history: &app.history,
         sessions: &app.sessions,
-        sort: app.history_sort,
+        sort: app.sorts.history,
         expanded: &app.expanded_history,
     };
     app.history_board.ensure(&view);

@@ -17,6 +17,10 @@ pub(super) mod list;
 
 /// Encrypted folder, tokens, and fast-forward pins.
 pub fn ui_vault(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    if app.vault_view == crate::top_tabs::VaultView::Sync && !crate::edition::STORE {
+        crate::drives::ui(app, ui);
+        return;
+    }
     app.vault.load_saved();
     if app.vault.poll() {
         ui.ctx().request_repaint_after(Duration::from_millis(200));

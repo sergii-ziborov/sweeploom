@@ -23,7 +23,6 @@ use crate::nav::Nav;
 use crate::prefs::Prefs;
 use crate::scan_job::{RebuildMsg, ScanMsg};
 use crate::screens::{AiGroup, BrowserUi, ProjectCard, ProjectGroup};
-use crate::sort::Sort;
 use crate::theme;
 use crate::tray::{self, TrayIconHandle};
 
@@ -53,27 +52,22 @@ pub struct SweepLoomApp {
     pub(crate) group_raw: bool,
     pub(crate) session_search: String,
     pub(crate) show_all_apps: bool,
-    pub(crate) session_sort: Sort,
-    pub(crate) review_sort: Sort,
-    pub(crate) project_sort: Sort,
+    /// Sort of every table with a clickable header.
+    pub(crate) sorts: crate::app_inputs::Sorts,
     pub(crate) project_group: ProjectGroup,
     pub(crate) collapsed_project_groups: HashSet<String>,
     pub(crate) project_cards: Vec<ProjectCard>,
     pub(crate) project_card_stamp: u64,
     pub(crate) project_sizes: crate::project_sizes::ProjectSizes,
-    pub(crate) ai_sort: Sort,
     pub(crate) ai_group: AiGroup,
     pub(crate) collapsed_ai_groups: HashSet<String>,
     pub(crate) expanded_history: HashSet<String>,
     pub(crate) expanded_sessions: HashSet<String>,
-    pub(crate) explorer_sort: Sort,
     pub(crate) selected_explorer: HashSet<PathBuf>,
     pub(crate) selected_projects: HashSet<PathBuf>,
     pub(crate) native_cleanup: crate::native_cleanup::NativeCleanup,
     pub(crate) disk_actions: crate::disk_actions::DiskActions,
     pub(crate) expanded_explorer: HashSet<String>,
-    pub(crate) process_sort: Sort,
-    pub(crate) history_sort: Sort,
     pub(crate) history: HistoryStore,
     pub(crate) history_board: crate::screens::HistoryBoard,
     pub(crate) inventory: Option<InventoryReport>,
@@ -94,9 +88,8 @@ pub struct SweepLoomApp {
     pub(crate) review: Vec<ReviewRow>,
     pub(crate) last_receipt: Option<Receipt>,
     pub(crate) last_cleanup_summary: Option<String>,
-    pub(crate) free_gb: String,
-    pub(crate) free_ram_gb: String,
-    pub(crate) reduce_cpu: String,
+    /// Text boxes of the free-this-much planners.
+    pub(crate) targets: crate::app_inputs::Targets,
     pub(crate) planned_keys: HashSet<ProcessKey>,
     pub(crate) helper_keys: HashSet<ProcessKey>,
     pub(crate) confirm_planned: bool,
@@ -136,6 +129,17 @@ pub struct SweepLoomApp {
     pub(crate) watch: crate::watch::Watch,
     pub(crate) settings_view: crate::top_tabs::SettingsView,
     pub(crate) disks: crate::disks::DisksScreen,
+    /// Drive Sync, key drives and lock on removal.
+    pub(crate) drives: crate::drives::Drives,
+    /// The tray panel.
+    #[allow(dead_code)] // Read by the tray panel (package C).
+    pub(crate) tray_panel: crate::tray_panel::TrayPanel,
+    /// Vault tab showing.
+    pub(crate) vault_view: crate::top_tabs::VaultView,
+    /// The parts of the tray tooltip.
+    pub(crate) tray_parts: crate::app_tray_parts::TrayParts,
+    /// The main window's HWND (Windows), set on the first frame.
+    pub(crate) main_hwnd: Option<isize>,
 }
 
 impl SweepLoomApp {
@@ -185,9 +189,15 @@ impl eframe::App for SweepLoomApp {
         self.scan_history.flush();
         self.watch.flush();
         crate::disks::on_exit(self);
+        if self.prefs.vault.vault_lock_on_quit {
+            self.vault.lock_now(crate::screens::LockReason::Quit);
+        }
     }
 
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if self.main_hwnd.is_none() {
+            self.main_hwnd = crate::app_hwnd::hwnd_of(frame);
+        }
         self.scan_history.poll_save();
         self.ensure_tray();
         if self.start_hidden {
@@ -195,8 +205,12 @@ impl eframe::App for SweepLoomApp {
             self.enter_background(ctx);
         }
         self.handle_tray(ctx);
+        self.drives.frame(ctx, &self.prefs);
+        let signals = self.drives.take_vault_events();
+        self.vault.tick(ctx, &self.prefs, signals);
         // Before the hidden early return: the hotkey works with the window hidden.
         self.quick_fill_frame(ctx);
+        crate::tray_panel::frame(self, ctx);
         if self.stay_background(ctx) {
             self.poll_live(ctx);
             self.poll_native();

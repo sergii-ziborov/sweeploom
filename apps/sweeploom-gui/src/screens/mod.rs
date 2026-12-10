@@ -43,11 +43,14 @@ mod sessions_tabs;
 mod settings;
 mod settings_about;
 mod settings_tabs;
+mod settings_vault;
 #[path = "../cleanup_ios_session.rs"]
 mod simulator;
 mod storage;
 mod vault;
+mod vault_clip;
 mod vault_logins;
+mod vault_tabs;
 mod vault_work;
 
 pub use advisories::{AdvisoryState, ui_advisories};
@@ -67,9 +70,11 @@ pub use review::ui_review;
 pub(crate) use session_board::SessionBoard;
 pub use sessions::ui_sessions;
 pub use settings::ui_settings;
+pub(crate) use settings_vault::settings_vault;
 pub use storage::ui_storage;
 pub use vault::ui_vault;
-pub(crate) use vault_work::ClipHold;
+pub(crate) use vault_clip::ClipHold;
+pub(crate) use vault_tabs::{vault_pick_tab, vault_top_tabs};
 pub use vault_work::VaultScreen;
 #[allow(unused_imports)]
 pub(crate) use {
@@ -83,6 +88,7 @@ pub(crate) use {
     },
     sessions_tabs::{pick_tab as sessions_pick_tab, top_tabs as sessions_top_tabs},
     settings_tabs::{pick_tab as settings_pick_tab, top_tabs as settings_top_tabs},
+    vault_work::{LockReason, UnreadableKind, VaultFake, VaultStatus},
 };
 
 #[cfg(test)]

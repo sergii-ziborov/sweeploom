@@ -224,3 +224,30 @@ fn the_strip_renders_headless_for_every_screen() {
     app.nav = Nav::Cleanup;
     assert_eq!(render(&app, 200.0, true), None);
 }
+
+#[test]
+fn the_six_settings_tabs_never_fold_into_a_menu_at_the_minimum_window() {
+    let mut app = crate::app::for_tests();
+    app.nav = Nav::Settings;
+    let header = crate::top_tabs::declare(&app);
+    assert_eq!(header.tabs.len(), if crate::edition::STORE { 5 } else { 6 });
+    let tabs: Vec<TabW> = header
+        .tabs
+        .iter()
+        .map(|tab| TabW {
+            label: tab.label.len() as f32 * 7.0,
+            badge: 0.0,
+        })
+        .collect();
+    for selected in 0..header.tabs.len() {
+        let widths = TabWidths {
+            tabs: Vec::clone(&tabs),
+            selected,
+        };
+        let chosen = mode(&widths, 880.0);
+        assert!(
+            !matches!(chosen, Fit::Overflow(_)),
+            "selected {selected}: {chosen:?}"
+        );
+    }
+}

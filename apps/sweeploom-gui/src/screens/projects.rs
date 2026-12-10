@@ -72,12 +72,12 @@ pub fn ui_projects(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         .small()
         .color(theme::muted(ui)),
     );
-    sort_cards(&mut app.project_cards, app.project_sort);
+    sort_cards(&mut app.project_cards, app.sorts.project);
     draw_table(app, ui);
 }
 
 fn draw_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let mut sort = app.project_sort;
+    let mut sort = app.sorts.project;
     let group = app.project_group;
     let lines = table_lines(
         &app.project_cards,
@@ -151,7 +151,7 @@ fn draw_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 },
             );
         });
-    app.project_sort = sort;
+    app.sorts.project = sort;
     app.selected_projects = selection;
     if let Some(key) = toggle
         && !app.collapsed_project_groups.remove(&key)

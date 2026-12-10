@@ -44,6 +44,10 @@ sweeploom-autofill = { workspace = true }
 zeroize = { version = "1.8.2", features = ["alloc"] }
 sweeploom-workstation = { workspace = true }
 sweeploom-disks = { workspace = true }
+sweeploom-devices = { workspace = true, features = ["real-lock"] }
+sweeploom-drivesync = { workspace = true }
+sweeploom-oskit = { workspace = true, features = ["ui"] }
+raw-window-handle = "0.6"
 weavatrix-git = { workspace = true, optional = true }
 crossbeam-channel = { workspace = true }
 eframe = { workspace = true }
@@ -61,3 +65,6 @@ windows-registry = "0.6"
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon = { version = "0.24", default-features = false }
 global-hotkey = { version = "0.11", default-features = false }
+
+[dev-dependencies]
+sweeploom-devices = { workspace = true, features = ["fake"] }

@@ -30,7 +30,7 @@ pub fn ui_settings(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         ui.vertical(|ui| {
             ui.set_width(width);
             ui.spacing_mut().item_spacing.y = if tier == Tier::Tight { 3.0 } else { 8.0 };
-            match app.settings_view {
+            match super::settings_tabs::shown(app.settings_view) {
                 SettingsView::Appearance => {
                     panes::appearance(app, ui, tier);
                     panes::power(app, ui, tier);
@@ -40,6 +40,8 @@ pub fn ui_settings(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                     panes::background(app, ui, tier);
                 }
                 SettingsView::QuickFill => fill::section(app, ui, tier),
+                SettingsView::Vault => super::settings_vault(app, ui, tier),
+                SettingsView::DriveSync => crate::drives::settings(app, ui, tier),
                 SettingsView::About => {
                     panes::about(app, ui, tier);
                     super::settings_about::edition(ui);

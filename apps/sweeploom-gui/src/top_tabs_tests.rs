@@ -2,9 +2,10 @@ use super::*;
 use crate::native_cleanup::Pane;
 use crate::nav::Dest;
 
-const TABBED: [Nav; 8] = [
+const TABBED: [Nav; 9] = [
     Nav::Cleanup,
     Nav::Disks,
+    Nav::Vault,
     Nav::History,
     Nav::Sessions,
     Nav::Network,
@@ -77,7 +78,7 @@ fn explorer_is_a_cleanup_tab_and_deep_links_land_on_it() {
 
 #[test]
 fn tabless_screens_give_a_title_and_help() {
-    for nav in [Nav::Overview, Nav::Ai, Nav::Vault] {
+    for nav in [Nav::Overview, Nav::Ai] {
         let mut app = crate::app::for_tests();
         app.nav = nav;
         let header = declare(&app);
@@ -142,7 +143,7 @@ fn watch_and_settings_declare_their_tabs_and_help() {
     }
     app.nav = Nav::Settings;
     let header = declare(&app);
-    assert_eq!(header.tabs.len(), 4);
+    assert_eq!(header.tabs.len(), if crate::edition::STORE { 5 } else { 6 });
     assert_eq!(
         header.selected,
         Some(TabKey::Settings(SettingsView::Appearance))
@@ -151,4 +152,45 @@ fn watch_and_settings_declare_their_tabs_and_help() {
     assert_eq!(app.settings_view, SettingsView::About);
     cycle(&mut app, true);
     assert_eq!(app.settings_view, SettingsView::Appearance);
+}
+
+#[test]
+fn vault_declares_items_drive_sync_and_pins_and_deep_links_land_on_them() {
+    use crate::top_tabs::VaultView;
+    let mut app = crate::app::for_tests();
+    app.nav = Nav::Vault;
+    let header = declare(&app);
+    let labels: Vec<_> = header.tabs.iter().map(|tab| tab.label).collect();
+    if crate::edition::STORE {
+        assert_eq!(labels, ["Items", "Pins"]);
+    } else {
+        assert_eq!(labels, ["Items", "Drive Sync", "Pins"]);
+    }
+    assert_eq!(header.selected, Some(TabKey::Vault(VaultView::Items)));
+    app.go(Dest::VaultView(VaultView::Pins));
+    assert_eq!(app.nav, Nav::Vault);
+    assert_eq!(declare(&app).selected, Some(TabKey::Vault(VaultView::Pins)));
+    assert!(declare(&app).help.starts_with("Pinned repository"));
+    if !crate::edition::STORE {
+        pick(&mut app, TabKey::Vault(VaultView::Sync));
+        assert!(declare(&app).help.starts_with("Copies chosen folders"));
+    }
+}
+
+#[test]
+fn settings_deep_links_open_the_vault_and_drive_sync_tabs() {
+    let mut app = crate::app::for_tests();
+    app.go(Dest::SettingsView(SettingsView::Vault));
+    assert_eq!(app.nav, Nav::Settings);
+    assert_eq!(
+        declare(&app).selected,
+        Some(TabKey::Settings(SettingsView::Vault))
+    );
+    app.go(Dest::SettingsView(SettingsView::DriveSync));
+    let want = if crate::edition::STORE {
+        SettingsView::Appearance
+    } else {
+        SettingsView::DriveSync
+    };
+    assert_eq!(declare(&app).selected, Some(TabKey::Settings(want)));
 }

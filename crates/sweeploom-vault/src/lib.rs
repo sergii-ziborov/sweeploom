@@ -11,30 +11,53 @@
 mod consent;
 mod crypto;
 mod files;
+mod generate;
+mod hello_slot;
+mod import_csv;
+mod items;
+mod items_ops;
 mod login;
 mod passkey;
 mod pins;
 mod prf_sheet;
+mod seal;
 mod session;
+mod session_v2;
 mod snap;
 mod snap_plan;
 mod snap_tree;
 mod store;
+mod strength;
+mod totp;
 
 pub use consent::{Pending, approve, deny, pending, submit, wait};
 pub use crypto::KdfParams;
+pub use generate::{GenSpec, WordSpec, generate, passphrase};
+pub use hello_slot::{HelloView, bind_hello, hello_slot, unbind_hello, unlock_hello};
+pub use import_csv::{ColumnMap, CsvSource, ImportRow, RowStatus, classify, import, parse_csv};
+pub use items::{
+    Category, Field, FieldKind, FieldMeta, Health, Item, ItemDraft, ItemSummary, PastSecret, Saved,
+};
+pub use items_ops::{
+    Rotated, change_passphrase, check_structure, field_secret, item, purge_item, purge_trash,
+    restore_item, save_item, set_favorite, summaries, trash_item, vault_id, verify_opens_bytes,
+};
 pub use login::{
     Login, LoginInput, LoginView, add_login_target, login, logins, put_login, remove_item,
 };
 pub use pins::{PinView, SyncBatch, format_report, list_pins, store_pin, sync_pins};
 pub use prf_sheet::{PrfOverride, bind_platform_prf, set_prf_override, unlock_platform_prf};
+pub use seal::{PlainSeal, SessionSeal};
 pub use session::{Layout, set_app_data_override};
+pub use session_v2::SessionInfo;
 pub use snap::{SyncReport, drain_outbox, enqueue, set_pin, sync_repo};
 pub use store::{
     Dek, ItemView, PasskeyCreated, PrfView, UNLOCK_RP, bind_prf, create, create_passkey,
     create_with, items, new_prf_salt, prf_view, put_token, sign_passkey, token, unlock, unlock_prf,
     vault_file,
 };
+pub use strength::{Strength, strength};
+pub use totp::{TotpAlgo, TotpSpec, parse_totp, totp_code, totp_now};
 
 /// Vault error. Decrypt failures share one message.
 #[derive(Debug, thiserror::Error)]
@@ -75,6 +98,26 @@ pub enum Error {
     /// Filesystem failure.
     #[error("{0}")]
     Io(#[from] std::io::Error),
+    /// The vault was saved by a newer SweepLoom.
+    #[error("This vault was saved by a newer SweepLoom. Update SweepLoom to open it.")]
+    Newer,
+    /// The item or the file changed since it was read; nothing was written.
+    #[error("This item changed elsewhere. Your edits are kept; review and save again.")]
+    Changed,
+    /// Another SweepLoom process holds the vault lock.
+    #[error("The vault is being saved by another SweepLoom process. Try again.")]
+    Busy,
+    /// The session ran past its idle limit.
+    #[error("vault session expired")]
+    Expired,
+    /// The decrypted body did not parse. Only the position is reported, never the content.
+    #[error("vault body format error at line {line}, column {column}")]
+    BodyFormat {
+        /// Line in the body, 1-based.
+        line: usize,
+        /// Column in the line, 1-based.
+        column: usize,
+    },
 }
 
 /// Result alias.

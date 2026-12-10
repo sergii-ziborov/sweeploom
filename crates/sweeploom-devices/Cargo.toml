@@ -1,0 +1,51 @@
+[package]
+name = "sweeploom-devices"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Device and session events, per-volume identity and the workstation lock"
+
+# Workspace rust.unsafe_code is forbid and cannot be overridden. This crate is the FFI
+# surface for the hidden event window, volume identity and the lock call.
+[lints.rust]
+unsafe_code = "allow"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = "allow"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+undocumented_unsafe_blocks = "warn"
+
+[features]
+default = []
+# Compiles `lock_workstation`. Never on in tests; until package B2 it is a stub that does nothing.
+real-lock = []
+# Scripted device events and identities for tests of the callers.
+fake = []
+
+[dependencies]
+crossbeam-channel = { workspace = true }
+thiserror = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Power",
+    "Win32_System_Threading",
+    "Win32_System_Shutdown",
+    "Win32_System_LibraryLoader",
+] }

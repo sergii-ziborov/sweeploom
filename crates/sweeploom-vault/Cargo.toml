@@ -25,3 +25,6 @@ sha2 = "0.10.9"
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 zeroize = { version = "1.8.2", features = ["derive", "alloc"] }
+hmac = "0.12"
+sha1 = "0.10"
+uuid = { workspace = true }

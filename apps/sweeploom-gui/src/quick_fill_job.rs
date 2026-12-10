@@ -22,6 +22,8 @@ pub(crate) struct Request {
     pub title: Option<String>,
     /// Copy the password instead of typing.
     pub copy: bool,
+    /// Seconds the copied password stays on the clipboard (`vault_clip_s`).
+    pub clip_s: u32,
     /// Rule to add to the login once it worked.
     pub remember: Option<String>,
     /// Wait before typing so the picker can close and return focus.
@@ -93,7 +95,7 @@ fn run(request: &Request) -> Result<Finished, String> {
         .ok_or("The vault is locked.")?;
     let login = sweeploom_vault::login(&folder, &dek, &request.name).map_err(text)?;
     let finished = if request.copy {
-        Finished::Copied(ClipHold::copy(&login.password)?)
+        Finished::Copied(ClipHold::copy(&login.password, request.clip_s)?)
     } else {
         type_login(request, &login)?;
         Finished::Typed

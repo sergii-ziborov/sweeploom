@@ -1,6 +1,6 @@
-//! Secret clipboard. The text is cleared after 30 seconds if it is still there.
+//! Secret clipboard. The text is cleared after the hold time if it is still there.
 //! Passkey private keys are never copied. The secret is not written into the note.
-//! Vault tokens and Quick fill passwords share [`Hold`].
+//! Vault tokens and Quick fill passwords share [`ClipHold`].
 
 use std::time::{Duration, Instant};
 
@@ -9,27 +9,28 @@ use zeroize::Zeroizing;
 
 use super::VaultScreen;
 
-const CLEAR_AFTER: Duration = Duration::from_secs(30);
+/// Hold time of the screen's own copies until the Vault pages read `vault_clip_s` (package A3).
+const SCREEN_SECS: u32 = 30;
 
 /// A secret on the clipboard and the moment it should be cleared.
-pub(crate) struct Hold {
+pub(crate) struct ClipHold {
     secret: Zeroizing<String>,
     until: Instant,
 }
 
-impl Hold {
-    /// Put `secret` on the clipboard and start the 30 second timer.
-    pub(crate) fn copy(secret: &str) -> Result<Self, String> {
+impl ClipHold {
+    /// Put `text` on the clipboard and start a timer of `secs` seconds (`vault_clip_s`).
+    pub(crate) fn copy(text: &str, secs: u32) -> Result<Self, String> {
         let mut board =
             arboard::Clipboard::new().map_err(|_| "Could not use the clipboard.".to_owned())?;
-        set_secret(&mut board, secret).map_err(|_| "Could not use the clipboard.".to_owned())?;
+        set_secret(&mut board, text).map_err(|_| "Could not use the clipboard.".to_owned())?;
         Ok(Self {
-            secret: Zeroizing::new(secret.to_owned()),
-            until: Instant::now() + CLEAR_AFTER,
+            secret: Zeroizing::new(text.to_owned()),
+            until: Instant::now() + Duration::from_secs(u64::from(secs)),
         })
     }
 
-    /// True once the 30 seconds are over.
+    /// True once the hold time is over.
     pub(crate) fn due(&self) -> bool {
         Instant::now() >= self.until
     }
@@ -42,6 +43,12 @@ impl Hold {
     /// Clear the clipboard if it still holds this secret. False when it changed.
     pub(crate) fn release(self) -> bool {
         clear_if_same(&self.secret)
+    }
+
+    /// Clear the clipboard if it still holds this secret, and forget it.
+    #[allow(dead_code)] // Frozen API (P0); package A3 calls it.
+    pub(crate) fn clear(self) {
+        let _ = self.release();
     }
 }
 
@@ -76,7 +83,7 @@ fn copy_with(
             return;
         }
     };
-    match Hold::copy(&secret) {
+    match ClipHold::copy(&secret, SCREEN_SECS) {
         Ok(hold) => {
             screen.clip = Some(hold);
             screen.error = None;
@@ -87,7 +94,7 @@ fn copy_with(
 }
 
 pub(super) fn poll(screen: &mut VaultScreen) {
-    if !screen.clip.as_ref().is_some_and(Hold::due) {
+    if !screen.clip.as_ref().is_some_and(ClipHold::due) {
         return;
     }
     let Some(hold) = screen.clip.take() else {

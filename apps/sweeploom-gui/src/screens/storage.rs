@@ -44,7 +44,7 @@ pub fn ui_storage(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 }
 
 fn folder_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let mut sort = app.explorer_sort;
+    let mut sort = app.sorts.explorer;
     let expanded = app.expanded_explorer.clone();
     let lines = {
         let Some(report) = &app.inventory else {
@@ -127,7 +127,7 @@ fn folder_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 crate::disk_actions::menu(&row.response(), &line.path, &mut action, true);
             });
         });
-    app.explorer_sort = sort;
+    app.sorts.explorer = sort;
     app.selected_explorer = selection;
     if let Some(action) = action {
         app.path_action(action);

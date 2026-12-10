@@ -1,0 +1,62 @@
+[package]
+name = "sweeploom-oskit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+publish = true
+description = "Small OS bridges for SweepLoom: DPAPI, Windows Hello, folder picker, capture exclusion and popup placement"
+readme = "README.md"
+keywords = ["dpapi", "windows-hello", "windows"]
+categories = ["os::windows-apis"]
+
+# Workspace rust.unsafe_code is forbid and cannot be overridden. This crate is the FFI
+# surface for DPAPI, Windows Hello and window helpers.
+[lints.rust]
+unsafe_code = "allow"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = "allow"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+undocumented_unsafe_blocks = "warn"
+
+[features]
+default = ["dpapi"]
+# DPAPI session sealing. The published command-line tool uses only this.
+dpapi = []
+# Windows Hello, folder picker, capture exclusion, window and monitor helpers.
+ui = [
+    "dep:windows",
+    "windows-sys/Win32_UI_WindowsAndMessaging",
+    "windows-sys/Win32_Graphics_Dwm",
+    "windows-sys/Win32_Graphics_Gdi",
+    "windows-sys/Win32_UI_HiDpi",
+    "windows-sys/Win32_UI_Input_KeyboardAndMouse",
+]
+
+[dependencies]
+crossbeam-channel = { workspace = true }
+zeroize = { version = "1.8.2", features = ["alloc"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_System_Memory",
+] }
+windows = { version = "0.61", optional = true, features = [
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_System_Com",
+    "Security_Credentials",
+    "Foundation",
+    "Storage_Streams",
+    "Security_Cryptography",
+] }

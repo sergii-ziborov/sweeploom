@@ -21,6 +21,10 @@ pub(super) struct Fake {
     pub watch: bool,
     /// The fake machine of the Disks screen: two disks, health, maps and a fake runner.
     pub disks: bool,
+    /// Fake vault items; no session or vault file is read.
+    pub vault: bool,
+    /// Fake drives for Drive Sync and the tray panel; no device is touched.
+    pub sync: bool,
 }
 
 impl Fake {
@@ -37,6 +41,8 @@ impl Fake {
             trash: has("trash"),
             watch: has("watch"),
             disks: has("disks"),
+            vault: has("vault"),
+            sync: has("sync"),
         }
     }
 }
@@ -104,6 +110,8 @@ mod tests {
                 trash: false,
                 watch: false,
                 disks: false,
+                vault: false,
+                sync: false,
             }
         );
         assert_eq!(
@@ -114,12 +122,17 @@ mod tests {
                 trash: false,
                 watch: false,
                 disks: false,
+                vault: false,
+                sync: false,
             }
         );
         assert!(Fake::parse("trash").trash && !Fake::parse("trash").net);
         assert!(Fake::parse("watch").watch && !Fake::parse("watch").net);
         assert!(Fake::parse("disks").disks && !Fake::parse("disks").disk);
         assert!(Fake::parse("disk").disk && !Fake::parse("disk").disks);
+        assert!(Fake::parse("vault").vault && !Fake::parse("vault").sync);
+        assert!(Fake::parse("sync").sync && !Fake::parse("sync").vault);
+        assert!(Fake::parse("net,disk,disks,watch,vault,sync").sync);
         assert_eq!(Fake::parse("network"), Fake::default());
     }
 }

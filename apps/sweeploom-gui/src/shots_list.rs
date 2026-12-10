@@ -15,6 +15,12 @@ mod layout;
 mod node;
 #[path = "shots_setup.rs"]
 mod setup;
+#[path = "shots_sync.rs"]
+mod sync;
+#[path = "shots_tray.rs"]
+mod tray;
+#[path = "shots_vault.rs"]
+mod vault;
 #[path = "shots_watch.rs"]
 mod watch;
 
@@ -96,10 +102,10 @@ pub(super) fn table() -> Vec<ShotSpec> {
     all.extend(layout::list());
     all.extend(node::list());
     all.extend(watch::list());
-    all.extend([
-        shot("vault", Nav::Vault, none, 3, true),
-        shot("ai", Nav::Ai, none, 60, true),
-    ]);
+    all.extend(vault::list());
+    all.extend(sync::list());
+    all.extend(tray::list());
+    all.extend([shot("ai", Nav::Ai, none, 60, true)]);
     all
 }
 #[cfg(test)]
@@ -122,11 +128,16 @@ mod tests {
                 || spec.name.starts_with("disks-op-")
                 || spec.name.starts_with("disks-layout")
                 || spec.name.starts_with("disks-health")
+                || spec.name.starts_with("sync-")
+                || spec.name.starts_with("tray-panel")
                 || (spec.name.starts_with("watch-") && !spec.name.starts_with("watch-store"))
                 || matches!(
                     spec.name,
                     "disks-drives-hdd"
                         | "disks-drives-free"
+                        | "vault-hello"
+                        | "vault-approval"
+                        | "settings-drive-sync"
                         | "cleanup-docker"
                         | "cleanup-docker-880"
                         | "cleanup-ios"

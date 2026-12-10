@@ -12,7 +12,7 @@ pub fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let Some(snapshot) = &app.snapshot else {
         return;
     };
-    let mut sort = app.process_sort;
+    let mut sort = app.sorts.process;
     let mut order: Vec<usize> = (0..snapshot.processes.len()).collect();
     order.sort_by(|&left, &right| {
         let a = &snapshot.processes[left];
@@ -82,7 +82,7 @@ pub fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 }
             });
         });
-    app.process_sort = sort;
+    app.sorts.process = sort;
     if let Some((key, focus)) = opened {
         app.inspect.open(
             crate::inspect::Subject::Process(key),

@@ -69,14 +69,8 @@ pub(crate) fn light(app: &mut SweepLoomApp, snapshot: ProcessSnapshotSet, kind: 
 }
 
 /// Tray tooltip text for `n` new Medium and High alerts.
-#[must_use]
-pub(crate) fn tray_text(n: usize) -> String {
-    match n {
-        0 => "SweepLoom".to_owned(),
-        1 => "SweepLoom: 1 new Watch alert".to_owned(),
-        n => format!("SweepLoom: {n} new Watch alerts"),
-    }
-}
+#[cfg(test)]
+pub(crate) use crate::app_tray_parts::watch_text as tray_text;
 
 impl SweepLoomApp {
     /// Hidden in the tray: Watch runs only when `watch_background` is on.
@@ -96,10 +90,12 @@ impl SweepLoomApp {
             inspector_open: false,
         };
         self.watch.tick(None, SystemTime::now(), gate);
-        if let (Some(handle), Some(n)) = (&self.tray, self.watch.tray_changed())
+        if self.tray.is_some()
+            && let Some(n) = self.watch.tray_changed()
             && (n > 0 || !self.prefs.tray_meter)
         {
-            crate::tray::set_tooltip(handle, &tray_text(n));
+            self.tray_parts.set_watch_new(n);
+            crate::app_tray::publish(self);
         }
         BACKGROUND_EVERY
     }

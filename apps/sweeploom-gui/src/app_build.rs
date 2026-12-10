@@ -14,7 +14,6 @@ use crate::nav::Nav;
 use crate::prefs::Prefs;
 use crate::scan_history::{SavedScan, ScanHistory};
 use crate::screens::{AiGroup, BrowserUi, ProjectGroup};
-use crate::sort::Sort;
 
 /// Everything loaded before the first frame.
 pub(super) struct Boot {
@@ -46,27 +45,21 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         group_raw: false,
         session_search: String::new(),
         show_all_apps: false,
-        session_sort: Sort::size_desc(),
-        review_sort: Sort::size_desc(),
-        project_sort: Sort::size_desc(),
+        sorts: Default::default(),
         project_group: ProjectGroup::Parent,
         collapsed_project_groups: HashSet::new(),
         project_cards: Vec::new(),
         project_card_stamp: u64::MAX,
         project_sizes: Default::default(),
-        ai_sort: Sort::size_desc(),
         ai_group: AiGroup::Tool,
         collapsed_ai_groups: HashSet::new(),
         expanded_history: HashSet::new(),
         expanded_sessions: HashSet::new(),
-        explorer_sort: Sort::size_desc(),
         selected_explorer: HashSet::new(),
         selected_projects: HashSet::new(),
         disk_actions: Default::default(),
         native_cleanup: Default::default(),
         expanded_explorer: HashSet::new(),
-        process_sort: Sort::size_desc(),
-        history_sort: Sort::size_desc(),
         history: HistoryStore::default(),
         history_board: Default::default(),
         inventory: b.saved.as_ref().map(|saved| saved.report.clone()),
@@ -79,6 +72,11 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         watch: crate::watch::Watch::new(&b.locations),
         settings_view: Default::default(),
         disks: crate::disks::DisksScreen::new(),
+        drives: crate::drives::Drives::new(&b.locations, &b.prefs, false),
+        tray_panel: Default::default(),
+        vault_view: Default::default(),
+        tray_parts: Default::default(),
+        main_hwnd: None,
         scan_history: b.scan_history,
         locations: b.locations,
         confirm_terminate: false,
@@ -90,9 +88,7 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         review: Vec::new(),
         last_receipt: None,
         last_cleanup_summary: None,
-        free_gb: "1".to_owned(),
-        free_ram_gb: "2".to_owned(),
-        reduce_cpu: "10".to_owned(),
+        targets: Default::default(),
         planned_keys: HashSet::new(),
         helper_keys: HashSet::new(),
         confirm_planned: false,
@@ -186,6 +182,8 @@ pub(crate) fn for_tests() -> SweepLoomApp {
     app.watch = crate::watch::Watch::inert();
     app.volumes_live = crate::volumes_live::VolumesLive::inert();
     app.disks = crate::disks::DisksScreen::for_tests();
+    app.drives = crate::drives::Drives::inert();
+    app.vault = crate::screens::VaultScreen::for_tests();
     app
 }
 
@@ -199,8 +197,6 @@ pub(crate) fn for_layout_tests() -> SweepLoomApp {
     app.ai_offers = Some(Vec::new());
     app.ai_listing = false;
     app.review_started = true;
-    app.vault.mark_loaded();
-    app.vault.watch = false;
     app.native_cleanup.settle();
     app
 }

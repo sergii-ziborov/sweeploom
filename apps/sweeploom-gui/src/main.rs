@@ -1,7 +1,10 @@
 //! SweepLoom desktop UI.
 
 mod app;
+mod app_hwnd;
+mod app_inputs;
 mod app_tray;
+mod app_tray_parts;
 mod autostart;
 mod brand;
 mod chrome;
@@ -9,6 +12,7 @@ mod crash_log;
 mod disk_actions;
 mod disk_history;
 mod disks;
+mod drives;
 mod edition;
 mod file_icon;
 mod folder_access;
@@ -25,9 +29,11 @@ mod native_cleanup;
 mod nav;
 mod netview;
 mod node_versions;
+mod os_words;
 mod path_exists;
 mod platform;
 mod prefs;
+mod prefs_vault;
 mod project_sizes;
 mod quick_fill;
 mod quick_fill_flow;
@@ -43,6 +49,7 @@ mod sort;
 mod theme;
 mod top_tabs;
 mod tray;
+mod tray_panel;
 mod volumes_live;
 mod watch;
 mod widgets;

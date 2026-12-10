@@ -41,11 +41,11 @@ impl SweepLoomApp {
     }
 
     fn sync_tray_tip(&mut self) {
-        let Some(handle) = &self.tray else {
+        if self.tray.is_none() {
             self.quick_fill.tip = None;
             return;
-        };
-        let label = self.quick_fill.hotkey.label();
+        }
+        let label = self.quick_fill.hotkey.label().map(str::to_owned);
         if cfg!(target_os = "macos") {
             return;
         }
@@ -54,15 +54,12 @@ impl SweepLoomApp {
             self.quick_fill.tip = None;
             return;
         }
-        if self.quick_fill.tip.as_ref().map(|tip| tip.as_deref()) == Some(label) {
+        if self.quick_fill.tip.as_ref() == Some(&label) {
             return;
         }
-        let text = label.map_or_else(
-            || "SweepLoom".to_owned(),
-            |label| format!("SweepLoom - Quick fill: {label}"),
-        );
-        crate::tray::set_tooltip(handle, &text);
-        self.quick_fill.tip = Some(label.map(str::to_owned));
+        self.tray_parts.set_fill_hotkey(label.clone());
+        crate::app_tray::publish(self);
+        self.quick_fill.tip = Some(label);
     }
 
     fn quick_fill_press(&mut self, ctx: &egui::Context, window: Option<Window>) {
@@ -128,6 +125,7 @@ impl SweepLoomApp {
                 .filter(|window| is_browser(&window.exe))
                 .map(|window| window.title.clone()),
             copy,
+            clip_s: self.prefs.vault.vault_clip_s,
             remember,
             // Let the picker window close and hand focus back first.
             settle: if picker.open {

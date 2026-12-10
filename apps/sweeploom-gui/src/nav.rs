@@ -42,6 +42,12 @@ pub enum Dest {
     DiskScans,
     /// Cleanup → Explorer (the former Explorer screen).
     Explorer,
+    /// Vault → one of its tabs. Built by Disks and the tray panel, not yet by P0 code.
+    #[allow(dead_code)]
+    VaultView(crate::top_tabs::VaultView),
+    /// Settings → one of its tabs ("Settings…" links of Drive Sync).
+    #[allow(dead_code)]
+    SettingsView(crate::top_tabs::SettingsView),
 }
 
 impl Nav {
@@ -104,7 +110,7 @@ impl Nav {
             Self::Network => crate::icons::Glyph::Network,
             Self::Watch => crate::icons::Glyph::Tab(crate::icons::TabGlyph::Shield),
             Self::Ai => crate::icons::Glyph::Ai,
-            Self::Vault => crate::icons::Glyph::Disk,
+            Self::Vault => crate::icons::Glyph::Tab(crate::icons::TabGlyph::Lock),
             Self::Settings => crate::icons::Glyph::Settings,
         }
     }
@@ -133,6 +139,8 @@ impl Dest {
             Self::Screen(nav) => nav,
             Self::ProjectOutput | Self::Projects | Self::Explorer => Nav::Cleanup,
             Self::DiskScans => Nav::History,
+            Self::VaultView(_) => Nav::Vault,
+            Self::SettingsView(_) => Nav::Settings,
         }
     }
 }
@@ -158,6 +166,14 @@ mod tests {
             crate::icons::Glyph::Tab(crate::icons::TabGlyph::Shield)
         );
         assert!(Nav::Vault.visible());
+        assert_eq!(
+            Nav::Vault.glyph(),
+            crate::icons::Glyph::Tab(crate::icons::TabGlyph::Lock)
+        );
+        let sync = Dest::VaultView(crate::top_tabs::VaultView::Sync);
+        assert_eq!(sync.nav(), Nav::Vault);
+        let tab = Dest::SettingsView(crate::top_tabs::SettingsView::Vault);
+        assert_eq!(tab.nav(), Nav::Settings);
         assert!(!Nav::Watch.needs_live_sample());
         assert!(!Nav::Vault.needs_live_sample());
         assert_eq!(Dest::Screen(Nav::Ai).nav(), Nav::Ai);

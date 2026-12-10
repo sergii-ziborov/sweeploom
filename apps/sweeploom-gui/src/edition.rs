@@ -86,6 +86,61 @@ pub fn prepare_sampler() {
     }
 }
 
+/// Ask for a folder without blocking the UI (full edition only). The receiver yields once:
+/// `Ok(Some(path))`, `Ok(None)` when cancelled, `Err` when the dialog could not open.
+///
+/// Windows: the folder picker on its own thread. macOS: the panel runs on the main thread, so the
+/// receiver already holds the answer. Linux has no dialog, and the Mac App Store edition keeps
+/// `grant_folder`; both return `None`.
+#[allow(dead_code)] // Called by the Vault GUI (A3) and Drive Sync (B3).
+pub fn pick_folder_async(
+    title: &str,
+    start: Option<&std::path::Path>,
+) -> Option<crossbeam_channel::Receiver<std::io::Result<Option<std::path::PathBuf>>>> {
+    if STORE {
+        return None;
+    }
+    pick_folder_here(title, start)
+}
+
+#[cfg(windows)]
+fn pick_folder_here(
+    title: &str,
+    start: Option<&std::path::Path>,
+) -> Option<crossbeam_channel::Receiver<std::io::Result<Option<std::path::PathBuf>>>> {
+    Some(sweeploom_oskit::picker::pick_folder_async(
+        title, start, None,
+    ))
+}
+
+#[cfg(target_os = "macos")]
+fn pick_folder_here(
+    title: &str,
+    start: Option<&std::path::Path>,
+) -> Option<crossbeam_channel::Receiver<std::io::Result<Option<std::path::PathBuf>>>> {
+    let request = sweeploom_macos::FolderRequest {
+        message: title.to_owned(),
+        prompt: "Use Folder".to_owned(),
+        start: start.map(std::path::Path::to_path_buf),
+        show_hidden: true,
+        multiple: false,
+    };
+    let answer = sweeploom_macos::pick_folders(&request)
+        .map(|picked| picked.into_iter().next().map(|folder| folder.path))
+        .map_err(|error| std::io::Error::other(error.to_string()));
+    let (tx, rx) = crossbeam_channel::bounded(1);
+    let _ = tx.send(answer);
+    Some(rx)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn pick_folder_here(
+    _title: &str,
+    _start: Option<&std::path::Path>,
+) -> Option<crossbeam_channel::Receiver<std::io::Result<Option<std::path::PathBuf>>>> {
+    None
+}
+
 /// Card for a screen whose feature exists only in the open-source edition.
 pub fn full_only(ui: &mut egui::Ui, title: &str, body: &str) {
     widgets::card(ui, |ui| {
@@ -216,5 +271,25 @@ pub(crate) mod bridge {
     #[cfg(not(feature = "mas"))]
     pub(crate) fn reveal(_paths: &[PathBuf]) -> Result<(), String> {
         Err(ONLY.to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn the_folder_picker_answers_through_a_receiver_without_blocking() {
+        // The oskit picker is a stub until package A2: it answers at once with Unsupported.
+        let rx = pick_folder_async("Choose", None).expect("Windows has a picker");
+        let answer = rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap();
+        assert_eq!(answer.unwrap_err().kind(), std::io::ErrorKind::Unsupported);
+    }
+
+    #[cfg(not(any(windows, target_os = "macos")))]
+    #[test]
+    fn linux_has_no_folder_dialog() {
+        assert!(pick_folder_async("Choose", None).is_none());
     }
 }

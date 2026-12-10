@@ -21,7 +21,7 @@ pub fn controls(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     if widgets::input_group(
         ui,
         "Free RAM",
-        Some((&mut app.free_ram_gb, "GB")),
+        Some((&mut app.targets.free_ram_gb, "GB")),
         "Select",
         "Pre-select forgotten sessions for this much RAM. Terminate is never automatic.",
     ) {
@@ -31,7 +31,7 @@ pub fn controls(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     if widgets::input_group(
         ui,
         "Cut CPU by",
-        Some((&mut app.reduce_cpu, "%")),
+        Some((&mut app.targets.reduce_cpu, "%")),
         "Select",
         "Pre-select forgotten sessions until this CPU share. Terminate is never automatic.",
     ) {
@@ -206,14 +206,14 @@ fn draw_confirm(app: &mut SweepLoomApp, ui: &mut egui::Ui, planned: &[LiveSessio
 impl SweepLoomApp {
     /// Pre-select forgotten sessions until `free_ram_gb` is reached.
     pub fn plan_free_ram(&mut self) {
-        let gb: f64 = self.free_ram_gb.trim().parse().unwrap_or(0.0);
+        let gb: f64 = self.targets.free_ram_gb.trim().parse().unwrap_or(0.0);
         let target = crate::format::UNIT.gigabytes(gb);
         apply_ids(self, plan_free_ram(&self.sessions, target), target == 0);
     }
 
     /// Pre-select forgotten sessions until combined CPU reaches `reduce_cpu`.
     pub fn plan_reduce_cpu(&mut self) {
-        let target: f32 = self.reduce_cpu.trim().parse().unwrap_or(0.0);
+        let target: f32 = self.targets.reduce_cpu.trim().parse().unwrap_or(0.0);
         apply_ids(self, plan_reduce_cpu(&self.sessions, target), target <= 0.0);
     }
 

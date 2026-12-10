@@ -63,8 +63,24 @@ pub(crate) enum SettingsView {
     Background,
     /// Quick fill hotkey.
     QuickFill,
+    /// Locking, clipboard and secrets.
+    Vault,
+    /// Drive Sync and key drives.
+    DriveSync,
     /// Version and edition.
     About,
+}
+
+/// Vault sub-views.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub(crate) enum VaultView {
+    /// Items: the list and detail.
+    #[default]
+    Items,
+    /// Drive Sync (hidden in the Mac App Store edition).
+    Sync,
+    /// Pinned repository files.
+    Pins,
 }
 
 /// Identity of one header tab.
@@ -86,6 +102,8 @@ pub(crate) enum TabKey {
     Settings(SettingsView),
     /// Disks tab.
     Disks(crate::disks::DisksView),
+    /// Vault tab.
+    Vault(VaultView),
 }
 
 /// How a badge is painted.
@@ -199,6 +217,10 @@ pub(crate) fn declare(app: &SweepLoomApp) -> Header {
             let (tabs, key) = crate::disks::top_tabs(app);
             (tabs, Some(key))
         }
+        Nav::Vault => {
+            let (tabs, key) = crate::screens::vault_top_tabs(app);
+            (tabs, Some(key))
+        }
         _ => (Vec::new(), None),
     };
     Header {
@@ -221,6 +243,7 @@ pub(crate) fn pick(app: &mut SweepLoomApp, key: TabKey) {
         TabKey::Watch(view) => crate::watch::pick_tab(app, view),
         TabKey::Settings(view) => crate::screens::settings_pick_tab(app, view),
         TabKey::Disks(view) => crate::disks::pick_tab(app, view),
+        TabKey::Vault(view) => crate::screens::vault_pick_tab(app, view),
     }
 }
 

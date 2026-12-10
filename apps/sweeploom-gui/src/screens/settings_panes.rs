@@ -122,10 +122,28 @@ pub(super) fn background(app: &mut SweepLoomApp, ui: &mut egui::Ui, tier: Tier) 
             if app.prefs.tray_enabled && app.tray.is_none() {
                 ui.label("Tray icon could not be created. Closing the window will still quit.");
             }
+            tray_style_row(app, ui);
             autostart_row(app, ui);
             crate::watch::settings_row(app, ui);
         },
     );
+}
+
+/// Windows: the tray panel or the classic native menu.
+fn tray_style_row(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    use crate::prefs::TrayStyle;
+    if !cfg!(windows) {
+        return;
+    }
+    let mut style = app.prefs.vault.tray_style;
+    let options = [(TrayStyle::Panel, "Panel"), (TrayStyle::Native, "Classic")];
+    ui.horizontal(|ui| {
+        ui.label("Tray menu");
+        if widgets::segmented(ui, &mut style, &options) {
+            app.prefs.vault.tray_style = style;
+            app.persist_prefs();
+        }
+    });
 }
 
 fn autostart_row(app: &mut SweepLoomApp, ui: &mut egui::Ui) {

@@ -3,11 +3,11 @@
 use std::path::PathBuf;
 
 use crossbeam_channel::{Receiver, Sender};
-
 use sweeploom_vault::Layout;
 
-#[path = "vault_clip.rs"]
-mod clip;
+use super::vault_clip as clip;
+#[path = "vault_api.rs"]
+mod api;
 #[path = "vault_jobs.rs"]
 mod jobs;
 #[path = "vault_logins_state.rs"]
@@ -19,7 +19,8 @@ mod poll;
 #[path = "vault_ui_tests.rs"]
 mod ui_tests;
 
-pub(crate) use clip::{Hold as ClipHold, token_name};
+pub(crate) use api::{LockReason, UnreadableKind, VaultFake, VaultStatus};
+pub(crate) use clip::token_name;
 
 /// Form state for the Vault screen.
 #[derive(Default)]
@@ -54,7 +55,7 @@ pub struct VaultScreen {
     job: Option<Receiver<Outcome>>,
     watch_stop: Option<Sender<()>>,
     watch_rx: Option<Receiver<String>>,
-    clip: Option<clip::Hold>,
+    pub(super) clip: Option<clip::ClipHold>,
     /// Stored logins and their form.
     pub(crate) logins: logins::LoginsState,
 }
@@ -122,12 +123,6 @@ impl VaultScreen {
             self.items = jobs::item_lines(&folder, &dek).unwrap_or_default();
             self.logins.views = sweeploom_vault::logins(&folder, &dek).unwrap_or_default();
         }
-    }
-
-    /// Test hook: skip the read of the saved session, so drawing touches no disk.
-    #[cfg(test)]
-    pub(crate) fn mark_loaded(&mut self) {
-        self.loaded = true;
     }
 
     /// Re-read the session and rows on the next frame.

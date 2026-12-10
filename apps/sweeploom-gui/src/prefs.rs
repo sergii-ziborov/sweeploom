@@ -1,8 +1,11 @@
 //! Persisted appearance, power and tray preferences.
 
 use std::fs;
+use std::io::{self, Write};
 use std::path::Path;
 use std::time::Duration;
+
+pub use crate::prefs_vault::{TrayStyle, VaultPrefs};
 
 /// Color theme selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -143,6 +146,16 @@ pub struct Prefs {
     /// Watch keeps looking from the tray (light check every 30 s, no file checks).
     #[serde(default)]
     pub watch_background: bool,
+    /// File format version. A missing value means 1; every save writes 2.
+    #[serde(default = "v1")]
+    pub version: u32,
+    /// Vault, Drive Sync and tray-style settings, each read leniently.
+    #[serde(flatten, default)]
+    pub vault: VaultPrefs,
+}
+
+const fn v1() -> u32 {
+    1
 }
 
 /// Default hotkey text.
@@ -174,6 +187,8 @@ impl Default for Prefs {
             tray_meter: default_meter(),
             watch_live: true,
             watch_background: false,
+            version: 2,
+            vault: VaultPrefs::default(),
         }
     }
 }
@@ -186,6 +201,7 @@ impl Prefs {
         }
         self.ui_scale = self.ui_scale.clamp(0.8, 1.6);
         self.ui_scale = (self.ui_scale * 20.0).round() / 20.0;
+        self.vault.sanitize();
     }
 
     /// Load JSON. Missing or invalid files become defaults.
@@ -199,16 +215,36 @@ impl Prefs {
         prefs
     }
 
-    /// Write JSON, creating parent directories.
+    /// Write JSON (format version 2), creating parent directories. The file is replaced
+    /// atomically: a crash mid-write leaves the old file, never a truncated one.
     pub fn save(&self, path: &Path) {
+        let _ = self.save_with(path, |file, bytes| file.write_all(bytes));
+    }
+
+    /// [save](Self::save) through write, which tests use to fail halfway.
+    fn save_with(
+        &self,
+        path: &Path,
+        write: impl FnOnce(&mut fs::File, &[u8]) -> io::Result<()>,
+    ) -> io::Result<()> {
         let mut prefs = self.clone();
         prefs.sanitize();
+        prefs.version = 2;
+        let text = serde_json::to_string_pretty(&prefs).map_err(io::Error::other)?;
         if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
+            fs::create_dir_all(parent)?;
         }
-        if let Ok(text) = serde_json::to_string_pretty(&prefs) {
-            let _ = fs::write(path, text);
+        let temp = path.with_extension("json.tmp");
+        let result = fs::File::create(&temp)
+            .and_then(|mut file| {
+                write(&mut file, text.as_bytes())?;
+                file.sync_all()
+            })
+            .and_then(|()| fs::rename(&temp, path));
+        if result.is_err() {
+            let _ = fs::remove_file(&temp);
         }
+        result
     }
 }
 
@@ -224,3 +260,6 @@ pub const SCALE_CHOICES: &[(&str, f32)] = &[
 #[cfg(test)]
 #[path = "prefs_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "prefs_vault_tests.rs"]
+mod vault_tests;
