@@ -55,6 +55,8 @@ mod fixtures;
 #[cfg(test)]
 mod flow_rows_tests;
 #[cfg(test)]
+mod flow_tint_tests;
+#[cfg(test)]
 mod flows_probe;
 #[cfg(test)]
 mod flows_ui_tests;

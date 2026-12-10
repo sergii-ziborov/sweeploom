@@ -10,6 +10,7 @@ use sweeploom_core::{NetProto, ProcessKey};
 
 use super::ctx::NetCtx;
 use super::flow_history::FlowKey;
+use super::service_names;
 use crate::app::SweepLoomApp;
 use crate::inspect::Subject;
 use crate::widgets::{self, fit};
@@ -18,6 +19,8 @@ use crate::widgets::{self, fit};
 struct Row {
     key: FlowKey,
     process: String,
+    /// The same with the full name, for the hover.
+    full: String,
     port: u16,
     bind: String,
     connections: usize,
@@ -52,9 +55,22 @@ fn build(ctx: &NetCtx) -> Vec<Row> {
     let mut rows: Vec<Row> = ctx
         .records()
         .filter(|record| record.key.remote.is_none() && !record.is_closed())
-        .map(|record| Row {
+        .map(|record| {
+            let hosted = service_names::hosted(&record.process, record.pid);
+            let mut full = format!("{} \u{00b7} pid {}", record.process, record.pid);
+            if let Some(list) = service_names::listing(&hosted) {
+                full.push_str(&format!("\n{list}"));
+            }
+            (record, hosted, full)
+        })
+        .map(|(record, hosted, full)| Row {
             key: record.key,
-            process: format!("{} {}", record.process, record.pid),
+            process: format!(
+                "{} {}",
+                service_names::display(&record.process, &hosted),
+                record.pid
+            ),
+            full,
             port: record.key.local.port(),
             bind: bind_label(record.key.local.ip()),
             connections: inbound
@@ -224,7 +240,8 @@ fn table(
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let icon = ctx.icon(row.key.owner);
                     crate::brand::show_marked(ui, &row.process, None, icon.as_deref(), 16.0);
-                    ui.add(egui::Label::new(&row.process).truncate().selectable(false));
+                    ui.add(egui::Label::new(&row.process).truncate().selectable(false))
+                        .on_hover_text(&row.full);
                 });
                 trow.col(|ui| {
                     ui.label(row.connections.to_string());

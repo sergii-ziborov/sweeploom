@@ -47,8 +47,10 @@ fn processes(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let (bytes, rows) = match prepare(ui, app) {
         Ok(ready) => ready,
         Err(text) => {
-            ui.spinner();
-            ui.label(text);
+            ui.horizontal(|ui| {
+                ui.spinner();
+                widgets::caption(ui, text);
+            });
             return;
         }
     };
@@ -62,7 +64,11 @@ fn processes(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     );
     if rows.is_empty() {
         remember(ui, None);
-        ui.label("No listening ports or open connections in the latest sample.");
+        ui.add_space(8.0);
+        widgets::caption(
+            ui,
+            "No listening ports or open connections in the latest sample.",
+        );
         return;
     }
     let mut sort = sort_of(ui);
