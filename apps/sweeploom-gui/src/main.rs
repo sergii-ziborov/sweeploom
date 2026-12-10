@@ -62,6 +62,8 @@ fn main() -> eframe::Result<()> {
             .with_inner_size([1360.0, 860.0])
             .with_min_inner_size([880.0, 600.0])
             .with_title("SweepLoom")
+            // The header is the title bar (chrome_window.rs); macOS keeps its own.
+            .with_decorations(!chrome::window::CUSTOM_FRAME)
             .with_icon(window_icon())
             .with_visible(!start_hidden),
         persist_window: true,

@@ -28,6 +28,8 @@ mod layout_tests;
 mod status;
 #[path = "chrome_tabs.rs"]
 mod tabs;
+#[path = "chrome_window.rs"]
+pub(crate) mod window;
 pub(crate) use tabs::badges_hidden;
 #[cfg(debug_assertions)]
 pub(crate) use tabs::{overflow_popup_id, overflowing};
@@ -39,6 +41,7 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
         widgets::cpu_cores::record(ctx, snapshot);
     }
     restore_if_tiny(ctx);
+    window::edge_resize(ctx);
     let dark = ctx.style().visuals.dark_mode;
     let hairline = paint::rail_stroke(dark);
     tabs::shortcuts(ctx, app);
@@ -49,10 +52,19 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
         .frame(
             egui::Frame::new()
                 .fill(theme::chrome())
-                .inner_margin(Margin::symmetric(16, 8))
+                .inner_margin(Margin {
+                    left: 16,
+                    right: if window::CUSTOM_FRAME { 8 } else { 16 },
+                    top: 8,
+                    bottom: 8,
+                })
                 .stroke(hairline),
         )
         .show(ctx, |ui| {
+            // The whole header, margins included, is the title bar.
+            let panel = ui.max_rect().expand2(egui::vec2(16.0, 8.0));
+            window::title_bar_area(ui, panel);
+            ui.style_mut().interaction.selectable_labels = false;
             picked = ui
                 .horizontal_centered(|ui| header_row(ui, app, &header))
                 .inner;
@@ -114,13 +126,22 @@ fn header_row(ui: &mut egui::Ui, app: &SweepLoomApp, header: &Header) -> Option<
     let left = (ui.next_widget_position().x + 12.0).max(STRIP_LEFT);
     ui.add_space(left - ui.next_widget_position().x);
     let width = ui.ctx().input(|input| input.viewport_rect().width());
-    let available = width - 16.0 - status::pill_max(ui) - 12.0 - 20.0 - 8.0 - left;
+    let controls = if window::CUSTOM_FRAME {
+        window::BUTTONS_WIDTH
+    } else {
+        0.0
+    };
+    let available = width - 16.0 - status::pill_max(ui) - 12.0 - 20.0 - 8.0 - controls - left;
     if header.tabs.is_empty() {
         tabs::title(ui, header);
     } else {
         picked = tabs::strip(ui, header, available);
     }
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if window::CUSTOM_FRAME {
+            ui.scope(window::buttons);
+            ui.add_space(12.0);
+        }
         status::header_status(ui, app);
         ui.add_space(8.0);
         tabs::help_mark(ui, &header.help);
