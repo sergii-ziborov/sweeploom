@@ -30,12 +30,12 @@ pub(crate) fn draw(ui: &mut Ui, ctx: &NetCtx, state: &mut ModalNet, summary: Sum
         ui.horizontal(|ui| {
             summary_text(ui, ctx, summary);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.horizontal(|ui| controls(ui, ctx, state, bar));
+                ui.horizontal(|ui| controls(ui, ctx, state, bar, false));
             });
         });
     } else {
         ui.horizontal_wrapped(|ui| summary_text(ui, ctx, summary));
-        ui.horizontal_wrapped(|ui| controls(ui, ctx, state, bar));
+        ui.horizontal_wrapped(|ui| controls(ui, ctx, state, bar, true));
     }
 }
 
@@ -64,6 +64,7 @@ enum Control {
     Filter,
     Loopback,
     Closed,
+    Listeners,
     Pause,
     Legend,
 }
@@ -79,7 +80,12 @@ fn plan(ctx: &NetCtx, bar: Bar) -> Vec<Control> {
         }
         plan.push(Control::MapLoopback);
     } else {
-        plan.extend([Control::Filter, Control::Loopback, Control::Closed]);
+        plan.extend([
+            Control::Filter,
+            Control::Loopback,
+            Control::Closed,
+            Control::Listeners,
+        ]);
     }
     plan.push(Control::Pause);
     if !bar.map {
@@ -90,7 +96,7 @@ fn plan(ctx: &NetCtx, bar: Bar) -> Vec<Control> {
 
 /// Draws left to right in a wrapped row. A right-to-left parent (the one-row
 /// layout) places each widget left of the last, so the plan runs backwards.
-fn controls(ui: &mut Ui, ctx: &NetCtx, state: &mut ModalNet, bar: Bar) {
+fn controls(ui: &mut Ui, ctx: &NetCtx, state: &mut ModalNet, bar: Bar, narrow: bool) {
     let mut plan = plan(ctx, bar);
     if ui.layout().prefer_right_to_left() {
         plan.reverse();
@@ -108,12 +114,16 @@ fn controls(ui: &mut Ui, ctx: &NetCtx, state: &mut ModalNet, bar: Bar) {
             Control::MapLoopback => {
                 widgets::check_label(ui, &mut state.map_loopback, "Loopback");
             }
-            Control::Filter => filter_field(ui, state),
+            Control::Filter => filter_field(ui, state, narrow),
             Control::Loopback => {
                 widgets::check_label(ui, &mut state.loopback, "Loopback");
             }
             Control::Closed => {
                 widgets::check_label(ui, &mut state.closed, "Closed");
+            }
+            Control::Listeners => {
+                widgets::check_label(ui, &mut state.listeners, "Show listeners")
+                    .on_hover_text("Sockets that only wait for connections have no remote peer. They are on the Listening tab.");
             }
             Control::Pause => pause_button(ui, ctx, state),
             Control::Legend => legend_button(ui),
@@ -121,14 +131,15 @@ fn controls(ui: &mut Ui, ctx: &NetCtx, state: &mut ModalNet, bar: Bar) {
     }
 }
 
-fn filter_field(ui: &mut Ui, state: &mut ModalNet) {
+/// The filter box; narrower in a narrow window, so one row holds every control.
+fn filter_field(ui: &mut Ui, state: &mut ModalNet, narrow: bool) {
     let rtl = ui.layout().prefer_right_to_left();
     if rtl {
         clear_button(ui, state);
     }
     let edit = egui::TextEdit::singleline(&mut state.filter)
         .hint_text("Filter, e.g. port:443")
-        .desired_width(170.0);
+        .desired_width(if narrow { 136.0 } else { 170.0 });
     ui.add(edit);
     if !rtl {
         clear_button(ui, state);
@@ -165,7 +176,7 @@ fn pause_button(ui: &mut Ui, ctx: &NetCtx, state: &mut ModalNet) {
 }
 
 fn legend_button(ui: &mut Ui) {
-    let response = widgets::pointer(ui.small_button("?")).on_hover_text("Row colors");
+    let response = widgets::button(ui, "Colors", true).on_hover_text("What the row colors mean");
     egui::Popup::from_toggle_button_response(&response)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {

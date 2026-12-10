@@ -10,6 +10,9 @@ use sweeploom_history::Ring;
 pub(crate) const BUCKET_S: u64 = 5;
 /// Buckets per record: 320 s.
 const TICK_CAP: usize = 64;
+/// First port of the ephemeral range on Linux (32768); Windows and macOS start
+/// higher. Unconnected UDP sockets from here up are clients, not services.
+const EPHEMERAL_FROM: u16 = 32768;
 
 /// Identity of one flow across samples.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
@@ -72,6 +75,9 @@ pub(crate) struct FlowRecord {
     pub tx_total: Option<u64>,
     /// Bytes per second over the last sample gap, received and sent.
     pub last_rate: Option<(f64, f64)>,
+    /// The latest sample in which bytes moved. Kept apart from the buckets,
+    /// which only reach back 320 s.
+    pub last_traffic: Option<SystemTime>,
     /// Finished buckets, oldest first.
     pub(super) ticks: Ring<FlowTick>,
     /// The bucket still being filled.
@@ -88,6 +94,15 @@ impl FlowRecord {
     /// True once the flow left the sockets table.
     pub(crate) fn is_closed(&self) -> bool {
         self.closed_at.is_some()
+    }
+
+    /// A socket waiting for traffic: TCP listening, or UDP bound on a port
+    /// below the ephemeral range. Windows lists no remote address for any UDP
+    /// socket, so a UDP socket on an ephemeral port is a client (QUIC, a DNS
+    /// lookup, WebRTC) and counts as a flow.
+    pub(crate) fn is_listener(&self) -> bool {
+        self.key.remote.is_none()
+            && (self.key.proto == NetProto::Tcp || self.key.local.port() < EPHEMERAL_FROM)
     }
 }
 
@@ -143,6 +158,7 @@ pub(super) fn new_record(
         rx_total: flow.rx_bytes,
         tx_total: flow.tx_bytes,
         last_rate: None,
+        last_traffic: None,
         ticks: Ring::new(TICK_CAP),
         cur: FlowTick {
             bucket,

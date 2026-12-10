@@ -52,6 +52,8 @@ pub(super) struct NodeFacts {
     pub dests: Vec<(String, usize)>,
     /// `443 (HTTPS)`, by connections.
     pub ports: Vec<(String, usize)>,
+    /// `TCP` and `UDP`, whichever were seen.
+    pub protos: BTreeSet<&'static str>,
     pub app_total: usize,
     pub service_total: usize,
     pub dest_total: usize,
@@ -153,6 +155,11 @@ pub(super) fn facts(ctx: &NetCtx<'_>, node: &NodeRef, loopback: bool) -> NodeFac
         apps.add(record.process.clone());
         services.add(at.label.clone());
         let (port, name) = port_parts(record);
+        out.protos.insert(if record.key.proto == NetProto::Tcp {
+            "TCP"
+        } else {
+            "UDP"
+        });
         ports.add(port.clone());
         port_names.entry(port).or_default().insert(name);
         if let Some(dest) = &at.dest {
@@ -274,7 +281,11 @@ fn describe(
         out.source = Some(domain::name_source(&remote));
         out.org = sweeploom_network::owner_of(remote.ip());
     }
-    if let NodeRef::Dest { group } = node {
+    if let NodeRef::Dest { group }
+    | NodeRef::Link {
+        dest: Some(group), ..
+    } = node
+    {
         out.hosted = node_text::hosting_of(group);
     }
     if let NodeRef::App { rep, .. } = node {

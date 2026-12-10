@@ -6,6 +6,7 @@ mod domain;
 mod flow_detail;
 mod flow_filter;
 mod flow_history;
+mod flow_last;
 mod flow_record;
 mod flow_rows;
 mod flow_timeline;
@@ -24,6 +25,7 @@ mod node_cook;
 mod node_facts;
 mod node_footer;
 mod node_header;
+mod node_link;
 mod node_lists;
 mod node_match;
 mod node_modal;
@@ -43,6 +45,7 @@ mod sankey_view;
 mod screen_flows;
 mod screen_listen;
 mod screen_map;
+mod service_names;
 mod toolbar;
 
 #[cfg(test)]
@@ -50,13 +53,25 @@ mod contract_tests;
 #[cfg(any(test, debug_assertions))]
 mod fixtures;
 #[cfg(test)]
+mod flow_listener_tests;
+#[cfg(test)]
 mod flow_rows_tests;
+#[cfg(test)]
+mod flow_tint_tests;
+#[cfg(test)]
+mod flows_probe;
+#[cfg(test)]
+mod flows_ui_tests;
+#[cfg(test)]
+mod map_click_tests;
 #[cfg(test)]
 mod node_action_tests;
 #[cfg(test)]
 mod node_facts_tests;
 #[cfg(test)]
 mod node_fit_tests;
+#[cfg(test)]
+mod node_link_tests;
 #[cfg(test)]
 mod node_render_tests;
 #[cfg(test)]
@@ -71,6 +86,8 @@ use sweeploom_process::ProcessSnapshotSet;
 use crate::top_tabs::NetView;
 
 pub(crate) use flow_history::{FlowHistory, FlowKey};
+#[cfg(debug_assertions)]
+pub(crate) use flow_rows::FlowCol;
 pub(crate) use flow_rows::FlowSort;
 pub(crate) use modal_tab::modal_tab;
 // The Watch contract (spec W.6): these names and signatures are frozen.
@@ -114,6 +131,8 @@ pub(crate) struct ModalNet {
     pub paused: bool,
     /// Show closed flows in the table.
     pub closed: bool,
+    /// Show listening and bound sockets (no remote peer) in the table.
+    pub listeners: bool,
     /// Table order.
     pub sort: FlowSort,
     /// Weight the map by bytes when the OS counts them.
@@ -135,6 +154,7 @@ impl Default for ModalNet {
             loopback: true,
             paused: false,
             closed: false,
+            listeners: false,
             sort: FlowSort::default(),
             bytes_weight: true,
             map_loopback: true,

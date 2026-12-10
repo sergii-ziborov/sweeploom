@@ -8,6 +8,7 @@ use eframe::egui;
 use super::ctx::NetCtx;
 use super::node::{Cooked, NodeOpen, NodeRef};
 use super::node_facts;
+use super::node_link as link;
 use crate::watch::{AlertBrief, Query};
 /// Watch alerts about a node: an Other node takes the union over its members.
 fn alerts_of(ctx: &NetCtx<'_>, node: &NodeRef) -> Vec<AlertBrief> {
@@ -18,6 +19,9 @@ fn alerts_of(ctx: &NetCtx<'_>, node: &NodeRef) -> Vec<AlertBrief> {
         NodeRef::App { name, .. } => watch.alerts_for(Query::App(name)),
         NodeRef::Service { label } => watch.alerts_for(Query::Service(label)),
         NodeRef::Dest { group } => watch.alerts_for(Query::Dest(group)),
+        NodeRef::Link {
+            app, service, dest, ..
+        } => link::alerts(watch, app, service, dest.as_deref()),
         NodeRef::Other { col, members, .. } => members
             .iter()
             .flat_map(|name| {

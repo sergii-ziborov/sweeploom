@@ -13,8 +13,10 @@ pub(crate) enum Click {
     Node(NodeRef),
     /// Ctrl/Cmd+click on an App bar or label: open the Inspector directly.
     InspectApp(ProcessKey),
-    /// A band. `dest` is `None` for stage-1 (App -> Service) bands. `app` is
-    /// set only when the app is one process, so a pid can name it.
+    /// Ctrl/Cmd+click on a band: straight to Flows, filtered. A plain click on
+    /// a band is `Node(NodeRef::Link)`. `dest` is `None` for stage-1
+    /// (App -> Service) bands. `app` is set only when the app is one process,
+    /// so a pid can name it.
     Band {
         /// The app's process, when it is the only one.
         app: Option<ProcessKey>,
@@ -82,7 +84,8 @@ fn node_ref(model: &Model, at: usize) -> Option<NodeRef> {
     })
 }
 
-/// What clicking `hit` does. `ctrl` is Ctrl, or Cmd on macOS.
+/// What clicking `hit` does. `ctrl` is Ctrl, or Cmd on macOS: on an App bar it
+/// opens the Inspector, on a band it jumps to Flows.
 #[must_use]
 pub(crate) fn click_of(scene: &Scene, hit: Hit, ctrl: bool) -> Option<Click> {
     let model = &scene.model;
@@ -101,27 +104,46 @@ pub(crate) fn click_of(scene: &Scene, hit: Hit, ctrl: bool) -> Option<Click> {
             let link = &model.links[at];
             let (from, to) = (&model.nodes[link.from], &model.nodes[link.to]);
             let app = &model.nodes[link.app];
-            // A band into or out of a folded node opens that node instead.
+            // A band that touches a folded node opens that node instead: no
+            // flow carries the name Other (k), so a link to it owns nothing.
+            let stage_two = from.col == 1 && to.col == 2;
             let folded = if from.col == 0 && from.other {
                 Some(link.from)
-            } else if to.other && (from.col == 0 || to.col == 2) {
+            } else if to.other {
                 Some(link.to)
+            } else if from.other {
+                Some(link.from)
+            } else if stage_two && app.other {
+                Some(link.app)
             } else {
                 None
             };
             if let Some(folded) = folded {
                 return node_ref(model, folded).map(Click::Node);
             }
+            let single = app.procs == 1 && !app.other;
+            let service = if from.col == 0 {
+                &to.label
+            } else {
+                &from.label
+            }
+            .clone();
+            let dest = (from.col != 0).then(|| to.label.clone());
+            if !ctrl {
+                // A plain click opens the link modal, in the node modal's frame.
+                return Some(Click::Node(NodeRef::Link {
+                    app: app.label.clone(),
+                    rep: app.process,
+                    single,
+                    service,
+                    dest,
+                }));
+            }
             Some(Click::Band {
-                app: app.process.filter(|_| app.procs == 1 && !app.other),
+                app: app.process.filter(|_| single),
                 app_name: app.label.clone(),
-                service: if from.col == 0 {
-                    &to.label
-                } else {
-                    &from.label
-                }
-                .clone(),
-                dest: (from.col != 0).then(|| to.label.clone()),
+                service,
+                dest,
             })
         }
     }

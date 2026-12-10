@@ -10,6 +10,7 @@ use sweeploom_core::{NetProto, ProcessKey};
 
 use super::ctx::NetCtx;
 use super::flow_history::FlowKey;
+use super::service_names;
 use crate::app::SweepLoomApp;
 use crate::inspect::Subject;
 use crate::widgets::{self, fit};
@@ -18,6 +19,8 @@ use crate::widgets::{self, fit};
 struct Row {
     key: FlowKey,
     process: String,
+    /// The same with the full name, for the hover.
+    full: String,
     port: u16,
     bind: String,
     connections: usize,
@@ -51,10 +54,23 @@ fn build(ctx: &NetCtx) -> Vec<Row> {
     }
     let mut rows: Vec<Row> = ctx
         .records()
-        .filter(|record| record.key.remote.is_none() && !record.is_closed())
-        .map(|record| Row {
+        .filter(|record| record.is_listener() && !record.is_closed())
+        .map(|record| {
+            let hosted = service_names::hosted(&record.process, record.pid);
+            let mut full = format!("{} \u{00b7} pid {}", record.process, record.pid);
+            if let Some(list) = service_names::listing(&hosted) {
+                full.push_str(&format!("\n{list}"));
+            }
+            (record, hosted, full)
+        })
+        .map(|(record, hosted, full)| Row {
             key: record.key,
-            process: format!("{} {}", record.process, record.pid),
+            process: format!(
+                "{} {}",
+                service_names::display(&record.process, &hosted),
+                record.pid
+            ),
+            full,
             port: record.key.local.port(),
             bind: bind_label(record.key.local.ip()),
             connections: inbound
@@ -88,7 +104,7 @@ fn rows(ui: &Ui, ctx: &NetCtx) -> Arc<Vec<Row>> {
 }
 
 /// Draw the tab. A click or Enter opens the process on its Network tab,
-/// filtered to the port.
+/// filtered to the port, with listeners shown so that the row is there.
 pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut Ui) {
     let cursor_id = ui.id().with("listening-cursor");
     let mut cursor: Option<FlowKey> = ui
@@ -104,7 +120,7 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut Ui) {
         let list = rows(ui, &ctx);
         widgets::caption(
             ui,
-            "Sockets waiting for connections. Select a row to see who is connected.",
+            "Sockets waiting for connections. Click a row to open its process on that port.",
         );
         if list.is_empty() {
             ui.add_space(8.0);
@@ -172,6 +188,12 @@ fn table(
     scroll_to: Option<usize>,
     height: f32,
 ) {
+    // At 620 points the remainder column keeps about 180.
+    let (bound, last) = if ui.available_width() >= 800.0 {
+        (250.0, 120.0)
+    } else {
+        (170.0, 110.0)
+    };
     let mut builder = widgets::table(ui, "listening-grid")
         .striped(true)
         .resizable(false)
@@ -181,9 +203,9 @@ fn table(
         .max_scroll_height(height)
         .column(Column::exact(80.0))
         .column(Column::exact(72.0))
-        .column(Column::initial(250.0).at_least(160.0).clip(true))
-        .column(Column::remainder().at_least(180.0).clip(true))
-        .column(Column::exact(120.0));
+        .column(Column::initial(bound).at_least(150.0).clip(true))
+        .column(Column::remainder().at_least(150.0).clip(true))
+        .column(Column::exact(last));
     if let Some(row) = scroll_to {
         builder = builder.scroll_to_row(row, None);
     }
@@ -218,7 +240,8 @@ fn table(
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let icon = ctx.icon(row.key.owner);
                     crate::brand::show_marked(ui, &row.process, None, icon.as_deref(), 16.0);
-                    ui.add(egui::Label::new(&row.process).truncate().selectable(false));
+                    ui.add(egui::Label::new(&row.process).truncate().selectable(false))
+                        .on_hover_text(&row.full);
                 });
                 trow.col(|ui| {
                     ui.label(row.connections.to_string());

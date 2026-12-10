@@ -168,7 +168,10 @@ fn actions(ui: &mut egui::Ui, alert: &Alert, env: &Env, act: &mut Option<Act>) {
         if alert.rule.family == Family::Network
             && widgets::button(ui, "Show connections", true).clicked()
         {
-            *act = Some(Act::Connections(alert.actor.name.clone()));
+            *act = Some(Act::Connections(
+                alert.actor.name.clone(),
+                alert.rule.id == "net.listen_any",
+            ));
         }
         let target = reveal_target(alert);
         if widgets::button(ui, "Reveal file", target.is_some()).clicked()

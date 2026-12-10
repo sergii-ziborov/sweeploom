@@ -2,15 +2,15 @@
 
 use super::flow_rows::FlowCol;
 
-const NO: f32 = 52.0;
+const LAST: f32 = 92.0;
 const FIRST: f32 = 84.0;
-const PROCESS: f32 = 150.0;
+const PROCESS: f32 = 160.0;
 const PROTO: f32 = 48.0;
 const SERVICE: f32 = 84.0;
 const LOCAL: f32 = 170.0;
-const REMOTE: f32 = 180.0;
+const REMOTE: f32 = 170.0;
 /// The Host column takes what is left, but never less than this.
-pub(crate) const HOST_MIN: f32 = 120.0;
+pub(crate) const HOST_MIN: f32 = 110.0;
 const STATE: f32 = 96.0;
 const AGE: f32 = 56.0;
 const BYTES: f32 = 72.0;
@@ -21,6 +21,12 @@ const IO: f32 = 146.0;
 pub(crate) struct Cols {
     /// Process column (screen table, session scope `All`).
     pub process: bool,
+    /// Protocol column.
+    pub proto: bool,
+    /// Age column.
+    pub age: bool,
+    /// Rate column (with the byte columns).
+    pub rate: bool,
     /// First-seen column.
     pub first: bool,
     /// Service column.
@@ -49,14 +55,16 @@ impl Cols {
             col,
             width: Some(width),
         };
-        let mut slots = vec![fixed(FlowCol::No, NO)];
+        let mut slots = vec![fixed(FlowCol::Last, LAST)];
         if self.first {
             slots.push(fixed(FlowCol::First, FIRST));
         }
         if self.process {
             slots.push(fixed(FlowCol::Process, PROCESS));
         }
-        slots.push(fixed(FlowCol::Proto, PROTO));
+        if self.proto {
+            slots.push(fixed(FlowCol::Proto, PROTO));
+        }
         if self.service {
             slots.push(fixed(FlowCol::Service, SERVICE));
         }
@@ -69,7 +77,9 @@ impl Cols {
             width: None,
         });
         slots.push(fixed(FlowCol::State, STATE));
-        slots.push(fixed(FlowCol::Age, AGE));
+        if self.age {
+            slots.push(fixed(FlowCol::Age, AGE));
+        }
         if self.bytes {
             if self.merge_io {
                 slots.push(fixed(FlowCol::In, IO));
@@ -77,7 +87,9 @@ impl Cols {
                 slots.push(fixed(FlowCol::In, BYTES));
                 slots.push(fixed(FlowCol::Out, BYTES));
             }
-            slots.push(fixed(FlowCol::Rate, BYTES));
+            if self.rate {
+                slots.push(fixed(FlowCol::Rate, BYTES));
+            }
         }
         slots
     }
@@ -92,11 +104,17 @@ impl Cols {
 }
 
 /// Drop order when the table is narrower than the columns: Local, First, then
-/// (bytes mode) Out merges into In, then Service. Remote and Host never drop.
+/// (bytes mode) Out merges into In, then Service, Age, Proto, Rate and
+/// the byte columns. Last active, Remote, Host and State never drop. Without
+/// byte counts Last active of an open flow is the moment it appeared, which is
+/// its Age, so Age is not shown at all.
 #[must_use]
 pub(crate) fn pick(width: f32, process: bool, bytes: bool) -> Cols {
     let mut cols = Cols {
         process,
+        proto: true,
+        age: bytes,
+        rate: true,
         first: true,
         service: true,
         local: true,
@@ -115,6 +133,19 @@ pub(crate) fn pick(width: f32, process: bool, bytes: bool) -> Cols {
     if cols.needed() > width {
         cols.service = false;
     }
+    // At the smallest window only the columns that identify a flow stay.
+    if cols.needed() > width {
+        cols.age = false;
+    }
+    if cols.needed() > width {
+        cols.proto = false;
+    }
+    if cols.needed() > width {
+        cols.rate = false;
+    }
+    if cols.needed() > width {
+        cols.bytes = false;
+    }
     cols
 }
 
@@ -122,7 +153,7 @@ pub(crate) fn pick(width: f32, process: bool, bytes: bool) -> Cols {
 #[must_use]
 pub(crate) fn title(col: FlowCol, merged: bool) -> &'static str {
     match col {
-        FlowCol::No => "No.",
+        FlowCol::Last => "Last active",
         FlowCol::First => "First",
         FlowCol::Process => "Process",
         FlowCol::Proto => "Proto",
@@ -158,11 +189,29 @@ mod tests {
     fn columns_drop_in_the_documented_order_at_760() {
         // The modal minimum leaves about 720 points for the table.
         let plain = pick(720.0, false, false);
+        // Without bytes there is no Age column, so First still fits.
         assert!(!plain.local && plain.first && plain.service);
         let with_process = pick(720.0, true, false);
         assert!(!with_process.local && !with_process.first && !with_process.service);
         let bytes = pick(720.0, false, true);
         assert!(!bytes.local && bytes.merge_io);
+        // The smallest window leaves 620: only what identifies a flow stays.
+        let smallest = pick(620.0, true, true);
+        assert!(!smallest.bytes && !smallest.proto && !smallest.age);
+        assert_eq!(
+            shown(&smallest),
+            [
+                FlowCol::Last,
+                FlowCol::Process,
+                FlowCol::Remote,
+                FlowCol::Host,
+                FlowCol::State
+            ]
+        );
+        assert!(
+            smallest.needed() - HOST_MIN + 60.0 <= 620.0,
+            "the host keeps 60 points"
+        );
         for cols in [plain, with_process, bytes] {
             let shown = shown(&cols);
             assert!(shown.contains(&FlowCol::Remote) && shown.contains(&FlowCol::Host));
@@ -177,5 +226,17 @@ mod tests {
         assert!(!pick(width - 1.0, false, false).local);
         let no_local = pick(width - LOCAL - 1.0, false, false);
         assert!(!no_local.first && no_local.service);
+    }
+}
+
+#[cfg(test)]
+mod age_tests {
+    use super::*;
+
+    #[test]
+    fn age_needs_byte_counts_to_say_anything_new() {
+        // Without them Last active of an open flow is the moment it appeared.
+        assert!(!pick(1400.0, true, false).age);
+        assert!(pick(1400.0, true, true).age);
     }
 }

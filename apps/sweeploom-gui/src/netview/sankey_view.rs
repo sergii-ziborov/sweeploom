@@ -99,6 +99,10 @@ pub(crate) fn show(
     }
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let scene = cached_scene(ui, ctx, id, rect, bytes, loopback, paused);
+    #[cfg(test)]
+    ui.data_mut(|data| {
+        data.insert_temp(egui::Id::new(("sankey-last-scene", id)), Arc::clone(&scene));
+    });
     if scene.model.nodes.is_empty() {
         let text = empty_text(ctx, bytes);
         ui.painter().text(

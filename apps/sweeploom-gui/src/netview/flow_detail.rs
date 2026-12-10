@@ -11,6 +11,7 @@ use super::flow_rows::is_loopback_flow;
 use super::flow_timeline;
 use super::flow_tint::{state_label, state_tone};
 use super::flows_table::TableEvent;
+use super::flows_view::Place;
 use super::fmt;
 use crate::theme;
 use crate::widgets;
@@ -22,10 +23,18 @@ pub(crate) fn draw(
     ui: &mut Ui,
     ctx: &NetCtx,
     selected: Option<&FlowKey>,
-    with_process: bool,
+    place: &Place,
 ) -> Option<TableEvent> {
+    let with_process = place.with_process;
     let Some(key) = selected else {
-        widgets::caption(ui, "Select a flow to see its timeline.");
+        // A click only selects; opening is a second, explicit step.
+        widgets::caption(ui, "Click a flow to see its timeline here.");
+        if place.enter_opens {
+            widgets::caption(
+                ui,
+                "Double-click it, or press Enter, to open it in the Inspector.",
+            );
+        }
         return None;
     };
     let Some(record) = ctx.history.get(key) else {
@@ -44,9 +53,19 @@ pub(crate) fn draw(
     );
     flow_timeline::draw(ui, ctx.history, record);
     ui.add_space(8.0);
-    if widgets::button(ui, "Copy 5-tuple", true).clicked() {
-        ui.ctx().copy_text(five_tuple(record));
-    }
+    let mut event = event;
+    ui.horizontal(|ui| {
+        if place.enter_opens
+            && widgets::button(ui, "Open in Inspector", true)
+                .on_hover_text("Double-click the row or press Enter")
+                .clicked()
+        {
+            event = Some(TableEvent::Open(*key));
+        }
+        if widgets::button(ui, "Copy 5-tuple", true).clicked() {
+            ui.ctx().copy_text(five_tuple(record));
+        }
+    });
     event
 }
 

@@ -130,14 +130,27 @@ fn click_results_follow_the_spec() {
             plain(dest, false),
             Some(Click::Node(NodeRef::Dest { .. }))
         ));
-        let band = |wanted: &dyn Fn(usize) -> bool| {
+        let band = |wanted: &dyn Fn(usize) -> bool, ctrl| {
             let at = (scene.model.links.iter())
                 .position(|link| wanted(nodes[link.from].col))
                 .expect("band");
-            click_of(scene, Hit::Band(at), false)
+            click_of(scene, Hit::Band(at), ctrl)
         };
         assert!(matches!(
-            band(&|from| from == 0),
+            band(&|from| from == 0, false),
+            Some(Click::Node(NodeRef::Link {
+                dest: None,
+                single: true,
+                ..
+            }))
+        ));
+        assert!(matches!(
+            band(&|from| from == 1, false),
+            Some(Click::Node(NodeRef::Link { dest: Some(_), .. }))
+        ));
+        // Ctrl+click keeps the direct jump to Flows.
+        assert!(matches!(
+            band(&|from| from == 0, true),
             Some(Click::Band {
                 dest: None,
                 app: Some(_),
@@ -145,7 +158,7 @@ fn click_results_follow_the_spec() {
             })
         ));
         assert!(matches!(
-            band(&|from| from == 1),
+            band(&|from| from == 1, true),
             Some(Click::Band { dest: Some(_), .. })
         ));
     });
