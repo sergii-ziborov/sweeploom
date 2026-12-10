@@ -16,9 +16,9 @@ use super::render_tests::render;
 
 fn ready_io() -> IoState {
     IoState::Ready {
-        read_total: 2_400_000_000,
-        write_total: 812_000_000,
-        rates: Some((14_000_000.0, 3_100_000.0)),
+        read_total: crate::format::gb(12) / 5,
+        write_total: crate::format::mb(800),
+        rates: Some((crate::format::mb(14) as f64, crate::format::mb(3) as f64)),
         unreadable: 0,
         count: 1,
     }

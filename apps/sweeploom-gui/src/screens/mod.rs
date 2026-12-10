@@ -50,7 +50,7 @@ mod vault;
 mod vault_logins;
 mod vault_work;
 
-pub use advisories::ui_advisories;
+pub use advisories::{AdvisoryState, ui_advisories};
 pub use ai::ui_ai;
 pub use ai_rows::AiGroup;
 pub use browser::ui_browser;

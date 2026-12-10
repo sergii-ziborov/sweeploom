@@ -4,35 +4,11 @@ use std::path::Path;
 
 use sweeploom_core::SafetyAssessment;
 
-/// Human-readable byte count for cards and tables.
-#[must_use]
-pub fn format_bytes(bytes: u64) -> String {
-    format_bytes_inner(bytes)
-}
-
-/// Lower-bound size. Incomplete walks must not look exact.
-#[must_use]
-pub fn format_bytes_bound(bytes: u64, complete: bool) -> String {
-    let text = format_bytes_inner(bytes);
-    if complete {
-        text
-    } else {
-        format!("≥ {text}")
-    }
-}
-
-fn format_bytes_inner(bytes: u64) -> String {
-    const GB: f64 = 1_000_000_000.0;
-    const MB: f64 = 1_000_000.0;
-    let value = bytes as f64;
-    if value >= GB {
-        format!("{:.1} GB", value / GB)
-    } else if value >= MB {
-        format!("{:.1} MB", value / MB)
-    } else {
-        format!("{} KB", (value / 1000.0).round())
-    }
-}
+#[path = "format_unit.rs"]
+mod unit;
+pub use unit::{UNIT, format_bytes, format_bytes_bound};
+#[cfg(test)]
+pub(crate) use unit::{gb, mb};
 
 /// Text of `path` for display: the Windows verbatim prefix is dropped
 /// (`\\?\C:\x` shows as `C:\x`, `\\?\UNC\host\share` as `\\host\share`).
@@ -208,11 +184,6 @@ pub fn safety_text(assessment: &SafetyAssessment) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn gigabytes_use_decimal_disk_units() {
-        assert_eq!(format_bytes(1_000_000_000), "1.0 GB");
-    }
 
     #[test]
     fn downloads_keep_distinct_filenames() {

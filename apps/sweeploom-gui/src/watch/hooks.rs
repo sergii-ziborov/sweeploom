@@ -165,6 +165,6 @@ mod tests {
                 let _ = ctx.run(input, |ctx| crate::chrome::draw(ctx, &mut app));
             }
         }
-        assert!(app.advisory_rx.is_none(), "drawing must not start a check");
+        assert!(app.advisory.rx.is_none(), "drawing must not start a check");
     }
 }

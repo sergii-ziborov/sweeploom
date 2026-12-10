@@ -24,6 +24,7 @@ mod native_cleanup;
 mod nav;
 mod netview;
 mod node_versions;
+mod path_exists;
 mod platform;
 mod prefs;
 mod project_sizes;
@@ -41,6 +42,7 @@ mod sort;
 mod theme;
 mod top_tabs;
 mod tray;
+mod volumes_live;
 mod watch;
 mod widgets;
 

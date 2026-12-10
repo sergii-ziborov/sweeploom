@@ -106,6 +106,8 @@ pub struct SweepLoomApp {
     pub(crate) project_roots: Vec<PathBuf>,
     pub(crate) last_busy: HashMap<ProcessKey, SystemTime>,
     pub(crate) volumes: Vec<(PathBuf, u64, u64)>,
+    /// Timer and worker that keep `volumes` current.
+    pub(crate) volumes_live: crate::volumes_live::VolumesLive,
     pub(crate) scanning: bool,
     /// True after the first review walk. Launch stays idle until Cleanup.
     pub(crate) review_started: bool,
@@ -126,9 +128,7 @@ pub struct SweepLoomApp {
     pub(crate) review_after_scan: bool,
     pub(crate) apply_rx: Option<Receiver<(String, Receipt)>>,
     pub(crate) ai_rx: Option<Receiver<Result<Vec<AiOffer>, String>>>,
-    pub(crate) advisories: Option<sweeploom_osv::Report>,
-    pub(crate) advisory_error: Option<String>,
-    pub(crate) advisory_rx: Option<Receiver<Result<sweeploom_osv::Report, String>>>,
+    pub(crate) advisory: crate::screens::AdvisoryState,
     pub(crate) vault: crate::screens::VaultScreen,
     pub(crate) quick_fill: crate::quick_fill::QuickFill,
     pub(crate) inspect: crate::inspect::Inspect,
@@ -202,6 +202,7 @@ impl eframe::App for SweepLoomApp {
             return;
         }
         apply_theme(ctx, self.prefs.theme, self.prefs.ui_scale);
+        self.poll_volumes(ctx);
         self.refresh_live(ctx);
         let focused = ctx.input(|input| input.viewport().focused.unwrap_or(true));
         self.watch.tick(

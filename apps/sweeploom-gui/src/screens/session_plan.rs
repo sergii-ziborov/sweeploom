@@ -207,7 +207,7 @@ impl SweepLoomApp {
     /// Pre-select forgotten sessions until `free_ram_gb` is reached.
     pub fn plan_free_ram(&mut self) {
         let gb: f64 = self.free_ram_gb.trim().parse().unwrap_or(0.0);
-        let target = (gb * 1_000_000_000.0) as u64;
+        let target = crate::format::UNIT.gigabytes(gb);
         apply_ids(self, plan_free_ram(&self.sessions, target), target == 0);
     }
 
@@ -284,8 +284,8 @@ mod tests {
     fn idle_plan_has_no_caption() {
         assert_eq!(super::planned_caption(0, 0, 0.0, 1), None);
         assert_eq!(
-            super::planned_caption(2, 2 * 1024 * 1024 * 1024, 4.0, 1).as_deref(),
-            Some("2 · 2.1 GB · 4.0%")
+            super::planned_caption(2, crate::format::gb(2), 4.0, 1).as_deref(),
+            Some("2 · 2.0 GB · 4.0%")
         );
     }
 }

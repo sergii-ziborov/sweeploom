@@ -36,7 +36,7 @@ impl SweepLoomApp {
     /// Pre-select the cheapest SAFE generated rows until `free_gb` is reached.
     pub fn select_to_free(&mut self) {
         let gb: f64 = self.free_gb.trim().parse().unwrap_or(0.0);
-        let target = (gb * 1_000_000_000.0) as u64;
+        let target = crate::format::UNIT.gigabytes(gb);
         if target == 0 {
             self.action_message = Some("Enter a size greater than 0 GB.".to_owned());
             return;

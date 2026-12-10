@@ -115,17 +115,15 @@ mod tests {
 
     #[test]
     fn totals_are_lower_bounds_until_every_item_is_measured() {
-        let slots = [Size::Known(1_500_000_000), Size::Known(500_000_000)];
-        assert_eq!(total(&slots), (2_000_000_000, true));
+        use crate::format::{gb, mb};
+        let slots = [Size::Known(gb(3) / 2), Size::Known(gb(1) / 2)];
+        assert_eq!(total(&slots), (gb(2), true));
         assert_eq!(total_text(&slots), "2.0 GB");
-        let partial = [Size::Known(1_000_000), Size::Measuring];
-        assert_eq!(total(&partial), (1_000_000, false));
+        let partial = [Size::Known(mb(1)), Size::Measuring];
+        assert_eq!(total(&partial), (mb(1), false));
         assert_eq!(total_text(&partial), "≥ 1.0 MB");
         assert_eq!(total_text(&[Size::Measuring]), "Measuring…");
-        assert_eq!(
-            total_text(&[Size::Known(2_000_000), Size::Unknown]),
-            "≥ 2.0 MB"
-        );
+        assert_eq!(total_text(&[Size::Known(mb(2)), Size::Unknown]), "≥ 2.0 MB");
         assert_eq!(summary(&slots), "2 items · 2.0 GB");
         assert_eq!(summary(&slots[..1]), "1 item · 1.5 GB");
     }

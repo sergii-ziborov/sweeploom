@@ -101,6 +101,7 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         project_roots: b.cached_projects,
         last_busy: HashMap::new(),
         volumes: volume_space(),
+        volumes_live: crate::volumes_live::VolumesLive::new(),
         scanning: false,
         review_started: false,
         scan_entries: 0,
@@ -121,9 +122,7 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         review_after_scan: false,
         apply_rx: None,
         ai_rx: None,
-        advisories: None,
-        advisory_error: None,
-        advisory_rx: None,
+        advisory: Default::default(),
         vault: crate::screens::VaultScreen::default(),
         inspect: Default::default(),
         net: Default::default(),
@@ -184,6 +183,7 @@ pub(crate) fn for_tests() -> SweepLoomApp {
         start_hidden: false,
     });
     app.watch = crate::watch::Watch::inert();
+    app.volumes_live = crate::volumes_live::VolumesLive::inert();
     app
 }
 
@@ -213,7 +213,7 @@ mod tests {
         assert!(app.ai_offers.as_ref().is_some_and(Vec::is_empty));
         assert!(!app.ai_listing && app.review_started);
         assert!(!app.vault.watch && !app.vault.busy());
-        assert!(app.scan_rx.is_none() && app.live_rx.is_none() && app.advisory_rx.is_none());
+        assert!(app.scan_rx.is_none() && app.live_rx.is_none() && app.advisory.rx.is_none());
     }
 
     #[test]

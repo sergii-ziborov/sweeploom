@@ -63,9 +63,9 @@ fn session(id: u64, rss: u64, key: ProcessKey) -> LiveSession {
 #[test]
 fn memory_line_names_a_process_that_holds_most_of_the_session() {
     let mut big = process(4, None, "SpringBoard");
-    big.rss_bytes = 2_000_000_000;
+    big.rss_bytes = crate::format::gb(2);
     let mut small = process(5, Some(4), "logd");
-    small.rss_bytes = 10_000_000;
+    small.rss_bytes = crate::format::mb(10);
     let mut live = session(3, big.rss_bytes + small.rss_bytes, big.key);
     live.processes.push(small.key);
     let processes = [big, small];
@@ -87,10 +87,10 @@ fn memory_line_says_when_no_single_process_holds_the_sum() {
     let mut processes = Vec::new();
     for pid in 1..=8 {
         let mut item = process(pid, None, "helper");
-        item.rss_bytes = 500_000_000;
+        item.rss_bytes = crate::format::mb(500);
         processes.push(item);
     }
-    let mut live = session(1, 4_000_000_000, processes[0].key);
+    let mut live = session(1, 8 * crate::format::mb(500), processes[0].key);
     live.processes = processes.iter().map(|item| item.key).collect();
     let index = ProcessIndex::new(&processes);
     let row = session_label::row(

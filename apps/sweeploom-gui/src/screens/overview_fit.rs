@@ -188,7 +188,9 @@ fn disk_body(
             .with_max_y(ui.cursor().top() + 18.0);
         widgets::row(ui, 18.0, |ui| place_row(ui, place, max));
         if widgets::pointer(ui.interact(rect, ui.id().with(&place.path), egui::Sense::click()))
-            .on_hover_text(&place.path)
+            .on_hover_ui(|ui| {
+                ui.label(place.hover(crate::scan_history::now_ms()));
+            })
             .clicked()
         {
             open = Some(Dest::DiskScans);

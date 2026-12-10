@@ -75,12 +75,14 @@ pub(super) fn tilde(path: &Path, home: &Path) -> String {
 /// "812 B/s", "40 KB/s", "1.2 MB/s", "3.4 GB/s".
 pub(super) fn rate(bytes_per_second: f64) -> String {
     let value = bytes_per_second.max(0.0);
-    if value >= 1e9 {
-        format!("{:.1} GB/s", value / 1e9)
-    } else if value >= 1e6 {
-        format!("{:.1} MB/s", value / 1e6)
-    } else if value >= 1e3 {
-        format!("{:.0} KB/s", value / 1e3)
+    let unit = crate::format::UNIT;
+    let (giga, mega, kilo) = (unit.giga() as f64, unit.mega() as f64, unit.kilo() as f64);
+    if value >= giga {
+        format!("{:.1} GB/s", value / giga)
+    } else if value >= mega {
+        format!("{:.1} MB/s", value / mega)
+    } else if value >= kilo {
+        format!("{:.0} KB/s", value / kilo)
     } else {
         format!("{value:.0} B/s")
     }
@@ -88,7 +90,7 @@ pub(super) fn rate(bytes_per_second: f64) -> String {
 
 /// Byte count that never reads "0 KB" for a few bytes.
 pub(super) fn size(bytes: u64) -> String {
-    if bytes < 1000 {
+    if bytes < crate::format::UNIT.kilo() {
         format!("{bytes} B")
     } else {
         crate::format::format_bytes(bytes)
@@ -280,9 +282,13 @@ mod tests {
         assert_eq!(age(Duration::from_secs(12)), "12 s");
         assert_eq!(age(Duration::from_secs(8040)), "2 h 14 min");
         assert_eq!(rate(812.0), "812 B/s");
-        assert_eq!(rate(40_000.0), "40 KB/s");
-        assert_eq!(rate(1_250_000.0), "1.2 MB/s");
+        let unit = crate::format::UNIT;
+        assert_eq!(rate(40.0 * unit.kilo() as f64), "40 KB/s");
+        assert_eq!(rate(1.25 * unit.mega() as f64), "1.2 MB/s");
+        assert_eq!(rate(3.0 * unit.giga() as f64), "3.0 GB/s");
         assert_eq!(size(512), "512 B");
+        assert_eq!(size(unit.kilo() - 1), format!("{} B", unit.kilo() - 1));
+        assert_eq!(size(2 * unit.kilo()), "2 KB");
         let home = Path::new("home").join("me");
         let inside = home.join("code").join("app");
         assert_eq!(

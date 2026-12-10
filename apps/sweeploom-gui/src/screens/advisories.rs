@@ -11,6 +11,17 @@ use crate::app::SweepLoomApp;
 use crate::widgets;
 use eframe::egui;
 
+/// OSV check state: the last report, the last error, and the running check.
+#[derive(Default)]
+pub struct AdvisoryState {
+    /// Result of the last finished check.
+    pub report: Option<Report>,
+    /// Why the last check failed.
+    pub error: Option<String>,
+    /// Present while a check runs.
+    pub rx: Option<crossbeam_channel::Receiver<Result<Report, String>>>,
+}
+
 /// Advisories screen. The check runs only after Check is pressed.
 pub fn ui_advisories(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     widgets::caption(
@@ -22,7 +33,7 @@ pub fn ui_advisories(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         return;
     }
     poll(app, ui);
-    let running = app.advisory_rx.is_some();
+    let running = app.advisory.rx.is_some();
     if widgets::button(ui, "Check", !running).clicked() {
         start(app);
     }
@@ -32,19 +43,19 @@ pub fn ui_advisories(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             ui.label("Asking OSV…");
         });
     }
-    if let Some(error) = &app.advisory_error {
+    if let Some(error) = &app.advisory.error {
         ui.colored_label(ui.visuals().error_fg_color, error);
     }
-    if let Some(report) = &app.advisories {
+    if let Some(report) = &app.advisory.report {
         show(ui, report);
     }
 }
 
 fn start(app: &mut SweepLoomApp) {
-    if app.advisory_rx.is_some() || crate::edition::STORE {
+    if app.advisory.rx.is_some() || crate::edition::STORE {
         return;
     }
-    app.advisory_error = None;
+    app.advisory.error = None;
     let home = app.locations.home.clone();
     let (tx, rx) = unbounded();
     let spawned = std::thread::Builder::new()
@@ -53,32 +64,32 @@ fn start(app: &mut SweepLoomApp) {
             let _ = tx.send(sweeploom_osv::check(&home));
         });
     if spawned.is_err() {
-        app.advisory_error = Some("Could not start the OSV check.".to_owned());
+        app.advisory.error = Some("Could not start the OSV check.".to_owned());
         return;
     }
-    app.advisory_rx = Some(rx);
+    app.advisory.rx = Some(rx);
 }
 
 fn poll(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let Some(rx) = app.advisory_rx.clone() else {
+    let Some(rx) = app.advisory.rx.clone() else {
         return;
     };
     match rx.try_recv() {
         Ok(Ok(report)) => {
-            app.advisories = Some(report);
-            app.advisory_error = None;
-            app.advisory_rx = None;
+            app.advisory.report = Some(report);
+            app.advisory.error = None;
+            app.advisory.rx = None;
         }
         Ok(Err(error)) => {
-            app.advisory_error = Some(error);
-            app.advisory_rx = None;
+            app.advisory.error = Some(error);
+            app.advisory.rx = None;
         }
         Err(crossbeam_channel::TryRecvError::Empty) => {
             ui.ctx().request_repaint_after(Duration::from_millis(200));
         }
         Err(crossbeam_channel::TryRecvError::Disconnected) => {
-            app.advisory_error = Some("The check stopped before it finished.".to_owned());
-            app.advisory_rx = None;
+            app.advisory.error = Some("The check stopped before it finished.".to_owned());
+            app.advisory.rx = None;
         }
     }
 }

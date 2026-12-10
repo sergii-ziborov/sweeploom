@@ -97,15 +97,30 @@ pub(super) struct Place {
     pub path: String,
     pub bytes: u64,
     pub delta: Option<i128>,
+    /// Unix ms of the measurement. `None` for rows that are not from a saved scan.
+    pub measured_at: Option<u64>,
 }
 
+impl Place {
+    /// Hover text: the full path, and how old the measurement is.
+    pub(super) fn hover(&self, now_ms: u64) -> String {
+        match self.measured_at {
+            Some(at) => format!("{}\nmeasured {}", self.path, crate::format::ago(now_ms, at)),
+            None => self.path.clone(),
+        }
+    }
+}
+
+type Candidate<'a> = (&'a std::path::Path, u64, Option<i128>, u64);
+
 /// Largest measured locations from saved scans, at most `limit`. Nested paths
-/// count once.
+/// count once. A folder that no longer exists is skipped, whatever it once weighed.
 pub(super) fn largest(app: &SweepLoomApp, limit: usize) -> Vec<Place> {
-    let mut top: Vec<(&std::path::Path, u64, Option<i128>)> = Vec::new();
+    let mut top: Vec<Candidate<'_>> = Vec::new();
     for series in app.scan_history.series() {
-        let bytes = series.latest().usage.bytes;
-        if top.len() == limit && top.last().is_some_and(|(_, b, _)| *b >= bytes) {
+        let latest = series.latest();
+        let bytes = latest.usage.bytes;
+        if top.len() == limit && top.last().is_some_and(|(_, b, ..)| *b >= bytes) {
             continue;
         }
         let path = series.path.as_path();
@@ -115,17 +130,22 @@ pub(super) fn largest(app: &SweepLoomApp, limit: usize) -> Vec<Place> {
         {
             continue;
         }
-        top.push((path, bytes, series.delta().map(|(d, _)| d)));
-        top.sort_by_key(|(_, b, _)| std::cmp::Reverse(*b));
+        // Only a candidate that would make the list is checked, and the answer is cached.
+        if !app.scan_history.still_there(series) {
+            continue;
+        }
+        top.push((path, bytes, series.delta().map(|(d, _)| d), latest.at));
+        top.sort_by_key(|(_, b, ..)| std::cmp::Reverse(*b));
         top.truncate(limit);
     }
     let mut places: Vec<Place> = top
         .into_iter()
-        .map(|(path, bytes, delta)| Place {
+        .map(|(path, bytes, delta, at)| Place {
             name: crate::format::tilde(path, &app.locations.home),
             path: path.display().to_string(),
             bytes,
             delta,
+            measured_at: Some(at),
         })
         .collect();
     if places.is_empty() {
@@ -140,6 +160,7 @@ pub(super) fn largest(app: &SweepLoomApp, limit: usize) -> Vec<Place> {
                 path: row.candidate.path.display().to_string(),
                 bytes: row.candidate.logical_bytes,
                 delta: None,
+                measured_at: None,
             })
             .collect();
     }
@@ -194,3 +215,7 @@ pub(super) fn workload_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, V
         segments,
     )
 }
+
+#[cfg(test)]
+#[path = "overview_board_tests.rs"]
+mod tests;

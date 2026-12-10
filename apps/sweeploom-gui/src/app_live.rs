@@ -62,6 +62,7 @@ impl SweepLoomApp {
         ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(ViewportCommand::Focus);
         ctx.request_repaint();
+        self.volumes_live.force();
         self.refresh_now();
     }
 

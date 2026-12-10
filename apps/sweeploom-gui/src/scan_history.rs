@@ -125,6 +125,8 @@ pub(crate) struct ScanHistory {
     writer: Option<Receiver<Result<(), String>>>,
     last_write: Instant,
     writable: bool,
+    /// Cached answers to \still_there\, so a list can ask every frame.
+    pub(crate) exists: crate::path_exists::ExistsCache,
     pub error: Option<String>,
 }
 
@@ -164,6 +166,7 @@ impl ScanHistory {
             writer: None,
             last_write: Instant::now(),
             writable,
+            exists: Default::default(),
             error,
         };
         store.reindex();
@@ -188,6 +191,11 @@ impl ScanHistory {
     }
     pub(crate) fn projects(&self) -> &[PathBuf] {
         &self.archive.projects
+    }
+    /// False when the folder this series measured is gone. Entries that are not file
+    /// paths (tool-reported keys such as `local/Model/x`) have nothing to stat and stay.
+    pub(crate) fn still_there(&self, series: &Series) -> bool {
+        !series.path.is_absolute() || self.exists.exists(&series.path)
     }
     pub(crate) fn has_pending(&self) -> bool {
         self.pending_explorer.is_some()

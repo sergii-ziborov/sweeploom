@@ -155,7 +155,7 @@ fn the_packages_tab_still_draws_the_advisories_screen() {
     app.nav = Nav::Watch;
     app.watch.set_view(WatchView::Packages);
     draw(&mut app, 1360.0, 860.0);
-    assert!(app.advisory_rx.is_none(), "drawing must not start a check");
+    assert!(app.advisory.rx.is_none(), "drawing must not start a check");
 }
 
 fn key(key: egui::Key) -> egui::Event {
