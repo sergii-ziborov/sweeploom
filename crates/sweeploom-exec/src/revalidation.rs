@@ -65,7 +65,7 @@ pub fn revalidate_with(entry: &CleanPlanEntry, ctx: &ExecutionContext<'_>) -> Op
                 return Some(SkipReason::UnknownEvidence);
             }
             ProcessEvidence::Observed(processes) => {
-                if process_blocks(path, processes) {
+                if process_blocks(path, entry.owner_path.as_deref(), processes) {
                     return Some(SkipReason::Blocked(Blocker::ActiveProcess));
                 }
             }
@@ -129,8 +129,11 @@ fn live_max_mtime(live: &MetadataRevision, meta: &fs::Metadata) -> Option<System
         .or_else(|| meta.modified().ok())
 }
 
-fn process_blocks(path: &Path, processes: &[ProcessSnapshot]) -> bool {
+/// A process uses the folder, or, for a project-owned folder, a build or dev
+/// tool runs anywhere in the project (the plan-time rule, repeated).
+fn process_blocks(path: &Path, owner: Option<&Path>, processes: &[ProcessSnapshot]) -> bool {
     processes.iter().any(|process| process.uses_path(path))
+        || owner.is_some_and(|owner| sweeploom_dev::busy_dev_process(owner, processes).is_some())
 }
 
 pub(crate) fn capture_revision(path: &Path) -> MetadataRevision {

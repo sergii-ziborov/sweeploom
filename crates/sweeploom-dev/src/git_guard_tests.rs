@@ -129,7 +129,7 @@ fn nested_gitignore_and_self_ignoring_folders_count_as_ignored() {
 }
 
 #[test]
-fn unreadable_git_state_is_a_warning_only_for_ignored_output() {
+fn unreadable_git_state_blocks_even_ignored_output() {
     let root = temp_dir("guard-unknown");
     fs::create_dir_all(root.join(".git")).unwrap();
     fs::write(root.join(".git").join("HEAD"), "not-a-repo").unwrap();
@@ -143,10 +143,58 @@ fn unreadable_git_state_is_a_warning_only_for_ignored_output() {
     age_tree(&root.join("target"), TWO_DAYS);
     let offers = cargo_offers(&root, &[]);
     assert_eq!(full(&offers).blocker, Some(Blocker::UnknownGitState));
+    // Ignored, quiet, but the index cannot be read: nothing proves it untracked.
     fs::write(root.join(".gitignore"), "target/\n").unwrap();
     let offers = cargo_offers(&root, &[]);
+    assert_eq!(full(&offers).blocker, Some(Blocker::UnknownGitState));
+    assert_eq!(full(&offers).warning, None);
+    let target = root.join("target");
+    let old = SystemTime::now() - TWO_DAYS;
+    assert_eq!(
+        generated_git_blocker(&target, Some(old)),
+        Some(Blocker::UnknownGitState)
+    );
+    cleanup(&root);
+}
+
+fn quiet() -> Newest {
+    Newest {
+        at: None,
+        complete: true,
+    }
+}
+
+#[test]
+fn unknown_state_passes_only_with_a_proven_untracked_ignored_folder() {
+    let probe = |ignored, tracked| Some(OutputGit { ignored, tracked });
+    let verdict = |probe| decide(&GitSafety::Unknown, probe, &quiet);
+    assert_eq!(verdict(probe(true, Some(false))).blocker, None);
+    assert_eq!(
+        verdict(probe(true, Some(false))).warning,
+        Some(Warning::GitStateUnknown)
+    );
+    for unproven in [probe(true, None), probe(false, Some(false)), None] {
+        assert_eq!(
+            verdict(unproven).blocker,
+            Some(Blocker::UnknownGitState),
+            "{unproven:?}"
+        );
+    }
+}
+
+#[test]
+fn self_ignoring_folder_with_a_negation_is_not_ignored() {
+    let root = dirty_cargo_repo("guard-negation");
+    fs::write(root.join(".gitignore"), "").unwrap();
+    let target = root.join("target");
+    fs::write(target.join(".gitignore"), "*\n!notes.md\n").unwrap();
+    age_tree(&target, TWO_DAYS);
+    let offers = cargo_offers(&root, &[]);
+    assert_eq!(full(&offers).blocker, Some(Blocker::DirtyTrackedFiles));
+    fs::write(target.join(".gitignore"), "# build output\n*\n").unwrap();
+    age_tree(&target, TWO_DAYS);
+    let offers = cargo_offers(&root, &[]);
     assert!(!full(&offers).blocked, "{offers:?}");
-    assert_eq!(full(&offers).warning, Some(Warning::GitStateUnknown));
     cleanup(&root);
 }
 

@@ -208,3 +208,23 @@ fn a_live_build_tool_stops_the_delete() {
     );
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_build_tool_in_the_project_root_stops_the_delete_before_it_writes() {
+    let (root, plan) = dirty_plan("exec-root-build");
+    // `cargo build` waiting on a lock: cwd is the project root, no path argument.
+    let busy = [sweeploom_dev::testkit::process("cargo.exe", &root)];
+    let ctx = ExecutionContext::observed(&busy);
+    assert_eq!(
+        revalidate_with(&plan.entries[0], &ctx),
+        Some(SkipReason::Blocked(sweeploom_core::Blocker::ActiveProcess))
+    );
+    assert!(root.join("target").exists());
+    // An unrelated process in the same folder does not block.
+    let other = [sweeploom_dev::testkit::process("notepad.exe", &root)];
+    assert_eq!(
+        revalidate_with(&plan.entries[0], &ExecutionContext::observed(&other)),
+        None
+    );
+    let _ = fs::remove_dir_all(&root);
+}

@@ -66,9 +66,15 @@ impl RepoView {
 }
 
 /// Some tools write `.gitignore` containing `*` inside the folder they generate.
+///
+/// Any `!` rule re-includes files, so such a folder may hold work Git does not
+/// ignore: it counts only when it has a `*` line and no negation.
 fn ignores_itself(path: &Path) -> bool {
-    std::fs::read_to_string(path.join(".gitignore"))
-        .is_ok_and(|text| text.lines().any(|line| line.trim() == "*"))
+    let Ok(text) = std::fs::read_to_string(path.join(".gitignore")) else {
+        return false;
+    };
+    let lines = || text.lines().map(str::trim);
+    lines().any(|line| line == "*") && !lines().any(|line| line.starts_with('!'))
 }
 
 fn push_file(rules: &mut IgnoreRules, prefix: &str, file: &Path) {

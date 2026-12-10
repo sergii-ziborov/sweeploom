@@ -8,7 +8,7 @@ use sweeploom_core::{Blocker, ProcessSnapshot, RebuildCost, Warning, authorize_g
 
 use crate::cargo_manifest::{resolved_target_dir, workspace_root};
 use crate::git::{GitSafety, inspect};
-use crate::git_guard::{Guard, ProjectGuard};
+use crate::git_guard::{CARGO_TOOLS, Guard, ProjectGuard};
 use crate::size::dir_extent;
 
 /// How aggressively generated Cargo output can be trimmed.
@@ -86,7 +86,7 @@ pub(crate) fn cargo_offers_with(
         push_target_offers(&mut offers, &owner, &target);
     }
     if !offers.is_empty() {
-        let guard = ProjectGuard::new(&owner, processes, &["cargo", "rustc"], git);
+        let guard = ProjectGuard::new(&owner, processes, &CARGO_TOOLS, git);
         let paths: Vec<&Path> = offers.iter().map(|offer| offer.path.as_path()).collect();
         let verdicts = guard.outputs(&paths);
         for (offer, verdict) in offers.iter_mut().zip(verdicts) {

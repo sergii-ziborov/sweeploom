@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use sweeploom_core::{Blocker, ProcessSnapshot, RebuildCost, Warning};
 
 use crate::git::{GitSafety, inspect};
-use crate::git_guard::{Guard, ProjectGuard};
+use crate::git_guard::{Guard, PYTHON_TOOLS, ProjectGuard};
 use crate::size::dir_extent;
 
 /// One Python cleanup offer.
@@ -73,8 +73,7 @@ pub(crate) fn python_offers_with(
         push_offer(&mut offers, project, env, RebuildCost::High, false);
     }
     if !offers.is_empty() {
-        let tools = ["python", "python3", "pip", "poetry", "uv", "pytest"];
-        let guard = ProjectGuard::new(project, processes, &tools, git);
+        let guard = ProjectGuard::new(project, processes, &PYTHON_TOOLS, git);
         let paths: Vec<&Path> = offers.iter().map(|offer| offer.path.as_path()).collect();
         let verdicts = guard.outputs(&paths);
         for (offer, verdict) in offers.iter_mut().zip(verdicts) {

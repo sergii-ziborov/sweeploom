@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use sweeploom_core::{Blocker, ProcessSnapshot, RebuildCost, Warning};
 
 use crate::git::{GitSafety, inspect};
-use crate::git_guard::{Guard, ProjectGuard};
+use crate::git_guard::{Guard, NODE_TOOLS, ProjectGuard};
 use crate::size::dir_extent;
 
 /// One Node dependency-tree or Vite cache cleanup offer.
@@ -77,8 +77,7 @@ pub(crate) fn node_offers_with(
         push_offer(&mut offers, project, rel, RebuildCost::Low, true);
     }
     if !offers.is_empty() {
-        let tools = ["node", "npm", "pnpm", "yarn", "bun"];
-        let guard = ProjectGuard::new(project, processes, &tools, git);
+        let guard = ProjectGuard::new(project, processes, &NODE_TOOLS, git);
         let paths: Vec<&Path> = offers.iter().map(|offer| offer.path.as_path()).collect();
         let verdicts = guard.outputs(&paths);
         for (offer, verdict) in offers.iter_mut().zip(verdicts) {

@@ -21,7 +21,7 @@ pub mod testkit;
 pub use cargo::{CargoOffer, CargoTrim, cargo_offers};
 pub use cargo_manifest::{CargoManifest, read_manifest, resolved_target_dir, workspace_root};
 pub use git::{GitSafety, inspect};
-pub use git_guard::generated_git_blocker;
+pub use git_guard::{busy_dev_process, generated_git_blocker};
 pub use git_place::{GitMark, git_mark};
 pub use node::{NodeOffer, node_offers};
 pub use project::{DevKind, classify_project};

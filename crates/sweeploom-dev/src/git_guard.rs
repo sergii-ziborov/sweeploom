@@ -1,8 +1,9 @@
 //! Verdict for generated output: live process, tracked files, Git state, recent writes.
 //!
 //! A dirty or unreadable worktree does not block build output that Git ignores
-//! and tracks nothing in: cleaning it cannot touch a source file. That case is a
-//! warning, and only while the folder is quiet. Everything else stays a blocker.
+//! and provably tracks nothing in: cleaning it cannot touch a source file. That
+//! case is a warning, and only while the folder is quiet. If the index could not
+//! be read, nothing proves the folder untracked, so it stays a blocker.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -131,6 +132,25 @@ pub fn generated_git_blocker(path: &Path, newest_write: Option<SystemTime>) -> O
     .blocker
 }
 
+/// Process names that mean a Rust build is running.
+pub(crate) const CARGO_TOOLS: [&str; 2] = ["cargo", "rustc"];
+/// Process names that mean a Node/Bun tool is running.
+pub(crate) const NODE_TOOLS: [&str; 5] = ["node", "npm", "pnpm", "yarn", "bun"];
+/// Process names that mean a Python tool is running.
+pub(crate) const PYTHON_TOOLS: [&str; 6] = ["python", "python3", "pip", "poetry", "uv", "pytest"];
+
+/// Name of a build or dev tool whose working directory is inside `project`.
+///
+/// Apply-time form of the plan-time project check: a build started from the
+/// project root after planning has not written to its output folder yet, so
+/// looking only at paths under that folder would miss it. The ecosystem of the
+/// planned folder is not known here, so every tool list counts (fail closed).
+#[must_use]
+pub fn busy_dev_process(project: &Path, processes: &[ProcessSnapshot]) -> Option<String> {
+    let tools: Vec<&str> = [&CARGO_TOOLS[..], &NODE_TOOLS[..], &PYTHON_TOOLS[..]].concat();
+    busy_process(project, processes, &tools)
+}
+
 fn busy_process(project: &Path, processes: &[ProcessSnapshot], tools: &[&str]) -> Option<String> {
     processes
         .iter()
@@ -187,14 +207,15 @@ pub(crate) fn decide(
     }
 }
 
-/// A worktree Git cannot call clean is acceptable only for a git-ignored, quiet folder.
+/// A worktree Git cannot call clean is acceptable only for a quiet folder that Git
+/// ignores and whose index is known to hold no file inside it.
 fn ignored_output(
     probe: Option<OutputGit>,
     blocker: Blocker,
     warning: Warning,
     newest: &dyn Fn() -> Newest,
 ) -> Guard {
-    if !probe.is_some_and(|found| found.ignored) {
+    if !probe.is_some_and(|found| found.ignored && found.tracked == Some(false)) {
         return Guard::block(blocker);
     }
     let found = newest();
