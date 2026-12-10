@@ -18,11 +18,6 @@ pub(crate) fn open_files_many(
     limits: &Limits,
     sink: &mut dyn FnMut(ProcessKey, Listing),
 ) {
-    if watch::paused() {
-        keys.iter()
-            .for_each(|key| sink(*key, Listing::Unsupported(watch::PAUSED)));
-        return;
-    }
     let mut live = Vec::new();
     let mut groups = Vec::new();
     for key in keys {

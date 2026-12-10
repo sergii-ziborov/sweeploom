@@ -6,24 +6,38 @@ use super::{AlertId, WatchView};
 use crate::app::SweepLoomApp;
 use crate::icons::{Glyph, TabGlyph};
 use crate::nav::{Dest, Nav};
-use crate::top_tabs::{Badge, TabKey, TopTab};
+use crate::top_tabs::{Badge, BadgeKind, TabKey, TopTab};
 
-/// The Watch screen. Stub: Packages is the former Advisories screen.
+/// The Watch screen. Packages is the former Advisories screen.
 pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    if app.watch.view() == WatchView::Packages {
-        crate::screens::ui_advisories(app, ui);
-    } else {
-        crate::widgets::caption(ui, "Watch is being built");
+    match app.watch.view() {
+        WatchView::Alerts => super::ui_alerts::show(app, ui),
+        WatchView::Rules => super::ui_rules::show(app, ui),
+        WatchView::Packages => crate::screens::ui_advisories(app, ui),
     }
 }
 
-/// Header tabs: Alerts, Rules and (full edition) Packages. Badges come with the engine.
+/// New High and Medium alerts, as a Warn pill. None when there are none.
+fn new_badge(app: &SweepLoomApp) -> Option<Badge> {
+    let n = app.watch.new_count();
+    (n > 0 && !crate::edition::STORE).then(|| Badge {
+        text: n.to_string(),
+        kind: BadgeKind::Warn,
+    })
+}
+
+/// Header tabs: Alerts, Rules and (full edition) Packages.
 pub(crate) fn top_tabs(app: &SweepLoomApp) -> (Vec<TopTab>, TabKey) {
     let tab = |view, glyph, label: &'static str, long: &'static str| {
         TopTab::plain(TabKey::Watch(view), Glyph::Tab(glyph), label, long)
     };
+    let mut alerts = tab(WatchView::Alerts, TabGlyph::Alert, "Alerts", "Alerts");
+    if let Some(badge) = new_badge(app) {
+        alerts.tip = format!("Alerts \u{b7} {} new", badge.text);
+        alerts.badge = Some(badge);
+    }
     let mut tabs = vec![
-        tab(WatchView::Alerts, TabGlyph::Alert, "Alerts", "Alerts"),
+        alerts,
         tab(WatchView::Rules, TabGlyph::Rules, "Rules", "Rules"),
     ];
     let mut view = app.watch.view();
@@ -48,21 +62,50 @@ pub(crate) fn pick_tab(app: &mut SweepLoomApp, view: WatchView) {
     app.watch.set_view(view);
 }
 
-/// Pill for the sidebar item. Stub: none.
-pub(crate) fn sidebar_badge(_app: &SweepLoomApp) -> Option<Badge> {
-    None
+/// Pill for the sidebar item: the same count as the Alerts tab.
+pub(crate) fn sidebar_badge(app: &SweepLoomApp) -> Option<Badge> {
+    new_badge(app)
 }
 
-/// Settings › Background row for Watch. Stub: nothing.
-pub(crate) fn settings_row(_app: &mut SweepLoomApp, _ui: &mut egui::Ui) {}
+/// Settings › Background row for Watch. Hidden in the App Store edition.
+/// S places the call in the Background settings pane.
+#[allow(dead_code)]
+pub(crate) fn settings_row(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    if crate::edition::STORE {
+        return;
+    }
+    let (mut live, mut tray) = (app.prefs.watch_live, app.prefs.watch_background);
+    let a = crate::widgets::check_label(
+        ui,
+        &mut live,
+        "Watch for suspicious activity while SweepLoom is open",
+    );
+    let b = crate::widgets::check_label(
+        ui,
+        &mut tray,
+        "Keep watching from the tray (light check every 30 s; no file checks)",
+    );
+    if a.changed() || b.changed() {
+        app.prefs.watch_live = live;
+        app.prefs.watch_background = tray;
+        app.persist_prefs();
+    }
+}
 
-/// New-High banner and the Undo toast. Stub: nothing.
-pub(crate) fn toast(_ctx: &egui::Context, _app: &mut SweepLoomApp) {}
+/// New-High banner and the Undo toast.
+pub(crate) fn toast(ctx: &egui::Context, app: &mut SweepLoomApp) {
+    super::ui_toast::show(ctx, app);
+}
 
 /// Close the node modal and the Inspector, go to Watch › Alerts and select `id`.
 pub(crate) fn open_alert(app: &mut SweepLoomApp, id: AlertId) {
     app.go(Dest::Screen(Nav::Watch));
     app.watch.set_view(WatchView::Alerts);
+    // The alert must be in the list the user lands on.
+    let state = &mut app.watch.ui;
+    state.sev = super::ui_state::SevFilter::All;
+    state.family = None;
+    state.search.clear();
     app.watch.select(id);
 }
 

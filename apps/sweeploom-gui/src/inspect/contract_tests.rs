@@ -126,3 +126,24 @@ fn the_keyboard_rules_stand_down_under_a_node_modal() {
         [Action::Tab(InspectTab::Disk)]
     ));
 }
+
+#[test]
+fn the_header_shows_an_alert_chip_for_alerts_about_the_process() {
+    let process = fixtures::process(7, "node");
+    let other = fixtures::process(8, "other");
+    let mut app = app_with(vec![process.clone(), other.clone()], Vec::new());
+    let alerts = crate::watch::demo::alerts(&[(process.key, "node".to_owned())], &[]);
+    app.watch.inject_fake(alerts);
+    let chip = |app: &mut crate::app::SweepLoomApp, key| {
+        app.inspect
+            .open(Subject::Process(key), InspectTab::Overview, None);
+        let open = app.inspect.open.as_ref().expect("open");
+        let model = header_model::model(app, open, scope::state(open, app));
+        model.alert
+    };
+    let (text, tone, id) = chip(&mut app, process.key).expect("a chip for the beacon owner");
+    assert_eq!(text, "1 alert");
+    assert_eq!(tone, crate::theme::Tone::Caution, "the beacon is Medium");
+    assert_eq!(app.watch.alert(id).map(|a| a.rule.id), Some("net.beacon"));
+    assert!(chip(&mut app, other.key).is_none(), "no alert, no chip");
+}

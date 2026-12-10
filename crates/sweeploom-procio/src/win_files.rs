@@ -41,11 +41,6 @@ pub(crate) fn open_files_many(
     limits: &Limits,
     sink: &mut dyn FnMut(ProcessKey, Listing),
 ) {
-    if watch::paused() {
-        keys.iter()
-            .for_each(|key| sink(*key, Listing::Unsupported(watch::PAUSED)));
-        return;
-    }
     let procs = match win_io::snapshot() {
         Ok(procs) => procs,
         Err(status) => {

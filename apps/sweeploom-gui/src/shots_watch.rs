@@ -1,8 +1,132 @@
-//! Watch shots (W.10, F.3). Empty until that package lands.
+//! Watch shots (W.10, F.3): the screens, the markers and the toast, on fixture alerts.
 
-use super::ShotSpec;
+use eframe::egui;
+
+use super::setup::{net_owners, pick};
+use super::{ShotSpec, TourPicks, seed_net, shot, sized};
+use crate::app::SweepLoomApp;
+use crate::inspect::{InspectTab, Subject};
+use crate::nav::Nav;
+use crate::top_tabs::{NetView, TabKey};
+use crate::watch::{WatchView, demo};
+
+/// Seed the fake flows, then the fixture alerts when the tour asked for them.
+/// The App Store edition has an inert engine and no fixtures.
+fn seed(app: &mut SweepLoomApp, picks: &mut TourPicks) {
+    seed_net(app, picks, false);
+    if !picks.fake.watch || crate::edition::STORE {
+        return;
+    }
+    let owners = net_owners(app, picks);
+    let dests = demo::public_dests(&app.net.flows);
+    app.watch.inject_fake(demo::alerts(&owners, &dests));
+}
+
+fn view(app: &mut SweepLoomApp, picks: &mut TourPicks, view: WatchView) {
+    pick(app, TabKey::Watch(view));
+    seed(app, picks);
+}
+
+fn select(app: &mut SweepLoomApp, rule: &str) {
+    let id = (app.watch.alerts().iter())
+        .find(|alert| alert.rule.id == rule)
+        .map(|alert| alert.id);
+    if let Some(id) = id {
+        app.watch.select(id);
+    }
+}
+
+fn alerts(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    view(app, picks, WatchView::Alerts);
+}
+
+fn alert_detail(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    view(app, picks, WatchView::Alerts);
+    select(app, "file.browser_secrets");
+}
+
+fn rules(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    view(app, picks, WatchView::Rules);
+    app.watch.show_rule("net.beacon");
+}
+
+fn packages(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    view(app, picks, WatchView::Packages);
+}
+
+/// A new High alert, shown as a toast over Overview.
+fn toast(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    app.nav = Nav::Overview;
+    seed(app, picks);
+    app.watch.fake_fresh();
+}
+
+fn map_markers(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    pick(app, TabKey::Network(NetView::Map));
+    seed(app, picks);
+}
+
+fn flows_markers(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    pick(app, TabKey::Network(NetView::Flows));
+    seed(app, picks);
+    let name = (app.watch.alerts().iter())
+        .find(|alert| alert.rule.id == "net.beacon")
+        .map(|alert| alert.actor.name.clone());
+    app.net.ui.filter = name.unwrap_or_default();
+}
+
+fn alert_chip(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    app.nav = Nav::Overview;
+    seed(app, picks);
+    let owner = net_owners(app, picks).first().map(|(key, _)| *key);
+    match owner {
+        Some(key) => app
+            .inspect
+            .open(Subject::Process(key), InspectTab::Overview, None),
+        None => picks.skip = true,
+    }
+}
+
+/// Watch in the App Store edition: the full-only card, then the Rules catalog.
+/// Only the App Store tour takes these; the open-source tour has real screens.
+fn store(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    pick(app, TabKey::Watch(WatchView::Alerts));
+    picks.skip = !crate::edition::STORE;
+}
+
+fn store_rules(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    pick(app, TabKey::Watch(WatchView::Rules));
+    picks.skip = !crate::edition::STORE;
+}
 
 /// Shots of this package, in tour order.
 pub(super) fn list() -> Vec<ShotSpec> {
-    Vec::new()
+    let watch = Nav::Watch;
+    vec![
+        shot("watch-alerts", watch, alerts, 2, false),
+        shot("watch-alert-detail", watch, alert_detail, 2, false),
+        sized(
+            shot("watch-alert-detail-880", watch, alert_detail, 2, false),
+            880.0,
+            600.0,
+        ),
+        sized(
+            shot("watch-alerts-880", watch, alerts, 2, false),
+            880.0,
+            600.0,
+        ),
+        shot("watch-rules", watch, rules, 1, false),
+        sized(
+            shot("watch-rules-880", watch, rules, 1, false),
+            880.0,
+            600.0,
+        ),
+        shot("watch-packages", watch, packages, 1, false),
+        shot("watch-toast", Nav::Overview, toast, 2, false),
+        shot("map-markers", Nav::Network, map_markers, 3, false),
+        shot("flows-markers", Nav::Network, flows_markers, 2, false),
+        shot("inspect-alert-chip", Nav::Overview, alert_chip, 2, false),
+        shot("watch-store", watch, store, 1, true),
+        shot("watch-store-rules", watch, store_rules, 1, true),
+    ]
 }

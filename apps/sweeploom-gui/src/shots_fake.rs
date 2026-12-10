@@ -16,7 +16,6 @@ pub(super) struct Fake {
     /// Disk tab listings.
     pub disk: bool,
     /// Fixture Watch alerts.
-    #[allow(dead_code)]
     pub watch: bool,
 }
 

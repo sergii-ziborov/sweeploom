@@ -112,7 +112,7 @@ mod tests {
                 || spec.name.starts_with("browser-")
                 || spec.name.starts_with("inspect-session-")
                 || spec.name.starts_with("inspect-disk-")
-                || (spec.name.starts_with("watch-") && spec.name != "watch-store")
+                || (spec.name.starts_with("watch-") && !spec.name.starts_with("watch-store"))
                 || matches!(
                     spec.name,
                     "cleanup-docker"

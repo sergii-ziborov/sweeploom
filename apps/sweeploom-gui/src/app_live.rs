@@ -15,6 +15,10 @@ use super::SweepLoomApp;
 use crate::live;
 use crate::nav::Dest;
 use crate::tray;
+use crate::watch::{SampleInfo, SampleKind};
+
+#[path = "app_watch.rs"]
+mod watch_sample;
 
 impl SweepLoomApp {
     /// Open a screen, landing on the sub-view a deep link asks for.
@@ -87,21 +91,26 @@ impl SweepLoomApp {
     }
 
     pub(crate) fn refresh_live(&mut self, ctx: &egui::Context) {
-        // Cleanup, Explorer, AI, and Settings do not paint the process table.
-        // Regrouping every sample there kept a core busy on the UI thread.
-        if !(self.nav.needs_live_sample() || self.inspect.wants_live()) {
-            self.poll_live(ctx);
-            return;
-        }
+        self.watch.sync_prefs(&self.prefs);
         if self.poll_live(ctx) {
             return;
         }
-        if self.last_sample.elapsed() < self.prefs.power.sample_interval() {
-            return;
+        // Cleanup, Explorer, AI, and Settings do not paint the process table.
+        // Regrouping every sample there kept a core busy on the UI thread, so
+        // those screens take only Watch's light sample.
+        let full = self.nav.needs_live_sample() || self.inspect.wants_live();
+        let since_light = self.watch.last_light().map(|at| at.elapsed());
+        let plan = watch_sample::sample_plan(
+            &self.prefs,
+            full,
+            self.watch.wants_live(&self.prefs),
+            self.last_sample.elapsed(),
+            since_light,
+        );
+        if let Some(kind) = plan {
+            self.spawn_live(ctx, kind);
         }
-        self.spawn_live(ctx);
     }
-
     /// Take a finished sample. True while one is still running or waiting out a scroll.
     pub(crate) fn poll_live(&mut self, ctx: &egui::Context) -> bool {
         let Some(rx) = &self.live_rx else {
@@ -121,7 +130,7 @@ impl SweepLoomApp {
         false
     }
 
-    fn spawn_live(&mut self, ctx: &egui::Context) {
+    pub(crate) fn spawn_live(&mut self, ctx: &egui::Context, kind: SampleKind) {
         let Some(sampler) = self.sampler.take() else {
             return;
         };
@@ -131,7 +140,7 @@ impl SweepLoomApp {
         let spawned = std::thread::Builder::new()
             .name("sweeploom-live".into())
             .spawn(move || {
-                let fetch = sample_off_ui(sampler);
+                let fetch = sample_off_ui(sampler, kind);
                 let _ = tx.send(fetch);
                 ctx.request_repaint();
             });
@@ -143,17 +152,22 @@ impl SweepLoomApp {
 
     fn finish_live(&mut self, fetch: LiveFetch) {
         self.sampler = Some(fetch.sampler);
-        if self.hidden {
-            if let Some(sampler) = &mut self.sampler {
-                sampler.enter_quiet();
+        let background = self.prefs.watch_live && self.prefs.watch_background;
+        match (fetch.kind, fetch.snapshot) {
+            (SampleKind::Full, Some(snapshot)) if !self.hidden => self.install_snapshot(snapshot),
+            (SampleKind::Full, None) if !self.hidden => self.last_sample = Instant::now(),
+            (kind, Some(snapshot)) if kind != SampleKind::Full && (!self.hidden || background) => {
+                watch_sample::light(self, snapshot, kind);
             }
-            return;
+            // A failed light sample still waits out its interval.
+            (kind, None) if kind != SampleKind::Full => self.watch.note_light(Instant::now()),
+            _ => {}
         }
-        let Some(snapshot) = fetch.snapshot else {
-            self.last_sample = Instant::now();
-            return;
-        };
-        self.install_snapshot(snapshot);
+        if self.hidden
+            && let Some(sampler) = &mut self.sampler
+        {
+            sampler.enter_quiet();
+        }
     }
 
     /// Redraw cadence. A running scan stays at 200 ms so progress moves;
@@ -232,6 +246,13 @@ impl SweepLoomApp {
             );
         }
         self.net.ingest(&snapshot);
+        let info = SampleInfo {
+            bytes: self.net.flows.bytes_available(),
+            cadence: self.prefs.power.sample_interval(),
+            kind: SampleKind::Full,
+        };
+        self.watch
+            .on_sample(&snapshot, &self.net.flows, snapshot.captured_at, info);
         self.inspect.on_sample(&snapshot);
         self.snapshot = Some(snapshot);
         self.last_sample = Instant::now();
@@ -242,10 +263,11 @@ impl SweepLoomApp {
 pub(crate) struct LiveFetch {
     sampler: ProcessSampler,
     snapshot: Option<ProcessSnapshotSet>,
+    kind: SampleKind,
 }
 
 /// `sysinfo` and the socket walk block for a noticeable slice of a second.
-fn sample_off_ui(mut sampler: ProcessSampler) -> LiveFetch {
+fn sample_off_ui(mut sampler: ProcessSampler, kind: SampleKind) -> LiveFetch {
     let snapshot = std::panic::catch_unwind(AssertUnwindSafe(|| {
         let mut snapshot = sampler.refresh(Duration::ZERO);
         snapshot.resolve_parents();
@@ -255,5 +277,6 @@ fn sample_off_ui(mut sampler: ProcessSampler) -> LiveFetch {
     LiveFetch {
         sampler,
         snapshot: snapshot.ok(),
+        kind,
     }
 }
