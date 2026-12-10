@@ -89,12 +89,9 @@ pub(super) fn draw(
         ui.add_space(crate::theme::XS);
         crate::widgets::caption(
             ui,
-            format!(
-                "{} selected · {} listed size",
-                selected.len(),
-                format_bytes(selected_bytes)
-            ),
-        );
+            format!("{} selected · {}", selected.len(), format_bytes(selected_bytes)),
+        )
+        .on_hover_text("Listed size of the selected items");
     });
     refresh
 }

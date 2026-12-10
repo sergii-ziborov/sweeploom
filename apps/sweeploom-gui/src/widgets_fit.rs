@@ -263,4 +263,5 @@ pub fn page(ui: &mut egui::Ui, draw: impl FnOnce(&mut egui::Ui)) {
 
 #[path = "widgets_fixed.rs"]
 mod fixed_body;
+#[allow(unused_imports)]
 pub use fixed_body::{fixed, fixed_scrolled, last_fixed};

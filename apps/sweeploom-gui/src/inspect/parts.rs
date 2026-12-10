@@ -146,6 +146,10 @@ fn draw_tile(
 
 /// Label and value on one line, the meter under it; the sub line is a tooltip.
 fn tight_tile(ui: &mut egui::Ui, tile: &Tile) {
+    // Room for the chevron of a tile that opens another tab.
+    if tile.nav {
+        ui.set_max_width(ui.available_width() - 18.0);
+    }
     widgets::row(ui, 24.0, |ui| {
         ui.add(
             egui::Label::new(RichText::new(tile.label).size(12.5).color(theme::muted(ui)))

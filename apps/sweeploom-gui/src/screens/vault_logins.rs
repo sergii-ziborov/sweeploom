@@ -9,7 +9,7 @@ use crate::app::SweepLoomApp;
 use crate::widgets;
 
 /// Width of the Copy, Edit and Delete buttons.
-pub(super) const ACTIONS: f32 = 250.0;
+pub(super) const ACTIONS: f32 = 292.0;
 
 /// Stored logins: name, username and rules, with the three actions.
 pub(super) fn rows(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32, filter: &str) {

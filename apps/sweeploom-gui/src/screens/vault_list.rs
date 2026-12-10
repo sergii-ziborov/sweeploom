@@ -40,7 +40,7 @@ impl Part {
 fn form_height(part: Part) -> f32 {
     match part {
         Part::Tokens => 52.0,
-        Part::Logins => 124.0,
+        Part::Logins => 112.0,
         Part::Pins => 108.0,
     }
 }
