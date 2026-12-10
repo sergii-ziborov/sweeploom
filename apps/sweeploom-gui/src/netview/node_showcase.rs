@@ -1,8 +1,10 @@
 //! Debug builds only: the node a shot opens, picked from the fake history.
 
+#[cfg(debug_assertions)]
+use super::node::NodeRef;
+#[cfg(debug_assertions)]
 use sweeploom_core::ProcessKey;
 
-use super::node::NodeRef;
 /// Which node of the fake history a shot opens.
 #[cfg(debug_assertions)]
 #[derive(Clone, Copy, Debug)]
