@@ -137,6 +137,12 @@ pub struct Prefs {
     /// Keep sampling CPU and RAM for the tray label while hidden.
     #[serde(default = "default_meter")]
     pub tray_meter: bool,
+    /// Watch checks traffic, apps and files while the window is open.
+    #[serde(default = "yes")]
+    pub watch_live: bool,
+    /// Watch keeps looking from the tray (light check every 30 s, no file checks).
+    #[serde(default)]
+    pub watch_background: bool,
 }
 
 /// Default hotkey text.
@@ -166,6 +172,8 @@ impl Default for Prefs {
             quick_fill_hotkey: default_hotkey(),
             fill_single_directly: true,
             tray_meter: default_meter(),
+            watch_live: true,
+            watch_background: false,
         }
     }
 }

@@ -13,6 +13,7 @@ use sweeploom_process::ProcessSnapshotSet;
 
 use crate::app::SweepLoomApp;
 
+mod action;
 mod apply;
 mod body;
 mod disk;
@@ -37,6 +38,8 @@ mod scope;
 mod view;
 
 #[cfg(test)]
+mod contract_tests;
+#[cfg(test)]
 mod disk_job_tests;
 #[cfg(test)]
 mod disk_tree_tests;
@@ -47,6 +50,7 @@ mod render_tests;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use action::Action;
 #[cfg(debug_assertions)]
 pub(crate) use disk_job::DiskEntry;
 pub(crate) use facts::page_url;
@@ -130,35 +134,6 @@ struct Open {
     field_focus: Option<egui::Id>,
     /// Distinct per open, so scroll positions start at the top.
     serial: u64,
-}
-
-/// Requests a view hands back to the modal.
-#[derive(Clone, Debug)]
-pub(crate) enum Action {
-    /// Close the modal.
-    Close,
-    /// Change scope.
-    Scope(Scope),
-    /// Change tab.
-    Tab(InspectTab),
-    /// Replace the subject.
-    Subject(Subject, Scope),
-    /// Stop these processes.
-    Stop(Vec<ProcessKey>),
-    /// Reveal a path.
-    OpenPath(PathBuf),
-    /// Copy text.
-    Copy(String),
-    /// Set the Network tab filter.
-    Filter(String),
-    /// Show or hide the stop confirmation.
-    ConfirmStop(bool),
-    /// Set the Disk tab filter.
-    DiskFilter(String),
-    /// Expand or collapse a folder on the Disk tab.
-    ToggleFolder(PathBuf),
-    /// Read the open files again now.
-    RefreshDisk,
 }
 
 /// Modal state. Closed when `open` is `None`.
@@ -257,6 +232,29 @@ impl Inspect {
 
     pub(crate) fn is_open(&self) -> bool {
         self.open.is_some()
+    }
+
+    /// The Network tab state of the open Inspector.
+    pub(crate) fn net(&self) -> Option<&crate::netview::ModalNet> {
+        self.open.as_ref().map(|open| &open.net)
+    }
+
+    /// The Network tab state of the open Inspector, for the node modal.
+    #[allow(dead_code)]
+    pub(crate) fn net_mut(&mut self) -> Option<&mut crate::netview::ModalNet> {
+        self.open.as_mut().map(|open| &mut open.net)
+    }
+
+    /// Narrow the open Inspector to one member and show its Overview. The node
+    /// modal's "Inspect app" uses it when that process is already in scope.
+    #[allow(dead_code)]
+    pub(crate) fn focus(&mut self, key: ProcessKey) {
+        if let Some(open) = &mut self.open {
+            open.scope = Scope::One(key);
+            open.confirm_stop = false;
+            open.last_at = None;
+            open.tab = InspectTab::Overview;
+        }
     }
 
     /// Live sampling must keep running while the modal is open.

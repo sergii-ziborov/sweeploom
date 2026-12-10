@@ -14,6 +14,10 @@ mod controls;
 pub mod cpu_cores;
 #[path = "widgets_dual.rs"]
 mod dual;
+// Page fitting is wired into the screens by the layout package.
+#[allow(dead_code)]
+#[path = "widgets_fit.rs"]
+pub mod fit;
 #[path = "widgets_layout.rs"]
 mod layout;
 #[path = "widgets_rows.rs"]
@@ -216,8 +220,7 @@ pub fn table<'a>(ui: &'a mut egui::Ui, id: &str) -> egui_extras::TableBuilder<'a
 /// the scroll area, so giving the body the full remainder clips the last row.
 #[must_use]
 pub fn table_scroll_height(ui: &egui::Ui) -> f32 {
-    const HEADER_AND_GAP: f32 = 40.0;
-    (ui.available_height() - HEADER_AND_GAP).max(120.0)
+    fit::rest(ui, 40.0)
 }
 
 /// Title over a muted caption, vertically centered in a table cell.

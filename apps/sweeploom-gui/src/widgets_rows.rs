@@ -52,6 +52,33 @@ pub fn list_row_at(ui: &mut egui::Ui, title: &str, meta: &str, detail: &str) -> 
     response
 }
 
+/// Accent-colored text on the `inset` fill: a 24 px pill that reads as a link
+/// (the Inspector's "Part of session" chip, "Open ›" rows, "N alerts").
+pub fn link_chip(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let color = if ui.visuals().dark_mode {
+        theme::accent_soft()
+    } else {
+        egui::Color32::from_rgb(133, 86, 15)
+    };
+    let galley =
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), egui::FontId::proportional(12.5), color);
+    let size = egui::vec2(galley.size().x + 20.0, 24.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    ui.painter().rect_filled(rect, 12.0, theme::inset(ui));
+    if response.hovered() {
+        ui.painter().rect_stroke(
+            rect,
+            12.0,
+            egui::Stroke::new(1.0_f32, theme::accent()),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let at = egui::pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0);
+    ui.painter().galley(at, galley, color);
+    pointer(response)
+}
+
 /// Unwrapped width of `text` in this ui's style.
 fn text_width(ui: &egui::Ui, text: &RichText) -> f32 {
     egui::WidgetText::from(text.clone())

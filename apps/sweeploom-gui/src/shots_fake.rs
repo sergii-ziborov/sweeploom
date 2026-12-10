@@ -1,4 +1,4 @@
-//! `SWEEPLOOM_SHOTS_FAKE=net,disk`: synthetic data for the shot tour. Debug builds only.
+//! `SWEEPLOOM_SHOTS_FAKE=net,disk,watch`: synthetic data for the shot tour. Debug builds only.
 
 use std::time::Instant;
 
@@ -15,6 +15,9 @@ pub(super) struct Fake {
     pub net: bool,
     /// Disk tab listings.
     pub disk: bool,
+    /// Fixture Watch alerts.
+    #[allow(dead_code)]
+    pub watch: bool,
 }
 
 impl Fake {
@@ -28,6 +31,7 @@ impl Fake {
         Self {
             net: has("net"),
             disk: has("disk"),
+            watch: has("watch"),
         }
     }
 }
@@ -91,16 +95,19 @@ mod tests {
             Fake::parse("net"),
             Fake {
                 net: true,
-                disk: false
+                disk: false,
+                watch: false,
             }
         );
         assert_eq!(
             Fake::parse("disk, net"),
             Fake {
                 net: true,
-                disk: true
+                disk: true,
+                watch: false,
             }
         );
+        assert!(Fake::parse("watch").watch && !Fake::parse("watch").net);
         assert_eq!(Fake::parse("network"), Fake::default());
     }
 }

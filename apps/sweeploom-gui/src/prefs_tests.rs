@@ -16,6 +16,8 @@ fn round_trip_json() {
         quick_fill_hotkey: "Ctrl+Shift+F5".to_owned(),
         fill_single_directly: false,
         tray_meter: true,
+        watch_live: false,
+        watch_background: true,
     };
     prefs.save(&path);
     let loaded = Prefs::load(&path);
@@ -28,6 +30,7 @@ fn round_trip_json() {
     assert_eq!(loaded.quick_fill_hotkey, "Ctrl+Shift+F5");
     assert!(!loaded.fill_single_directly);
     assert!(loaded.tray_meter);
+    assert!(!loaded.watch_live && loaded.watch_background);
 }
 
 #[test]
@@ -40,6 +43,8 @@ fn old_file_without_quick_fill_keys_still_loads() {
     assert_eq!(prefs.quick_fill_hotkey, DEFAULT_HOTKEY);
     assert!(prefs.fill_single_directly);
     assert_eq!(prefs.tray_meter, cfg!(target_os = "macos"));
+    assert!(prefs.watch_live, "Watch is on unless the user turns it off");
+    assert!(!prefs.watch_background);
 }
 
 #[test]

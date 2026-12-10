@@ -42,6 +42,7 @@ mod sessions;
 mod sessions_tabs;
 mod settings;
 mod settings_about;
+mod settings_tabs;
 #[path = "../cleanup_ios_session.rs"]
 mod simulator;
 mod storage;
@@ -81,6 +82,7 @@ pub(crate) use {
         draw as draw_session_overview, draw_frozen as draw_session_frozen, head as session_head,
     },
     sessions_tabs::{pick_tab as sessions_pick_tab, top_tabs as sessions_top_tabs},
+    settings_tabs::{pick_tab as settings_pick_tab, top_tabs as settings_top_tabs},
 };
 
 #[cfg(test)]

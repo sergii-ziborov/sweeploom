@@ -17,8 +17,8 @@ pub enum Nav {
     Browser,
     /// Live sockets and per-process traffic.
     Network,
-    /// Known vulnerabilities from OSV for named packages.
-    Advisories,
+    /// Alerts for suspicious traffic, apps and file access; package advisories.
+    Watch,
     /// Encrypted folder for tokens, passkeys, and pinned files.
     Vault,
     /// AI storage.
@@ -49,7 +49,7 @@ impl Nav {
         Self::Sessions,
         Self::History,
         Self::Network,
-        Self::Advisories,
+        Self::Watch,
         Self::Cleanup,
         Self::Browser,
         Self::Ai,
@@ -68,7 +68,7 @@ impl Nav {
             Self::Projects => "Projects",
             Self::Browser => "Browser",
             Self::Network => "Network",
-            Self::Advisories => "Advisories",
+            Self::Watch => "Watch",
             Self::Ai => "AI",
             Self::Vault => "Vault",
             Self::Settings => "Settings",
@@ -79,9 +79,7 @@ impl Nav {
     #[must_use]
     pub const fn section(self) -> &'static str {
         match self {
-            Self::Overview | Self::Sessions | Self::History | Self::Network | Self::Advisories => {
-                "LIVE"
-            }
+            Self::Overview | Self::Sessions | Self::History | Self::Network | Self::Watch => "LIVE",
             Self::Cleanup | Self::Projects => "DISK",
             Self::Browser | Self::Ai => "WORKSPACE",
             Self::Vault | Self::Settings => "APP",
@@ -99,7 +97,7 @@ impl Nav {
             Self::Projects => crate::icons::Glyph::Projects,
             Self::Browser => crate::icons::Glyph::Browser,
             Self::Network => crate::icons::Glyph::Network,
-            Self::Advisories => crate::icons::Glyph::Review,
+            Self::Watch => crate::icons::Glyph::Tab(crate::icons::TabGlyph::Shield),
             Self::Ai => crate::icons::Glyph::Ai,
             Self::Vault => crate::icons::Glyph::Disk,
             Self::Settings => crate::icons::Glyph::Settings,
@@ -109,8 +107,7 @@ impl Nav {
     /// Sidebar entries. The App Store edition has no browser companion.
     #[must_use]
     pub const fn visible(self) -> bool {
-        !matches!(self, Self::Projects)
-            && !(crate::edition::STORE && matches!(self, Self::Browser | Self::Advisories))
+        !matches!(self, Self::Projects) && !(crate::edition::STORE && matches!(self, Self::Browser))
     }
 
     /// Screens that manage their own scrolling (tables pinned to the window).
@@ -157,9 +154,15 @@ mod tests {
         assert_eq!(Dest::DiskScans.nav(), Nav::History);
         assert!(!Nav::Projects.visible());
         assert!(Nav::Network.visible());
-        assert!(Nav::Advisories.visible());
+        assert!(Nav::Watch.visible());
+        assert_eq!(Nav::Watch.label(), "Watch");
+        assert_eq!(Nav::Watch.section(), "LIVE");
+        assert_eq!(
+            Nav::Watch.glyph(),
+            crate::icons::Glyph::Tab(crate::icons::TabGlyph::Shield)
+        );
         assert!(Nav::Vault.visible());
-        assert!(!Nav::Advisories.needs_live_sample());
+        assert!(!Nav::Watch.needs_live_sample());
         assert!(!Nav::Vault.needs_live_sample());
         assert_eq!(Dest::Screen(Nav::Ai).nav(), Nav::Ai);
         let sections: Vec<_> = Nav::ALL.iter().map(|nav| nav.section()).collect();

@@ -5,8 +5,14 @@ use sweeploom_core::{ProcessKey, SessionId};
 
 #[path = "shots_inspect.rs"]
 mod inspect;
+#[path = "shots_layout.rs"]
+mod layout;
+#[path = "shots_node.rs"]
+mod node;
 #[path = "shots_setup.rs"]
 mod setup;
+#[path = "shots_watch.rs"]
+mod watch;
 
 use super::fake;
 use crate::app::SweepLoomApp;
@@ -81,8 +87,10 @@ pub(super) fn none(_: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
 pub(super) fn table() -> Vec<ShotSpec> {
     let mut all = setup::shots();
     all.extend(inspect::shots());
+    all.extend(layout::list());
+    all.extend(node::list());
+    all.extend(watch::list());
     all.extend([
-        shot("settings", Nav::Settings, none, 3, true),
         shot("vault", Nav::Vault, none, 3, true),
         shot("ai", Nav::Ai, none, 60, true),
     ]);
@@ -104,7 +112,16 @@ mod tests {
                 || spec.name.starts_with("browser-")
                 || spec.name.starts_with("inspect-session-")
                 || spec.name.starts_with("inspect-disk-")
-                || matches!(spec.name, "cleanup-docker" | "cleanup-ios");
+                || (spec.name.starts_with("watch-") && spec.name != "watch-store")
+                || matches!(
+                    spec.name,
+                    "cleanup-docker"
+                        | "cleanup-ios"
+                        | "map-markers"
+                        | "flows-markers"
+                        | "inspect-alert-chip"
+                        | "watch-toast"
+                );
             assert_eq!(spec.store, !hidden_in_store, "{}", spec.name);
         }
     }

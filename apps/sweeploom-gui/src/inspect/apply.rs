@@ -15,6 +15,12 @@ pub(super) fn run(
     for action in actions {
         match action {
             Action::Close => keep = false,
+            Action::Alert(id) => {
+                // open is taken out of the app here: dropping it (keep = false)
+                // is what closes the modal, so it cannot reappear over Watch.
+                keep = false;
+                crate::watch::open_alert(app, id);
+            }
             Action::Scope(scope) => {
                 open.scope = scope;
                 open.confirm_stop = false;

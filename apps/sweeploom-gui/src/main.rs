@@ -40,6 +40,7 @@ mod sort;
 mod theme;
 mod top_tabs;
 mod tray;
+mod watch;
 mod widgets;
 
 use eframe::egui;

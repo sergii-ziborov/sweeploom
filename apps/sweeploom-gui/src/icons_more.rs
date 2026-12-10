@@ -4,6 +4,8 @@ use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, StrokeKind};
 
 #[path = "icons_more_paint.rs"]
 mod paint2;
+#[path = "icons_watch.rs"]
+mod paint3;
 
 /// Glyphs for header tabs and the Inspector modal. Screens that declare tabs pick them.
 #[allow(dead_code)]
@@ -57,12 +59,18 @@ pub enum TabGlyph {
     Pause,
     /// Legend rows.
     Legend,
+    /// Watch shield.
+    Shield,
+    /// Alert triangle.
+    Alert,
+    /// Rule checklist.
+    Rules,
 }
 
 impl TabGlyph {
     /// Every glyph, for tests.
     #[cfg(test)]
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 27] = [
         Self::Layers,
         Self::Container,
         Self::Phone,
@@ -87,6 +95,9 @@ impl TabGlyph {
         Self::FolderOpen,
         Self::Pause,
         Self::Legend,
+        Self::Shield,
+        Self::Alert,
+        Self::Rules,
     ];
 }
 
@@ -126,6 +137,9 @@ pub fn paint(painter: &egui::Painter, glyph: TabGlyph, rect: Rect, color: Color3
         TabGlyph::FolderOpen => paint2::folder_open(painter, rect, stroke),
         TabGlyph::Pause => paint2::pause(painter, rect, color),
         TabGlyph::Legend => paint2::legend(painter, rect, stroke, color),
+        TabGlyph::Shield => paint3::shield(painter, rect, stroke),
+        TabGlyph::Alert => paint3::alert(painter, rect, stroke, color),
+        TabGlyph::Rules => paint3::rules(painter, rect, stroke),
     }
 }
 

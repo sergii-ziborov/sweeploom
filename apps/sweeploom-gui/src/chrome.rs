@@ -92,6 +92,8 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
             }
         });
     crate::inspect::show(ctx, app);
+    crate::netview::show_node(ctx, app);
+    crate::watch::toast(ctx, app);
 }
 
 /// One header row: mark, title, tab strip (or screen title), help mark and status pill.
@@ -185,6 +187,26 @@ fn nav_button(ui: &mut egui::Ui, app: &mut SweepLoomApp, nav: Nav) {
         });
     let response = widgets::pointer(ui.interact(inner.response.rect, id, egui::Sense::click()));
     paint::nav_mark(ui, response.rect, t);
+    if let Some(badge) = crate::watch::sidebar_badge(app).filter(|_| nav == Nav::Watch) {
+        let tone = widgets::Tone::Warn;
+        let font = egui::FontId::proportional(11.0);
+        let galley = ui
+            .painter()
+            .layout_no_wrap(badge.text, font, theme::tone(ui, tone));
+        let size = egui::vec2((galley.size().x + 10.0).max(16.0), 16.0);
+        let center = egui::pos2(
+            response.rect.right() - 10.0 - size.x / 2.0,
+            response.rect.center().y,
+        );
+        let pill = egui::Rect::from_center_size(center, size);
+        ui.painter()
+            .rect_filled(pill, 8.0, theme::tone_bg(ui, tone));
+        ui.painter().galley(
+            pill.center() - galley.size() / 2.0,
+            galley,
+            Color32::PLACEHOLDER,
+        );
+    }
     if response.clicked() {
         app.nav = nav;
     }
@@ -198,7 +220,7 @@ fn draw_page(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         Nav::Cleanup | Nav::Projects => crate::native_cleanup::ui(app, ui),
         Nav::Browser => screens::ui_browser(app, ui),
         Nav::Network => screens::ui_network(app, ui),
-        Nav::Advisories => screens::ui_advisories(app, ui),
+        Nav::Watch => crate::watch::ui(app, ui),
         Nav::Ai => screens::ui_ai(app, ui),
         Nav::Vault => screens::ui_vault(app, ui),
         Nav::Settings => screens::ui_settings(app, ui),

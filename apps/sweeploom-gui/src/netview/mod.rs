@@ -16,6 +16,7 @@ mod flows_table;
 mod flows_view;
 mod fmt;
 mod modal_tab;
+mod node;
 mod sankey_assemble;
 mod sankey_draw;
 mod sankey_layout;
@@ -28,6 +29,8 @@ mod screen_listen;
 mod screen_map;
 mod toolbar;
 
+#[cfg(test)]
+mod contract_tests;
 #[cfg(any(test, debug_assertions))]
 mod fixtures;
 #[cfg(test)]
@@ -42,9 +45,18 @@ use crate::top_tabs::NetView;
 pub(crate) use flow_history::{FlowHistory, FlowKey};
 pub(crate) use flow_rows::FlowSort;
 pub(crate) use modal_tab::modal_tab;
+// The Watch contract (spec W.6): these names and signatures are frozen.
+#[allow(unused_imports)]
+pub(crate) use node::{NodeOpen, NodeRef, NodeTab, node_open, show_node};
 pub(crate) use screen_flows::ui as ui_flows;
 pub(crate) use screen_listen::ui as ui_listening;
 pub(crate) use screen_map::ui as ui_map;
+#[allow(unused_imports)]
+pub(crate) use {
+    domain::{group as dest_group, is_loopback, name_source, service, service_port},
+    flow_record::FlowRecord,
+    flow_rows::is_loopback_flow,
+};
 
 /// Sub-view inside the modal's Network tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -79,6 +91,8 @@ pub(crate) struct ModalNet {
     pub map_loopback: bool,
     /// `FlowHistory::next_no` when the view was paused.
     pub pause_next_no: u32,
+    /// The open Sankey node modal.
+    pub node: Option<NodeOpen>,
 }
 
 impl Default for ModalNet {
@@ -94,6 +108,7 @@ impl Default for ModalNet {
             bytes_weight: true,
             map_loopback: true,
             pause_next_no: 0,
+            node: None,
         }
     }
 }

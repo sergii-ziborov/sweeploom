@@ -124,6 +124,12 @@ impl VaultScreen {
         }
     }
 
+    /// Test hook: skip the read of the saved session, so drawing touches no disk.
+    #[cfg(test)]
+    pub(crate) fn mark_loaded(&mut self) {
+        self.loaded = true;
+    }
+
     /// Re-read the session and rows on the next frame.
     pub(crate) fn reload(&mut self) {
         self.loaded = false;

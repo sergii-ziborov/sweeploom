@@ -1,6 +1,6 @@
 //! Debug-only screen tour: `SWEEPLOOM_SHOTS=<dir>` saves every screen as PNG, then quits.
 //! Optional `SWEEPLOOM_SHOTS_ONLY=sessions,cleanup`, `SWEEPLOOM_SHOTS_PREFIX=final`,
-//! `SWEEPLOOM_SHOTS_THEMES=dark,light,cyber`, `SWEEPLOOM_SHOTS_FAKE=net,disk` (synthetic data)
+//! `SWEEPLOOM_SHOTS_THEMES=dark,light,cyber`, `SWEEPLOOM_SHOTS_FAKE=net,disk,watch` (synthetic data)
 //! and `SWEEPLOOM_SHOTS_FPS=1` (log frame times).
 
 use std::path::PathBuf;

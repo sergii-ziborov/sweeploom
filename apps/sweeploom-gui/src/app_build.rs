@@ -76,7 +76,8 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         disk_history_filter: String::new(),
         disk_history_selected: None,
         scan_root: initial_root(b.saved.as_ref(), &b.locations, &b.folder_access),
-
+        watch: crate::watch::Watch::new(&b.locations),
+        settings_view: Default::default(),
         scan_history: b.scan_history,
         locations: b.locations,
         confirm_terminate: false,
@@ -128,7 +129,6 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         net: Default::default(),
     }
 }
-
 /// Last scanned root, else the default root.
 fn initial_root(
     saved: Option<&SavedScan>,
@@ -171,7 +171,7 @@ pub(crate) fn for_tests() -> SweepLoomApp {
         cpu: Default::default(),
         total_rss_bytes: 0,
     };
-    build(Boot {
+    let mut app = build(Boot {
         sampler: ProcessSampler::new(),
         snapshot,
         sessions: Vec::new(),
@@ -182,5 +182,44 @@ pub(crate) fn for_tests() -> SweepLoomApp {
         prefs: Prefs::default(),
         folder_access: Default::default(),
         start_hidden: false,
-    })
+    });
+    app.watch = crate::watch::Watch::inert();
+    app
+}
+
+/// `for_tests` with every job state set so that drawing any screen never
+/// spawns a thread or touches the disk: the AI listing is done and empty, the
+/// review counts as started, the vault does not read its session or watch its
+/// folder, and every native Cleanup pane has finished listing.
+#[cfg(test)]
+#[allow(dead_code)]
+pub(crate) fn for_layout_tests() -> SweepLoomApp {
+    let mut app = for_tests();
+    app.ai_offers = Some(Vec::new());
+    app.ai_listing = false;
+    app.review_started = true;
+    app.vault.mark_loaded();
+    app.vault.watch = false;
+    app.native_cleanup.settle();
+    app
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layout_tests_start_with_every_job_idle() {
+        let app = for_layout_tests();
+        assert!(app.ai_offers.as_ref().is_some_and(Vec::is_empty));
+        assert!(!app.ai_listing && app.review_started);
+        assert!(!app.vault.watch && !app.vault.busy());
+        assert!(app.scan_rx.is_none() && app.live_rx.is_none() && app.advisory_rx.is_none());
+    }
+
+    #[test]
+    fn plain_test_apps_have_an_inert_watch() {
+        let app = for_tests();
+        assert!(!app.watch.wants_live(&app.prefs));
+    }
 }

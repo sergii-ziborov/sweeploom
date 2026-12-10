@@ -20,6 +20,7 @@ impl SweepLoomApp {
     /// Open a screen, landing on the sub-view a deep link asks for.
     pub(crate) fn go(&mut self, dest: Dest) {
         self.inspect.close();
+        self.net.ui.node = None;
         self.nav = dest.nav();
         match dest {
             Dest::ProjectOutput => self.native_cleanup.show_project(),
@@ -67,6 +68,8 @@ impl SweepLoomApp {
         // Disk results (AI stores, Review, Projects, Explorer) survive the tray;
         // only live process state is dropped.
         self.inspect.close();
+        self.net.ui.node = None;
+        self.watch.flush();
         self.snapshot = None;
         self.sessions.clear();
         self.planned_keys.clear();

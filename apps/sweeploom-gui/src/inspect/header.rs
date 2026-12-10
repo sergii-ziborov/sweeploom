@@ -1,9 +1,7 @@
 //! Modal header: icon, title and chips on the left; session link, scope and
 //! close on the right. 64 px tall.
 
-use eframe::egui::{
-    self, Align, FontId, Layout, Rect, RichText, Sense, Stroke, StrokeKind, UiBuilder, pos2, vec2,
-};
+use eframe::egui::{self, Align, Layout, Rect, RichText, Sense, UiBuilder, pos2, vec2};
 
 use super::header_model::HeaderModel;
 use super::scope;
@@ -48,7 +46,7 @@ fn right_cluster(ui: &mut egui::Ui, model: &HeaderModel, actions: &mut Vec<Actio
     }
     if let Some(link) = &model.part_of
         && let Some(key) = model.target
-        && link_chip(ui, &format!("Part of session {} ›", link.title)).clicked()
+        && widgets::link_chip(ui, &format!("Part of session {} ›", link.title)).clicked()
     {
         actions.push(Action::Subject(Subject::Session(link.id), Scope::One(key)));
     }
@@ -149,29 +147,4 @@ fn close_button(ui: &mut egui::Ui) -> egui::Response {
         color,
     );
     widgets::pointer(response).on_hover_text("Close (Esc)")
-}
-
-fn link_chip(ui: &mut egui::Ui, text: &str) -> egui::Response {
-    let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
-        FontId::proportional(12.5),
-        super::parts::link_color(ui),
-    );
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(galley.size().x + 20.0, 24.0), Sense::click());
-    ui.painter().rect_filled(rect, 12.0, theme::inset(ui));
-    if response.hovered() {
-        ui.painter().rect_stroke(
-            rect,
-            12.0,
-            Stroke::new(1.0_f32, theme::accent()),
-            StrokeKind::Inside,
-        );
-    }
-    ui.painter().galley(
-        pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        super::parts::link_color(ui),
-    );
-    widgets::pointer(response)
 }

@@ -244,6 +244,17 @@ impl NativeCleanup {
         self.pane = Pane::ALL[pane.saturating_sub(1) % Pane::ALL.len()];
     }
 
+    /// Test hook: every source has finished listing, so drawing starts no worker.
+    #[cfg(test)]
+    pub(crate) fn settle(&mut self) {
+        for state in self.panes.values_mut() {
+            state.listing = Some(Listing {
+                complete: true,
+                ..Listing::default()
+            });
+        }
+    }
+
     /// Folder grants changed: file-backed sources list again when shown.
     pub(crate) fn access_changed(&mut self) {
         self.invalidate_files();

@@ -32,7 +32,8 @@ mod build;
 #[path = "app_live.rs"]
 mod live_state;
 #[cfg(test)]
-pub(crate) use build::for_tests;
+#[allow(unused_imports)]
+pub(crate) use build::{for_layout_tests, for_tests};
 
 /// Live UI application.
 pub struct SweepLoomApp {
@@ -132,6 +133,8 @@ pub struct SweepLoomApp {
     pub(crate) quick_fill: crate::quick_fill::QuickFill,
     pub(crate) inspect: crate::inspect::Inspect,
     pub(crate) net: crate::netview::NetScreen,
+    pub(crate) watch: crate::watch::Watch,
+    pub(crate) settings_view: crate::top_tabs::SettingsView,
 }
 
 impl SweepLoomApp {
@@ -179,6 +182,7 @@ impl eframe::App for SweepLoomApp {
         self.project_sizes
             .poll(&[], 0, &egui::Context::default(), &mut self.scan_history);
         self.scan_history.flush();
+        self.watch.flush();
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -199,6 +203,16 @@ impl eframe::App for SweepLoomApp {
         }
         apply_theme(ctx, self.prefs.theme, self.prefs.ui_scale);
         self.refresh_live(ctx);
+        let focused = ctx.input(|input| input.viewport().focused.unwrap_or(true));
+        self.watch.tick(
+            Some(ctx),
+            SystemTime::now(),
+            crate::watch::TickGate {
+                visible: true,
+                focused,
+                inspector_open: self.inspect.is_open(),
+            },
+        );
         ctx.request_repaint_after(self.frame_interval());
         if self.nav == Nav::Projects {
             self.native_cleanup.show_projects();

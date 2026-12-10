@@ -53,6 +53,20 @@ pub(crate) enum NetView {
     Listening,
 }
 
+/// Settings sub-views.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub(crate) enum SettingsView {
+    /// Theme, size and power.
+    #[default]
+    Appearance,
+    /// Tray, startup and Watch while hidden.
+    Background,
+    /// Quick fill hotkey.
+    QuickFill,
+    /// Version and edition.
+    About,
+}
+
 /// Identity of one header tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum TabKey {
@@ -66,6 +80,10 @@ pub(crate) enum TabKey {
     Network(NetView),
     /// Browser tab.
     Browser(crate::screens::BrowserPane),
+    /// Watch tab.
+    Watch(crate::watch::WatchView),
+    /// Settings tab.
+    Settings(SettingsView),
 }
 
 /// How a badge is painted.
@@ -167,6 +185,14 @@ pub(crate) fn declare(app: &SweepLoomApp) -> Header {
             let (tabs, key) = crate::screens::browser_top_tabs(app);
             (tabs, Some(key))
         }
+        Nav::Watch => {
+            let (tabs, key) = crate::watch::top_tabs(app);
+            (tabs, Some(key))
+        }
+        Nav::Settings => {
+            let (tabs, key) = crate::screens::settings_top_tabs(app);
+            (tabs, Some(key))
+        }
         _ => (Vec::new(), None),
     };
     Header {
@@ -186,6 +212,8 @@ pub(crate) fn pick(app: &mut SweepLoomApp, key: TabKey) {
         TabKey::Sessions(view) => crate::screens::sessions_pick_tab(app, view),
         TabKey::Network(view) => crate::screens::network_pick_tab(app, view),
         TabKey::Browser(pane) => crate::screens::browser_pick_tab(app, pane),
+        TabKey::Watch(view) => crate::watch::pick_tab(app, view),
+        TabKey::Settings(view) => crate::screens::settings_pick_tab(app, view),
     }
 }
 
