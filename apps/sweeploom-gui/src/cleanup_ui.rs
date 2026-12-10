@@ -42,13 +42,19 @@ fn source_summary(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         return;
     }
     let (tabs, _) = tabs::top_tabs(app);
+    let sized: Vec<_> = tabs
+        .iter()
+        .filter_map(|tab| {
+            let badge = tab.badge.as_ref()?;
+            (badge.kind == crate::top_tabs::BadgeKind::Size).then_some((tab, badge))
+        })
+        .collect();
+    if sized.is_empty() {
+        return;
+    }
     let mut picked = None;
     ui.horizontal_wrapped(|ui| {
-        for tab in &tabs {
-            let Some(badge) = &tab.badge else { continue };
-            if badge.kind != crate::top_tabs::BadgeKind::Size {
-                continue;
-            }
+        for (tab, badge) in sized {
             let text = format!("{} {}", tab.label, badge.text);
             if ui.small_button(text).on_hover_text(tab.long).clicked()
                 && let crate::top_tabs::TabKey::Cleanup(key) = tab.key

@@ -137,6 +137,11 @@ fn the_disk_tab_of_a_store_build_says_so() {
     }
     let text = texts(&frame(&ctx, &mut app, Vec::new()));
     assert!(text.contains("Open files need the full edition."), "{text}");
+    assert!(
+        text.contains("Disk I/O counters need the full edition."),
+        "{text}"
+    );
+    assert!(text.contains("Not readable"), "{text}");
 }
 
 #[test]

@@ -18,6 +18,8 @@ use super::flow_record::{add_to_bucket, delta, new_record};
 pub(crate) const WINDOW: Duration = Duration::from_secs(300);
 /// Most records kept; closed ones go first.
 pub(crate) const MAX_RECORDS: usize = 4096;
+/// Samples further apart than this (seconds) mean sampling paused in between.
+const GAP_MAX_S: f64 = 30.0;
 static NEXT_EPOCH: AtomicU32 = AtomicU32::new(0);
 
 /// Flows of the last five minutes.
@@ -31,7 +33,8 @@ pub(crate) struct FlowHistory {
     truncated: bool,
     started: Option<SystemTime>,
     last_at: Option<SystemTime>,
-    evicted_open_since: Option<SystemTime>,
+    /// Data before this is incomplete: records dropped by the cap or a sampling gap.
+    floor: Option<SystemTime>,
 }
 
 impl Default for FlowHistory {
@@ -45,7 +48,7 @@ impl Default for FlowHistory {
             truncated: false,
             started: None,
             last_at: None,
-            evicted_open_since: None,
+            floor: None,
         }
     }
 }
@@ -73,6 +76,11 @@ impl FlowHistory {
             .last_at
             .and_then(|before| now.duration_since(before).ok())
             .map_or(0.0, |gap| gap.as_secs_f64());
+        // After a pause the byte growth belongs to the whole gap, not to now.
+        let gap = (gap <= GAP_MAX_S).then_some(gap);
+        if gap.is_none() {
+            self.floor = self.floor.max(Some(now));
+        }
         self.started.get_or_insert(now);
         let mut present = HashSet::new();
         let mut read = HashSet::new();
@@ -98,7 +106,15 @@ impl FlowHistory {
         self.evict(now);
     }
 
-    fn touch(&mut self, now: SystemTime, gap: f64, first: bool, source: &Source, flow: &NetFlow) {
+    /// `gap` is the time since the last sample, `None` after a pause.
+    fn touch(
+        &mut self,
+        now: SystemTime,
+        gap: Option<f64>,
+        first: bool,
+        source: &Source,
+        flow: &NetFlow,
+    ) {
         let key = FlowKey {
             owner: source.key,
             proto: flow.proto,
@@ -123,8 +139,13 @@ impl FlowHistory {
         if record.seen_epoch == epoch {
             return;
         }
-        let rx = delta(flow.rx_bytes, record.rx_total);
-        let tx = delta(flow.tx_bytes, record.tx_total);
+        let (rx, tx) = match gap {
+            Some(_) => (
+                delta(flow.rx_bytes, record.rx_total),
+                delta(flow.tx_bytes, record.tx_total),
+            ),
+            None => (0, 0),
+        };
         if record.state != flow.state || record.is_closed() {
             record.state_since = now;
         }
@@ -138,8 +159,9 @@ impl FlowHistory {
         record.link.clone_from(&flow.link);
         record.rx_total = flow.rx_bytes.or(record.rx_total);
         record.tx_total = flow.tx_bytes.or(record.tx_total);
-        record.last_rate =
-            (gap > 0.0 && flow.rx_bytes.is_some()).then(|| (rx as f64 / gap, tx as f64 / gap));
+        record.last_rate = gap
+            .filter(|&secs| secs > 0.0 && flow.rx_bytes.is_some())
+            .map(|secs| (rx as f64 / secs, tx as f64 / secs));
         add_to_bucket(record, bucket, rx, tx);
     }
 
@@ -158,51 +180,6 @@ impl FlowHistory {
                 record.state = NetState::Closed;
                 record.state_since = now;
                 record.last_rate = None;
-            }
-        }
-    }
-
-    /// Closed records older than the window go; past the cap, closed ones first.
-    fn evict(&mut self, now: SystemTime) {
-        let stale: Vec<usize> = (0..self.records.len())
-            .filter(|&at| {
-                self.records[at]
-                    .closed_at
-                    .is_some_and(|closed| now.duration_since(closed).is_ok_and(|age| age > WINDOW))
-            })
-            .collect();
-        self.remove_all(stale);
-        if self.records.len() <= MAX_RECORDS {
-            return;
-        }
-        let excess = self.records.len() - MAX_RECORDS;
-        let mut order: Vec<usize> = (0..self.records.len()).collect();
-        order.sort_by_key(|&at| {
-            let record = &self.records[at];
-            (
-                record.closed_at.is_none(),
-                record.closed_at.unwrap_or(record.last_seen),
-            )
-        });
-        order.truncate(excess);
-        for &at in &order {
-            if let Some(closed) = self.records[at].closed_at {
-                let newest = self
-                    .evicted_open_since
-                    .map_or(closed, |old| old.max(closed));
-                self.evicted_open_since = Some(newest);
-            }
-        }
-        self.remove_all(order);
-    }
-
-    fn remove_all(&mut self, mut positions: Vec<usize>) {
-        positions.sort_unstable_by(|a, b| b.cmp(a));
-        for at in positions {
-            let gone = self.records.swap_remove(at);
-            self.index.remove(&gone.key);
-            if let Some(moved) = self.records.get(at) {
-                self.index.insert(moved.key, at);
             }
         }
     }
@@ -249,11 +226,11 @@ impl FlowHistory {
     }
 
     /// Start of the span the data covers: the later of the first sample, the
-    /// window start and the newest record dropped early by the cap.
+    /// window start, the newest record dropped early by the cap and the end of a sampling gap.
     pub(crate) fn covered_since(&self) -> Option<SystemTime> {
         let (started, now) = (self.started?, self.last_at?);
         let window = now.checked_sub(WINDOW).unwrap_or(started);
-        [Some(started), Some(window), self.evicted_open_since]
+        [Some(started), Some(window), self.floor]
             .into_iter()
             .flatten()
             .max()
@@ -294,6 +271,13 @@ impl FlowHistory {
         (open, live.count() - open)
     }
 }
+
+#[path = "flow_evict.rs"]
+mod evict;
+
+#[cfg(test)]
+#[path = "flow_gap_tests.rs"]
+mod gap_tests;
 
 #[cfg(test)]
 #[path = "flow_history_tests.rs"]

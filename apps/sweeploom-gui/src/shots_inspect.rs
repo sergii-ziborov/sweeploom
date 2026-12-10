@@ -1,12 +1,14 @@
 //! Setup functions for the Inspector and header shots.
 
+use std::time::{Duration, SystemTime};
+
 use eframe::egui;
 use sweeploom_core::ProcessKey;
 
 use super::setup::{largest_session, pick};
 use super::{ShotSpec, TourPicks, fake, shot, sized};
 use crate::app::SweepLoomApp;
-use crate::inspect::{InspectTab, Subject};
+use crate::inspect::{Ghost, InspectTab, Subject};
 use crate::nav::Nav;
 use crate::top_tabs::{CleanupTab, TabKey};
 fn own_key(app: &SweepLoomApp, picks: &mut TourPicks) -> Option<ProcessKey> {
@@ -104,10 +106,20 @@ fn inspect_disk_denied(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut To
     }
 }
 
-/// The store keeps only live processes, so no ended process can be named.
-fn inspect_exited(_: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
-    eprintln!("shots: no ended process in the history store; skipping");
-    picks.skip = true;
+/// The history store lists live processes only, so the ended one is made up.
+fn inspect_exited(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
+    let (pid, now) = (30_112, SystemTime::now());
+    let ghost = Ghost {
+        name: "cargo.exe".to_owned(),
+        pid,
+        started: now - Duration::from_secs(3_600),
+        ended: Some(now - Duration::from_secs(720)),
+    };
+    let key = ProcessKey {
+        pid,
+        started_at_unix_ms: 1,
+    };
+    app.inspect.open_ghost(key, ghost, None);
 }
 
 fn inspect_session(app: &mut SweepLoomApp, picks: &mut TourPicks, tab: InspectTab) {
@@ -137,7 +149,14 @@ fn header_cleanup(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) 
     pick(app, TabKey::Cleanup(CleanupTab::Output));
 }
 
+/// The strip is capped below what Cleanup needs as icons, so it must overflow.
 fn header_overflow(app: &mut SweepLoomApp, ctx: &egui::Context, _: &mut TourPicks) {
+    ctx.data_mut(|data| {
+        data.insert_temp(
+            egui::Id::new(crate::chrome::shots::HEADER_CAP_KEY),
+            330.0_f32,
+        )
+    });
     pick(app, TabKey::Cleanup(CleanupTab::Output));
     egui::Popup::open_id(ctx, crate::chrome::overflow_popup_id());
 }

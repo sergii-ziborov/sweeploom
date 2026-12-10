@@ -1,6 +1,6 @@
 //! Compact text for ages, offsets and rates.
 
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::format::format_bytes;
 
@@ -32,6 +32,20 @@ pub(crate) fn offset(span: Duration) -> String {
     }
 }
 
+/// Local wall-clock time of day, `14:02:11`.
+#[must_use]
+pub(crate) fn clock(at: SystemTime) -> String {
+    clock_with(at, sweeploom_network::local_utc_offset_secs(at))
+}
+
+/// `clock` for a known zone offset in seconds.
+fn clock_with(at: SystemTime, offset_secs: i64) -> String {
+    let unix = at
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |span| i64::try_from(span.as_secs()).unwrap_or(0));
+    let day = (unix + offset_secs).rem_euclid(86_400);
+    format!("{:02}:{:02}:{:02}", day / 3600, (day % 3600) / 60, day % 60)
+}
 /// Bytes per second, `1.3 MB/s`.
 #[must_use]
 pub(crate) fn rate(bytes_per_second: f64) -> String {
@@ -67,5 +81,9 @@ mod tests {
         assert_eq!(percent(38.0, 100.0), "38 %");
         assert_eq!(percent(1.0, 0.0), "0 %");
         assert_eq!(bytes(None), "-");
+        let noon = UNIX_EPOCH + Duration::from_secs(12 * 3600 + 61);
+        assert_eq!(clock_with(noon, 0), "12:01:01");
+        assert_eq!(clock_with(noon, -13 * 3600), "23:01:01");
+        assert_eq!(clock_with(noon, 2 * 3600 + 1800), "14:31:01");
     }
 }

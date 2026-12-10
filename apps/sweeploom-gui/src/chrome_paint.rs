@@ -106,14 +106,7 @@ pub(super) fn tab_paint(dark: bool, selected: bool) -> (Color32, Color32, Color3
 
 /// Badge fill and text for a tab.
 pub(super) fn badge_colors(ui: &eframe::egui::Ui, selected: bool) -> (Color32, Color32) {
-    if selected {
-        (
-            theme::lerp(theme::chrome(), theme::accent(), 0.22),
-            theme::accent_soft(),
-        )
-    } else {
-        (theme::inset(ui), theme::muted(ui))
-    }
+    theme::badge_colors(ui, selected)
 }
 
 /// Outline of the selected tab in the light theme.

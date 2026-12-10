@@ -160,10 +160,16 @@ pub(crate) fn run<I, W>(
     let mut last = Instant::now();
     let mut cancelled = false;
     let deadline = started + limits.budget;
+    // Past the deadline: the item in flight gets its stall window, then is judged.
+    let mut draining = false;
     loop {
         let now = Instant::now();
         let stall_at = last + if cancelled { STALL + GRACE } else { STALL };
-        let wake = stall_at.min(deadline);
+        let wake = if draining {
+            stall_at
+        } else {
+            stall_at.min(deadline)
+        };
         let got = rx.recv_timeout(wake.saturating_duration_since(now));
         match got {
             Ok(Msg::Item(member, outcome)) => {
@@ -188,12 +194,14 @@ pub(crate) fn run<I, W>(
             Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {
                 let now = Instant::now();
-                let stalled = now >= stall_at;
-                if now >= deadline && !stalled {
+                if now < stall_at {
+                    // Deadline with the worker inside its stall window: it
+                    // may be healthy, so wait for the item in flight.
                     shared.abandon.store(true, Ordering::SeqCst);
-                    break;
+                    draining = true;
+                    continue;
                 }
-                if !cancelled && now < deadline {
+                if !cancelled && (now < deadline || draining) {
                     (hooks.cancel)(&worker);
                     cancelled = true;
                     continue;
@@ -201,6 +209,9 @@ pub(crate) fn run<I, W>(
                 abandon(&shared, &keys, hooks);
                 break;
             }
+        }
+        if draining {
+            break;
         }
     }
     drop(worker);

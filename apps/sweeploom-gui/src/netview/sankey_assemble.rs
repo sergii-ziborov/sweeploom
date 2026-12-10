@@ -2,7 +2,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::sankey_model::{Acc, ColorKey, Key, Link, Model, Node, PALETTE};
+use super::sankey_model::{Acc, ColorKey, Key, Link, Model, Node};
+use crate::theme;
 
 pub(super) fn is_other(label: &str) -> bool {
     label.starts_with("Other (")
@@ -125,7 +126,7 @@ fn colorize(model: &mut Model) {
         model.nodes[at].color = if model.nodes[at].other {
             ColorKey::Rest
         } else {
-            ColorKey::Index(rank % PALETTE.len())
+            ColorKey::Index(rank % theme::BANDS)
         };
     }
     for at in 0..model.links.len() {

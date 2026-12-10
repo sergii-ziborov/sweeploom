@@ -3,7 +3,7 @@
 use super::flow_rows::FlowCol;
 
 const NO: f32 = 52.0;
-const FIRST: f32 = 78.0;
+const FIRST: f32 = 84.0;
 const PROCESS: f32 = 150.0;
 const PROTO: f32 = 48.0;
 const SERVICE: f32 = 84.0;

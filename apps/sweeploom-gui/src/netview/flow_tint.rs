@@ -105,7 +105,8 @@ pub(crate) fn strength(ui: &Ui) -> f32 {
 fn base(ui: &Ui, tint: Tint) -> Option<(Color32, f32)> {
     let a = strength(ui);
     Some(match tint {
-        Tint::Selected => (ui.visuals().selection.bg_fill, 0.5),
+        // Ink on card: a neutral lift that no hue tint resembles, in both themes.
+        Tint::Selected => (ui.visuals().text_color(), a * 1.5),
         Tint::Closed | Tint::Plain => return None,
         Tint::Loopback => (theme::inset(ui), a),
         Tint::Closing => (theme::series_rest(ui), a),

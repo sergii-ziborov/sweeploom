@@ -39,6 +39,13 @@ pub(crate) fn badges_hidden(ctx: &egui::Context) -> bool {
     state.is_some_and(|state| state.mode != Fit::Full)
 }
 
+/// True when the strip has folded tabs into the overflow menu, for the shot tour.
+#[cfg(debug_assertions)]
+pub(crate) fn overflowing(ctx: &egui::Context) -> bool {
+    let state = ctx.data(|data| data.get_temp::<FitState>(fit_id()));
+    state.is_some_and(|state| matches!(state.mode, Fit::Overflow(_)))
+}
+
 fn label_width(painter: &egui::Painter, text: &str) -> f32 {
     painter
         .layout_no_wrap(text.to_owned(), FontId::proportional(13.0), Color32::WHITE)
@@ -96,6 +103,8 @@ fn parts(mode: Fit, selected: bool) -> (bool, bool) {
 
 /// Draw the strip into `available` px. Returns the tab clicked this frame.
 pub(super) fn strip(ui: &mut egui::Ui, header: &Header, available: f32) -> Option<TabKey> {
+    #[cfg(debug_assertions)]
+    let available = super::shots::header_cap(ui.ctx()).map_or(available, |cap| available.min(cap));
     let (rect, _) = ui.allocate_exact_size(vec2(available.max(0.0), TAB_H), Sense::hover());
     let selected = (header.tabs.iter())
         .position(|tab| Some(tab.key) == header.selected)

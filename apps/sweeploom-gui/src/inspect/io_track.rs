@@ -20,6 +20,9 @@ use super::io_series::{self, Sample, Series};
 /// What the probe returned for each key.
 pub(crate) type Probe = Vec<(ProcessKey, Result<IoTotals, Access>)>;
 type Runner = Arc<dyn Fn(&[ProcessKey]) -> Probe + Send + Sync>;
+/// Shown in place of the I/O tiles in the App Store edition, which never probes.
+const STORE_NOTE: &str =
+    "Disk I/O counters need the full edition. The App Sandbox hides other apps' processes.";
 
 /// What the tiles show.
 #[derive(Clone, Debug, PartialEq)]
@@ -201,6 +204,9 @@ impl IoTrack {
 
     /// Totals and latest rates for the tiles.
     pub(super) fn state(&self) -> IoState {
+        if self.store {
+            return IoState::NotReadable(STORE_NOTE.to_owned());
+        }
         if self.latest.is_empty() {
             return IoState::Loading;
         }

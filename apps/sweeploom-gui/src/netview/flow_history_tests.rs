@@ -18,11 +18,11 @@ fn owner(pid: u32) -> ProcessKey {
     }
 }
 
-fn at(secs: u64) -> SystemTime {
+pub(super) fn at(secs: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(1_000_000 + secs)
 }
 
-fn flow(port: u16, state: NetState, rx: Option<u64>) -> NetFlow {
+pub(super) fn flow(port: u16, state: NetState, rx: Option<u64>) -> NetFlow {
     NetFlow {
         proto: NetProto::Tcp,
         local: "10.0.0.2:50000".parse().unwrap(),
@@ -36,7 +36,7 @@ fn flow(port: u16, state: NetState, rx: Option<u64>) -> NetFlow {
     }
 }
 
-fn net(flows: Vec<NetFlow>, bytes: bool) -> NetworkSnapshot {
+pub(super) fn net(flows: Vec<NetFlow>, bytes: bool) -> NetworkSnapshot {
     NetworkSnapshot {
         connections_available: true,
         byte_rate_available: bytes,
@@ -45,7 +45,7 @@ fn net(flows: Vec<NetFlow>, bytes: bool) -> NetworkSnapshot {
     }
 }
 
-fn feed(history: &mut FlowHistory, secs: u64, pid: u32, net: &NetworkSnapshot) {
+pub(super) fn feed(history: &mut FlowHistory, secs: u64, pid: u32, net: &NetworkSnapshot) {
     let source = Source {
         key: owner(pid),
         name: "node",
@@ -54,7 +54,7 @@ fn feed(history: &mut FlowHistory, secs: u64, pid: u32, net: &NetworkSnapshot) {
     history.ingest_at(at(secs), std::iter::once(source));
 }
 
-fn key_of(port: u16) -> FlowKey {
+pub(super) fn key_of(port: u16) -> FlowKey {
     let template = flow(port, NetState::Established, None);
     FlowKey {
         owner: owner(1),

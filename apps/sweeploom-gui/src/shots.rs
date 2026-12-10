@@ -20,6 +20,7 @@ mod list;
 use list::{ShotSpec, TourPicks};
 
 const PANE_KEY: &str = "sweeploom-shot-pane";
+const HEADER_CAP_KEY: &str = "sweeploom-shot-header-cap";
 /// Requested 16:10 window; the OS may keep a larger (zoomed) frame.
 const SIZE: egui::Vec2 = egui::vec2(1374.0, 858.75);
 /// Marker that scrolls the Sessions detail.
@@ -96,6 +97,11 @@ fn start(app: &SweepLoomApp) -> Option<Tour> {
     })
 }
 
+/// Width in px the header strip is limited to, for the overflow shot.
+pub fn header_cap(ctx: &egui::Context) -> Option<f32> {
+    ctx.data(|data| data.get_temp::<f32>(egui::Id::new(HEADER_CAP_KEY)))
+}
+
 /// Detail scroll offset forced by the tour, if any.
 pub fn scroll(ctx: &egui::Context) -> Option<f32> {
     ctx.data(|data| data.get_temp::<usize>(egui::Id::new(PANE_KEY)))
@@ -120,7 +126,10 @@ fn prepare(tour: &mut Tour, ctx: &egui::Context, app: &mut SweepLoomApp) -> bool
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
         tour.size = size;
     }
-    ctx.data_mut(|data| data.remove::<usize>(egui::Id::new(PANE_KEY)));
+    ctx.data_mut(|data| {
+        data.remove::<usize>(egui::Id::new(PANE_KEY));
+        data.remove::<f32>(egui::Id::new(HEADER_CAP_KEY));
+    });
     tour.picks.skip = false;
     app.nav = spec.nav;
     (spec.setup)(app, ctx, &mut tour.picks);
@@ -180,6 +189,9 @@ pub fn drive(ctx: &egui::Context, app: &mut SweepLoomApp) {
     let slow_store = crate::edition::STORE && spec.name.starts_with("cleanup-explorer");
     let settle = if slow_store { 12 } else { spec.settle_s };
     if !tour.asked && tour.since.elapsed() >= Duration::from_secs(settle) {
+        if spec.name == "header-overflow-open" && !crate::chrome::overflowing(ctx) {
+            eprintln!("shots: {} is not in overflow mode", shot.name);
+        }
         ctx.send_viewport_cmd(ViewportCommand::Screenshot(egui::UserData::new(tour.index)));
         tour.asked = true;
     }

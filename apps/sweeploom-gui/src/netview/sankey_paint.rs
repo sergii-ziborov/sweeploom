@@ -10,7 +10,7 @@ use std::sync::Arc;
 use eframe::egui::{Color32, Mesh, Pos2, Rect, Ui};
 
 use super::sankey_layout::{self as lay, Band, Layout};
-use super::sankey_model::{ColorKey, Model, palette_index};
+use super::sankey_model::{ColorKey, Model};
 use crate::theme;
 
 /// Samples per edge.
@@ -57,7 +57,7 @@ pub(crate) struct Scene {
 #[must_use]
 pub(crate) fn color_of(ui: &Ui, key: ColorKey) -> Color32 {
     match key {
-        ColorKey::Index(slot) => theme::series(ui, palette_index(slot)),
+        ColorKey::Index(slot) => theme::band(ui, slot),
         ColorKey::Rest => theme::series_rest(ui),
         ColorKey::Neutral => theme::border_strong(ui),
     }

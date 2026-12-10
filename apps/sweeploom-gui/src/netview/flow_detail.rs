@@ -15,6 +15,7 @@ use super::fmt;
 use crate::theme;
 use crate::widgets;
 use sweeploom_core::NetProto;
+use sweeploom_network::NameSource;
 
 /// Draw the pane. Returns `Process` when the process link was clicked.
 pub(crate) fn draw(
@@ -139,8 +140,12 @@ fn host_row(ui: &mut Ui, record: &FlowRecord) {
     };
     let named = !record.host.is_empty() && record.host != remote.ip().to_string();
     let text = if named {
-        let source = domain::source_label(domain::name_source(&remote));
-        format!("{} ({source})", record.host)
+        // The cache can have dropped the lookup behind a name already shown;
+        // "address" would then contradict it, so say nothing about the source.
+        match domain::name_source(&remote) {
+            NameSource::Address => record.host.clone(),
+            source => format!("{} ({})", record.host, domain::source_label(source)),
+        }
     } else {
         "No name known".to_owned()
     };

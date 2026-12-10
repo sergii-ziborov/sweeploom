@@ -163,3 +163,43 @@ pub fn status_tone(label: &str) -> Tone {
         _ => Tone::Muted,
     }
 }
+
+/// Badge fill and ink. A selected badge sits on the accent; on light paper its
+/// text takes the darkened gold, because the soft gold would vanish there.
+#[must_use]
+pub fn badge_colors(ui: &egui::Ui, selected: bool) -> (Color32, Color32) {
+    if !selected {
+        return (inset(ui), super::muted(ui));
+    }
+    (
+        super::lerp(super::chrome(), super::accent(), 0.22),
+        super::live::link(dark(ui)),
+    )
+}
+
+/// Sankey band color. Six hues no row tint uses (blue, green, amber, violet
+/// and gray belong to the flow legend), so a band never reads as a tint.
+#[must_use]
+pub fn band(ui: &egui::Ui, slot: usize) -> Color32 {
+    const LIGHT: [[u8; 3]; BANDS] = [
+        [235, 104, 52],
+        [232, 123, 164],
+        [227, 73, 72],
+        [176, 64, 170],
+        [150, 98, 64],
+        [23, 160, 175],
+    ];
+    const DARK: [[u8; 3]; BANDS] = [
+        [217, 89, 38],
+        [213, 81, 129],
+        [230, 103, 103],
+        [190, 90, 190],
+        [186, 126, 86],
+        [38, 170, 185],
+    ];
+    let [r, g, b] = if dark(ui) { DARK } else { LIGHT }[slot % BANDS];
+    Color32::from_rgb(r, g, b)
+}
+
+/// How many distinct band colors exist.
+pub const BANDS: usize = 6;

@@ -8,6 +8,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use sweeploom_core::{NetProto, NetState, NetworkSnapshot, ProcessKey};
 use sweeploom_platform::NetworkCapability;
 
+pub use localtime::local_utc_offset_secs;
 pub use names::{NameSource, name_source};
 
 /// One socket of a process, as the platform reported it.
@@ -240,6 +241,7 @@ mod macos_flow;
 mod macos_link;
 
 mod flows;
+mod localtime;
 mod names;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod names_unix;

@@ -164,7 +164,7 @@ fn inspect(pid: u32, target: HANDLE, handle: usize, granted: u32, shared: &Share
         return Outcome::Failed;
     }
     // SAFETY: `dup.raw` is a live handle we own (see `Dup`). If the watchdog
-    // closed it while we were inside a call, the abandon checks between calls
+    // closed it while we were inside a call, the ownership checks between calls
     // stop us, and our results are discarded.
     if unsafe { GetFileType(dup.raw) } != FILE_TYPE_DISK {
         return Outcome::NotFile;
@@ -172,7 +172,7 @@ fn inspect(pid: u32, target: HANDLE, handle: usize, granted: u32, shared: &Share
     if shared.abandon.load(Ordering::SeqCst) {
         return Outcome::Failed;
     }
-    let Some(path) = final_path(dup.raw) else {
+    let Some(path) = final_path(dup.raw, shared) else {
         return Outcome::Failed;
     };
     if shared.abandon.load(Ordering::SeqCst) {
@@ -189,16 +189,24 @@ fn inspect(pid: u32, target: HANDLE, handle: usize, granted: u32, shared: &Share
 }
 
 /// DOS path, then volume GUID, then NT device path.
-fn final_path(handle: HANDLE) -> Option<PathBuf> {
+fn final_path(handle: HANDLE, shared: &Shared) -> Option<PathBuf> {
     [VOLUME_NAME_DOS, VOLUME_NAME_GUID, VOLUME_NAME_NT]
         .into_iter()
-        .find_map(|volume| path_with(handle, FILE_NAME_NORMALIZED | volume))
+        .find_map(|volume| path_with(handle, shared, FILE_NAME_NORMALIZED | volume))
         .map(|raw| PathBuf::from(paths::display_path(&raw)))
 }
 
-fn path_with(handle: HANDLE, flags: u32) -> Option<String> {
+/// Still ours: the watchdog swaps `published` to 0 when it closes the duplicate.
+fn owned(handle: HANDLE, shared: &Shared) -> bool {
+    shared.published.load(Ordering::SeqCst) == handle as usize
+}
+
+fn path_with(handle: HANDLE, shared: &Shared, flags: u32) -> Option<String> {
     let mut size = PATH_FIRST;
     for _ in 0..2 {
+        if !owned(handle, shared) {
+            return None;
+        }
         let mut buf = vec![0_u16; size];
         // SAFETY: `buf` is writable for exactly `buf.len()` WCHARs.
         let got =

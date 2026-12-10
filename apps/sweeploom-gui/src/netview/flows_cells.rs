@@ -157,21 +157,18 @@ fn no_cell(ui: &mut Ui, row: &FlowRow, ink: Color32) {
 }
 
 fn first_cell(ui: &mut Ui, row: &FlowRow, ink: Color32, env: &Env) {
-    let from = env.started.unwrap_or(row.first_seen);
-    let shown = fmt::offset(fmt::since(from, row.first_seen));
-    let value = if row.preexisting {
-        format!("\u{2264} {shown}")
-    } else {
-        shown
-    };
-    let response = mono(ui, &value, ink);
+    let clock = fmt::clock(row.first_seen);
     if row.preexisting {
-        response.on_hover_text("Already open when SweepLoom started watching");
-    } else {
-        response.on_hover_text("Time since SweepLoom started watching");
+        mono(ui, &format!("\u{2264}{clock}"), ink)
+            .on_hover_text("Already open when SweepLoom started watching");
+        return;
     }
+    let from = env.started.unwrap_or(row.first_seen);
+    let after = fmt::offset(fmt::since(from, row.first_seen));
+    mono(ui, &clock, ink).on_hover_text(format!(
+        "First seen {after} after SweepLoom started watching"
+    ));
 }
-
 fn process_cell(ui: &mut Ui, row: &FlowRow, ink: Color32, env: &Env) -> bool {
     ui.spacing_mut().item_spacing.x = 6.0;
     let icon = env.ctx.icon(row.owner);

@@ -98,3 +98,33 @@ fn budget_ends_the_batch_with_partial_lists() {
     ));
     assert!(!skipped((1, 2)), "a budget stop is not a stall");
 }
+
+#[test]
+fn a_hang_at_the_deadline_is_still_abandoned() {
+    let limits = Limits {
+        budget: Duration::from_millis(250),
+        ..Limits::default()
+    };
+    let work = |_member: usize, _item: u8, _shared: &Shared| {
+        std::thread::sleep(Duration::from_millis(1_200));
+        Outcome::NotFile
+    };
+    let mut seen = Vec::new();
+    let started = Instant::now();
+    run(
+        vec![vec![((9_999, 1), 0_u8)]],
+        &limits,
+        work,
+        &NO_HOOKS,
+        &mut |member, listing| seen.push((member, listing)),
+    );
+    assert!(started.elapsed() < Duration::from_millis(1_000));
+    assert!(matches!(
+        &seen[0].1,
+        Listing::Files {
+            timed_out: true,
+            ..
+        }
+    ));
+    assert!(skipped((9_999, 1)), "the stuck handle must be remembered");
+}

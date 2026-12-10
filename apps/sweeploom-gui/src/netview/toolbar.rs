@@ -55,39 +55,87 @@ fn summary_text(ui: &mut Ui, ctx: &NetCtx, summary: Summary) {
     }
 }
 
-fn controls(ui: &mut Ui, ctx: &NetCtx, state: &mut ModalNet, bar: Bar) {
+/// One control of the row, in the order it reads left to right.
+#[derive(Clone, Copy)]
+enum Control {
+    Switcher,
+    Weight,
+    MapLoopback,
+    Filter,
+    Loopback,
+    Closed,
+    Pause,
+    Legend,
+}
+
+fn plan(ctx: &NetCtx, bar: Bar) -> Vec<Control> {
+    let mut plan = Vec::new();
     if bar.switcher {
-        widgets::segmented(
-            ui,
-            &mut state.view,
-            &[(ModalView::Flows, "Flows"), (ModalView::Map, "Map")],
-        );
+        plan.push(Control::Switcher);
     }
     if bar.map {
         if ctx.history.bytes_available() {
-            widgets::segmented(
-                ui,
-                &mut state.bytes_weight,
-                &[(true, "Bytes"), (false, "Connections")],
-            );
+            plan.push(Control::Weight);
         }
-        widgets::check_label(ui, &mut state.map_loopback, "Loopback");
+        plan.push(Control::MapLoopback);
     } else {
-        filter_field(ui, state);
-        widgets::check_label(ui, &mut state.loopback, "Loopback");
-        widgets::check_label(ui, &mut state.closed, "Closed");
+        plan.extend([Control::Filter, Control::Loopback, Control::Closed]);
     }
-    pause_button(ui, ctx, state);
+    plan.push(Control::Pause);
     if !bar.map {
-        legend_button(ui);
+        plan.push(Control::Legend);
+    }
+    plan
+}
+
+/// Draws left to right in a wrapped row. A right-to-left parent (the one-row
+/// layout) places each widget left of the last, so the plan runs backwards.
+fn controls(ui: &mut Ui, ctx: &NetCtx, state: &mut ModalNet, bar: Bar) {
+    let mut plan = plan(ctx, bar);
+    if ui.layout().prefer_right_to_left() {
+        plan.reverse();
+    }
+    for control in plan {
+        match control {
+            Control::Switcher => {
+                let options = [(ModalView::Flows, "Flows"), (ModalView::Map, "Map")];
+                widgets::segmented(ui, &mut state.view, &options);
+            }
+            Control::Weight => {
+                let options = [(true, "Bytes"), (false, "Connections")];
+                widgets::segmented(ui, &mut state.bytes_weight, &options);
+            }
+            Control::MapLoopback => {
+                widgets::check_label(ui, &mut state.map_loopback, "Loopback");
+            }
+            Control::Filter => filter_field(ui, state),
+            Control::Loopback => {
+                widgets::check_label(ui, &mut state.loopback, "Loopback");
+            }
+            Control::Closed => {
+                widgets::check_label(ui, &mut state.closed, "Closed");
+            }
+            Control::Pause => pause_button(ui, ctx, state),
+            Control::Legend => legend_button(ui),
+        }
     }
 }
 
 fn filter_field(ui: &mut Ui, state: &mut ModalNet) {
+    let rtl = ui.layout().prefer_right_to_left();
+    if rtl {
+        clear_button(ui, state);
+    }
     let edit = egui::TextEdit::singleline(&mut state.filter)
         .hint_text("Filter, e.g. port:443")
         .desired_width(170.0);
     ui.add(edit);
+    if !rtl {
+        clear_button(ui, state);
+    }
+}
+
+fn clear_button(ui: &mut Ui, state: &mut ModalNet) {
     if !state.filter.is_empty()
         && widgets::pointer(ui.small_button("\u{00d7}"))
             .on_hover_text("Clear filter")

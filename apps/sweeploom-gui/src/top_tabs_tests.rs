@@ -16,7 +16,7 @@ fn every_tabbed_screen_declares_its_selected_tab() {
         let mut app = crate::app::for_tests();
         app.nav = nav;
         let header = declare(&app);
-        if crate::edition::STORE && matches!(nav, Nav::History) {
+        if crate::edition::STORE && matches!(nav, Nav::History | Nav::Sessions) {
             assert!(header.tabs.is_empty() && header.selected.is_none());
             continue;
         }
@@ -95,6 +95,13 @@ fn sessions_declare_three_tabs_and_cycle_wraps() {
     let mut app = crate::app::for_tests();
     app.nav = Nav::Sessions;
     let header = declare(&app);
+    if crate::edition::STORE {
+        assert!(
+            header.tabs.is_empty(),
+            "the store build shows a panel, not tabs"
+        );
+        return;
+    }
     assert_eq!(header.tabs.len(), 3);
     assert_eq!(header.selected, Some(TabKey::Sessions(SessionsView::Dev)));
     pick(&mut app, TabKey::Sessions(SessionsView::AllApps));

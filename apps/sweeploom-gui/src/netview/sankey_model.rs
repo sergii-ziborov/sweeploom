@@ -11,13 +11,11 @@ use super::sankey_paths::SankeyPath;
 
 /// Most second-stage bands kept; the smallest fold into the destination `Other`.
 pub(crate) const MAX_BANDS: usize = 400;
-/// Palette indices for bands: 0 (blue) and 5 (green) match the UDP and HTTP row tints.
-pub(super) const PALETTE: [usize; 6] = [1, 2, 3, 4, 6, 7];
 
 /// Color slot of a node or band; resolved against the theme at paint time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ColorKey {
-    /// A palette slot (`PALETTE[index]`).
+    /// A band color slot (see `theme::band`).
     Index(usize),
     /// The gray of folded `Other` nodes.
     Rest,
@@ -214,10 +212,4 @@ fn cap_stage2(stage2: &mut BTreeMap<Key, Acc>, cap: usize, folded: usize) {
             .or_default()
             .merge(&acc);
     }
-}
-
-/// Theme palette index of a color slot.
-#[must_use]
-pub(crate) fn palette_index(slot: usize) -> usize {
-    PALETTE[slot % PALETTE.len()]
 }

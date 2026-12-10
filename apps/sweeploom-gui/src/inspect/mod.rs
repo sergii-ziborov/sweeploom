@@ -205,7 +205,7 @@ impl Inspect {
 
     /// Open a process that already ended. History only lists live processes today,
     /// so the first caller is the Network package's flow rows.
-    #[allow(dead_code)]
+    #[cfg(any(test, debug_assertions))]
     pub(crate) fn open_ghost(&mut self, key: ProcessKey, ghost: Ghost, from: Option<egui::Id>) {
         self.open(Subject::Process(key), InspectTab::Overview, from);
         if let Some(open) = &mut self.open {

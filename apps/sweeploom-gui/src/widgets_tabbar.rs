@@ -136,14 +136,7 @@ fn paint_tab(ui: &egui::Ui, tab: &TabSpec<impl Sized>, rect: Rect, selected: boo
 
 /// Header-style badge pill: 16 px tall, radius 8, 6 px side padding.
 fn paint_badge(ui: &egui::Ui, text: &str, left_mid: egui::Pos2, selected: bool) {
-    let (fill, ink) = if selected {
-        (
-            theme::lerp(theme::chrome(), theme::accent(), 0.22),
-            theme::accent_soft(),
-        )
-    } else {
-        (theme::inset(ui), theme::muted(ui))
-    };
+    let (fill, ink) = theme::badge_colors(ui, selected);
     let galley = ui
         .painter()
         .layout_no_wrap(text.to_owned(), FontId::proportional(11.0), ink);

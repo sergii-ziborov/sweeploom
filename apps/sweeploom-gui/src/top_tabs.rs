@@ -153,6 +153,8 @@ pub(crate) fn declare(app: &SweepLoomApp) -> Header {
             let (tabs, key) = crate::screens::history_top_tabs(app);
             (tabs, Some(key))
         }
+        // The screen is a full-edition panel there; tabs would change nothing.
+        Nav::Sessions if crate::edition::STORE => (Vec::new(), None),
         Nav::Sessions => {
             let (tabs, key) = crate::screens::sessions_top_tabs(app);
             (tabs, Some(key))

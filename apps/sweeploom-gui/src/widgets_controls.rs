@@ -160,7 +160,12 @@ fn segmented_in<T: PartialEq + Copy>(
             }
             let place = |ui: &mut egui::Ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                for (option, label) in options {
+                // A right-to-left parent flips `horizontal`; keep the written order.
+                let mut ordered: Vec<&(T, &str)> = options.iter().collect();
+                if ui.layout().prefer_right_to_left() {
+                    ordered.reverse();
+                }
+                for (option, label) in ordered {
                     let selected = *value == *option;
                     if segment(ui, label, selected).clicked() && !selected {
                         *value = *option;
