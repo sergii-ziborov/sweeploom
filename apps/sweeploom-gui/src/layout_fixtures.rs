@@ -186,8 +186,15 @@ pub(crate) fn busy_app(cores: usize) -> SweepLoomApp {
     }
     app.review = review_rows();
     app.ai_offers = Some(ai_offers());
-    app.review = review_rows();
-    app.ai_offers = Some(ai_offers());
     app.volumes = vec![(PathBuf::from("C:\\"), 483_800_000_000, 107_100_000_000)];
+    let owners: Vec<_> = app
+        .snapshot
+        .iter()
+        .flat_map(|snapshot| snapshot.processes.iter().take(3))
+        .map(|process| (process.key, process.name.clone()))
+        .collect();
+    let dests = vec!["203.0.113.5".to_owned(), "198.51.100.9".to_owned()];
+    app.watch
+        .inject_fake(crate::watch::demo::alerts(&owners, &dests));
     app
 }

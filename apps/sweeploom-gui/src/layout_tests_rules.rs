@@ -4,6 +4,7 @@
 use crate::nav::Nav;
 use crate::screens::BrowserPane;
 use crate::top_tabs::{CleanupTab, NetView, TabKey};
+use crate::watch::WatchView;
 
 /// True when the page's last block is a table or list that this package lays
 /// out. Netview and Watch pages are drawn by their own packages, which apply
@@ -19,6 +20,12 @@ pub(super) fn trailing(nav: Nav, key: Option<TabKey>) -> bool {
                 | Some(TabKey::Browser(BrowserPane::Later))
         ),
         Nav::Network => matches!(key, Some(TabKey::Network(NetView::Processes))),
-        Nav::Watch | Nav::Vault | Nav::Settings => false,
+        // Alerts and Rules end in a list or table. Packages is the advisories
+        // table, which takes the rest through `table_scroll_height`.
+        Nav::Watch => matches!(
+            key,
+            Some(TabKey::Watch(WatchView::Alerts | WatchView::Rules))
+        ),
+        Nav::Vault | Nav::Settings => false,
     }
 }
