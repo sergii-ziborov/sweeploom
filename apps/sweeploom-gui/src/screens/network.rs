@@ -55,9 +55,9 @@ fn processes(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     widgets::caption(
         ui,
         if bytes {
-            "Down and Up are bytes observed since SweepLoom started watching. A hostname or the network name replaces a bare address."
+            "Down and Up are bytes observed since SweepLoom started watching. Click a row to open its process."
         } else {
-            "A hostname or the network name replaces a bare address. Byte totals are not available here."
+            "Byte totals are not available here. Click a row to open its process."
         },
     );
     if rows.is_empty() {

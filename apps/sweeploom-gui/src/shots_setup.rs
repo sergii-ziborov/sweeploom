@@ -3,7 +3,7 @@
 use eframe::egui;
 use sweeploom_core::SessionId;
 
-use super::{ShotSpec, TourPicks, none, shot};
+use super::{ShotSpec, TourPicks, none, shot, sized};
 use crate::app::SweepLoomApp;
 
 use crate::nav::Nav;
@@ -156,7 +156,24 @@ macro_rules! network_setup {
     };
 }
 network_setup!(network_processes, NetView::Processes);
-network_setup!(network_flows, NetView::Flows);
+
+/// The Flows tab, listeners hidden as they are by default.
+fn network_flows(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
+    network(app, NetView::Flows);
+    app.net.ui.listeners = false;
+    app.net.ui.sort = crate::netview::FlowSort::default();
+}
+
+/// The Flows tab with the listening and bound sockets switched on.
+fn network_flows_listeners(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
+    network(app, NetView::Flows);
+    app.net.ui.listeners = true;
+    // Listeners are the oldest rows; sorted by Remote they come first, as *.
+    app.net.ui.sort = crate::netview::FlowSort {
+        col: crate::netview::FlowCol::Remote,
+        desc: false,
+    };
+}
 network_setup!(network_map, NetView::Map);
 network_setup!(network_listening, NetView::Listening);
 
@@ -164,6 +181,8 @@ network_setup!(network_listening, NetView::Listening);
 fn network_flows_selected(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
     network(app, NetView::Flows);
     super::seed_net(app, picks, false);
+    app.net.ui.listeners = false;
+    app.net.ui.sort = crate::netview::FlowSort::default();
     app.net.ui.selected = app.net.showcase_flow();
 }
 
@@ -186,6 +205,7 @@ fn browser_later(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
 /// Overview through Browser, in tour order.
 pub(super) fn shots() -> Vec<ShotSpec> {
     let (cleanup, network) = (Nav::Cleanup, Nav::Network);
+    let small = |spec: ShotSpec| sized(spec, 880.0, 600.0);
     vec![
         shot("overview", Nav::Overview, none, 3, true),
         shot("sessions-dev", Nav::Sessions, sessions_dev, 3, false),
@@ -221,6 +241,43 @@ pub(super) fn shots() -> Vec<ShotSpec> {
             6,
             true,
         ),
+        shot(
+            "network-flows-listeners",
+            network,
+            network_flows_listeners,
+            6,
+            true,
+        ),
+        small(shot(
+            "network-processes-880",
+            network,
+            network_processes,
+            6,
+            true,
+        )),
+        small(shot("network-flows-880", network, network_flows, 6, true)),
+        small(shot(
+            "network-flows-selected-880",
+            network,
+            network_flows_selected,
+            6,
+            true,
+        )),
+        small(shot(
+            "network-flows-listeners-880",
+            network,
+            network_flows_listeners,
+            6,
+            true,
+        )),
+        small(shot("network-map-880", network, network_map, 6, true)),
+        small(shot(
+            "network-listening-880",
+            network,
+            network_listening,
+            6,
+            true,
+        )),
         shot("browser-trees", Nav::Browser, browser_trees, 3, false),
         shot("browser-tabs", Nav::Browser, browser_tabs, 3, false),
         shot("browser-later", Nav::Browser, browser_later, 3, false),

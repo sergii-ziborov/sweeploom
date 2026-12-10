@@ -104,7 +104,7 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut Ui) {
         let list = rows(ui, &ctx);
         widgets::caption(
             ui,
-            "Sockets waiting for connections. Select a row to see who is connected.",
+            "Sockets waiting for connections. Click a row to open its process on that port.",
         );
         if list.is_empty() {
             ui.add_space(8.0);
@@ -172,6 +172,12 @@ fn table(
     scroll_to: Option<usize>,
     height: f32,
 ) {
+    // At 620 points the remainder column keeps about 180.
+    let (bound, last) = if ui.available_width() >= 800.0 {
+        (250.0, 120.0)
+    } else {
+        (170.0, 110.0)
+    };
     let mut builder = widgets::table(ui, "listening-grid")
         .striped(true)
         .resizable(false)
@@ -181,9 +187,9 @@ fn table(
         .max_scroll_height(height)
         .column(Column::exact(80.0))
         .column(Column::exact(72.0))
-        .column(Column::initial(250.0).at_least(160.0).clip(true))
-        .column(Column::remainder().at_least(180.0).clip(true))
-        .column(Column::exact(120.0));
+        .column(Column::initial(bound).at_least(150.0).clip(true))
+        .column(Column::remainder().at_least(150.0).clip(true))
+        .column(Column::exact(last));
     if let Some(row) = scroll_to {
         builder = builder.scroll_to_row(row, None);
     }

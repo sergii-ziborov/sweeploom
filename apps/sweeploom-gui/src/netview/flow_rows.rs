@@ -10,12 +10,15 @@ use super::ctx::NetCtx;
 use super::domain;
 use super::flow_filter::Needles;
 use super::flow_history::{FlowKey, FlowRecord};
+use super::flow_last::{self, Last};
 use super::flow_tint::state_label;
+use super::service_names;
 
 /// A sortable column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum FlowCol {
-    No,
+    /// When the connection last showed life; newest first by default.
+    Last,
     First,
     Process,
     Proto,
@@ -42,8 +45,8 @@ pub(crate) struct FlowSort {
 impl Default for FlowSort {
     fn default() -> Self {
         Self {
-            col: FlowCol::No,
-            desc: false,
+            col: FlowCol::Last,
+            desc: true,
         }
     }
 }
@@ -53,6 +56,9 @@ impl Default for FlowSort {
 pub(crate) struct FlowRow {
     pub key: FlowKey,
     pub no: u32,
+    pub last: Last,
+    /// Services hosted by this process, when it is svchost.
+    pub hosted: Vec<String>,
     pub owner: ProcessKey,
     pub pid: u32,
     pub process: String,
@@ -95,6 +101,8 @@ pub(crate) struct Query {
     pub loopback: bool,
     /// Include closed flows.
     pub closed: bool,
+    /// Include sockets with no remote peer (listening and bound endpoints).
+    pub listeners: bool,
     /// Order.
     pub sort: FlowSort,
 }
@@ -177,7 +185,9 @@ pub(crate) fn build(ctx: &NetCtx, query: &Query) -> RowSet {
         } else {
             summary.open += 1;
         }
-        if record.is_closed() && !query.closed {
+        if (record.is_closed() && !query.closed)
+            || (record.key.remote.is_none() && !query.listeners)
+        {
             continue;
         }
         let row = to_row(record, loopback);
@@ -203,6 +213,8 @@ fn to_row(record: &FlowRecord, loopback: bool) -> FlowRow {
     FlowRow {
         key,
         no: record.no,
+        last: flow_last::of(record),
+        hosted: service_names::hosted(&record.process, record.pid),
         owner: key.owner,
         pid: record.pid,
         process: record.process.clone(),
@@ -234,7 +246,10 @@ fn sort_rows(rows: &mut [FlowRow], sort: FlowSort) {
     use std::cmp::Ordering;
     let order = |a: &FlowRow, b: &FlowRow| -> Ordering {
         match sort.col {
-            FlowCol::No | FlowCol::First => a.no.cmp(&b.no),
+            FlowCol::First => a.no.cmp(&b.no),
+            FlowCol::Last => (a.last.at.cmp(&b.last.at))
+                .then_with(|| a.first_seen.cmp(&b.first_seen))
+                .then_with(|| a.no.cmp(&b.no)),
             FlowCol::Process => a.process.to_lowercase().cmp(&b.process.to_lowercase()),
             FlowCol::Proto => (a.proto == NetProto::Udp).cmp(&(b.proto == NetProto::Udp)),
             FlowCol::Service => a.service.cmp(&b.service),

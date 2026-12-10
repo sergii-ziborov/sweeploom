@@ -39,6 +39,7 @@ pub(crate) fn rows(ui: &Ui, ctx: &NetCtx, state: &ModalNet, place: &Place) -> Ar
         filter: state.filter.clone(),
         loopback: state.loopback,
         closed: state.closed,
+        listeners: state.listeners,
         sort: state.sort,
     };
     let id = ui.id().with(("flow-rows", place.table));
@@ -75,8 +76,11 @@ pub(crate) fn show(
     if set.rows.is_empty() {
         let s = set.summary;
         let none = s.open + s.listening + s.closed == 0;
+        let only_listeners = s.listening > 0 && !state.listeners && state.filter.is_empty();
         let text = if none {
             "No connections in this scope in the last 5 min."
+        } else if only_listeners && s.open + s.closed == 0 {
+            "Only listening sockets here. Turn on Show listeners, or open the Listening tab."
         } else {
             "No flows match the current filter."
         };
@@ -129,7 +133,7 @@ fn docked(
                 .id_salt((place.panel, "scroll"))
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    event = flow_detail::draw(ui, ctx, selected.as_ref(), place.with_process);
+                    event = flow_detail::draw(ui, ctx, selected.as_ref(), place);
                 });
         });
     let height = ui.available_height();
@@ -156,7 +160,7 @@ fn stacked(
         .max_height(detail_h)
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            let found = flow_detail::draw(ui, ctx, state.selected.as_ref(), place.with_process);
+            let found = flow_detail::draw(ui, ctx, state.selected.as_ref(), place);
             event = event.or(found);
         });
     event

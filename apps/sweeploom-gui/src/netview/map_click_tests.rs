@@ -13,19 +13,30 @@ use crate::app::SweepLoomApp;
 use crate::nav::Nav;
 use crate::top_tabs::NetView;
 
-struct Window {
-    ctx: egui::Context,
-    app: SweepLoomApp,
+/// The whole app window on the Network screen, driven frame by frame.
+pub(super) struct Window {
+    pub(super) ctx: egui::Context,
+    pub(super) app: SweepLoomApp,
     time: f64,
 }
 
 impl Window {
     fn new() -> Self {
+        Self::on(NetView::Map)
+    }
+
+    /// The window showing iew, settled.
+    pub(super) fn on(view: NetView) -> Self {
         let mut app = app_with_flows(false);
         app.nav = Nav::Network;
-        app.net.view = NetView::Map;
+        app.net.view = view;
+        let ctx = egui::Context::default();
+        ctx.style_mut(|style| {
+            style.interaction.tooltip_delay = 0.0;
+            style.interaction.show_tooltips_only_when_still = false;
+        });
         let mut window = Self {
-            ctx: egui::Context::default(),
+            ctx,
             app,
             time: 0.0,
         };
@@ -36,7 +47,7 @@ impl Window {
     }
 
     /// One frame of the whole window, as the running app draws it.
-    fn frame(&mut self, events: Vec<Event>, modifiers: Modifiers) -> String {
+    pub(super) fn frame(&mut self, events: Vec<Event>, modifiers: Modifiers) -> String {
         self.time += 0.1;
         let input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360.0, 860.0))),
@@ -58,7 +69,12 @@ impl Window {
     }
 
     /// Move to `at`, press and release.
-    fn click(&mut self, at: Pos2, modifiers: Modifiers) {
+    pub(super) fn click(&mut self, at: Pos2, modifiers: Modifiers) {
+        self.clicks(at, modifiers, 1);
+    }
+
+    /// Move to `at`, then press and release `times` times in quick succession.
+    pub(super) fn clicks(&mut self, at: Pos2, modifiers: Modifiers, times: usize) {
         let button = |pressed| Event::PointerButton {
             pos: at,
             button: PointerButton::Primary,
@@ -66,8 +82,10 @@ impl Window {
             modifiers,
         };
         self.frame(vec![Event::PointerMoved(at)], modifiers);
-        self.frame(vec![button(true)], modifiers);
-        self.frame(vec![button(false)], modifiers);
+        for _ in 0..times {
+            self.frame(vec![button(true)], modifiers);
+            self.frame(vec![button(false)], modifiers);
+        }
     }
 
     /// The node modal's subject, then close it.

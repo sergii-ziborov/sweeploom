@@ -88,6 +88,11 @@ pub(super) fn list() -> Vec<ShotSpec> {
             880.0,
             600.0,
         ),
+        sized(
+            shot("map-node-app-880", net, node_app, 3, true),
+            880.0,
+            600.0,
+        ),
         shot("map-link-details", net, node_link, 3, true),
         shot("map-link-connections", net, node_link_connections, 3, true),
         sized(

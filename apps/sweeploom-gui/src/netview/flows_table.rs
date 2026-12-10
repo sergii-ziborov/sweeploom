@@ -7,8 +7,8 @@ use sweeploom_core::ProcessKey;
 
 use super::ctx::NetCtx;
 use super::flow_history::FlowKey;
-use super::flow_rows::{FlowCol, FlowSort, RowSet};
-use super::flows_cells::{Env, paint_row};
+use super::flow_rows::{FlowCol, FlowRow, FlowSort, RowSet};
+use super::flows_cells::{Env, RowOut, paint_row};
 use super::flows_cols::{self, HOST_MIN};
 use crate::icons::{self, Glyph};
 use crate::theme;
@@ -70,12 +70,7 @@ pub(crate) fn draw(
         }
     }
     let scroll_to = follow_selection(ui, opts.id, set, selected, scroll_to);
-    let env = Env {
-        now: std::time::SystemTime::now(),
-        started: ctx.history.started(),
-        merged: cols.merge_io,
-        ctx,
-    };
+    let env = env_of(ctx, cols.merge_io, opts);
     let hover_id = ui.id().with((opts.id, "hover-row"));
     let before: Option<usize> = ui.data(|data| data.get_temp(hover_id)).flatten();
     let mut hover_now = None;
@@ -91,7 +86,8 @@ pub(crate) fn draw(
             .cell_layout(Layout::left_to_right(Align::Center))
             .min_scrolled_height(body_h)
             .max_scroll_height(body_h)
-            .stick_to_bottom(*sort == FlowSort::default());
+            // Oldest first puts the newest at the bottom; follow it there.
+            .stick_to_bottom(sort.col == FlowCol::First && !sort.desc);
         if stale {
             table.reset();
         }
@@ -125,24 +121,60 @@ pub(crate) fn draw(
                         before == Some(index),
                         &env,
                     );
+                    #[cfg(test)]
+                    super::flows_probe::record(
+                        trow.response().ctx.clone(),
+                        opts.id,
+                        row.key,
+                        &out.cells,
+                    );
                     if out.hovered {
                         hover_now = Some(index);
                     }
-                    if let Some(id) = out.alert {
-                        event = Some(TableEvent::Alert(id));
-                    } else if out.process {
-                        event = Some(TableEvent::Process(row.owner));
-                    } else if out.clicked {
-                        *selected = Some(row.key);
-                        if out.double && opts.enter_opens {
-                            event = Some(TableEvent::Open(row.key));
-                        }
-                    }
+                    event = row_event(&out, row, selected, opts).or(event);
                 });
             });
     });
     ui.data_mut(|data| data.insert_temp(hover_id, hover_now));
     event
+}
+
+/// What the cells of one frame share.
+fn env_of<'a>(ctx: &'a NetCtx<'a>, merged: bool, opts: &Opts) -> Env<'a> {
+    let now = std::time::SystemTime::now();
+    Env {
+        now,
+        sample: ctx.history.now().unwrap_or(now),
+        link_tip: if opts.enter_opens {
+            "Open in Inspector"
+        } else {
+            "Show only this process"
+        },
+        started: ctx.history.started(),
+        merged,
+        ctx,
+    }
+}
+
+/// What a row's clicks ask for. A single click selects (written to selected);
+/// only a double-click on the row, the process link or a Watch marker opens something.
+fn row_event(
+    out: &RowOut,
+    row: &FlowRow,
+    selected: &mut Option<FlowKey>,
+    opts: &Opts,
+) -> Option<TableEvent> {
+    if let Some(id) = out.alert {
+        return Some(TableEvent::Alert(id));
+    }
+    if out.process {
+        return Some(TableEvent::Process(row.owner));
+    }
+    if !out.clicked {
+        return None;
+    }
+    *selected = Some(row.key);
+    (out.double && opts.enter_opens).then_some(TableEvent::Open(row.key))
 }
 
 /// Least width of the Host column: what the fixed columns leave, within 60..=HOST_MIN.
@@ -193,7 +225,11 @@ fn header_cell(ui: &mut Ui, col: FlowCol, merged: bool, sort: &mut FlowSort) {
         if active {
             sort.desc = !sort.desc;
         } else {
-            *sort = FlowSort { col, desc: false };
+            // Last active starts with the newest.
+            *sort = FlowSort {
+                col,
+                desc: col == FlowCol::Last,
+            };
         }
     }
 }
