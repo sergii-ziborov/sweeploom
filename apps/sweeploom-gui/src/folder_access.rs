@@ -161,7 +161,12 @@ impl FolderAccess {
                     });
                     added.push(item.path);
                 }
-                Err(error) => errors.push(format!("{}: {error}", item.path.display())),
+                Err(error) => {
+                    errors.push(format!(
+                        "{}: {error}",
+                        crate::format::short_path(&item.path)
+                    ));
+                }
             }
         }
         if !added.is_empty() {

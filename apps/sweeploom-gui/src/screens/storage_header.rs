@@ -42,7 +42,7 @@ pub(super) fn header(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                     let caption = format!(
                         "{} · {}",
                         crate::scan_history::timestamp(saved.at),
-                        saved.report.root.display()
+                        crate::format::short_path(&saved.report.root)
                     );
                     if ui
                         .add_enabled(app.scan_rx.is_none(), egui::Button::new(caption))
@@ -88,7 +88,7 @@ fn status(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     if let Some(report) = &app.inventory {
         ui.label(format!(
             "Showing: {}{}",
-            report.root.display(),
+            crate::format::short_path(&report.root),
             if report.tree.incomplete {
                 " (partial scan)"
             } else {

@@ -124,7 +124,7 @@ pub(super) fn project_row(
         if indented(group, &app.project_cards, &card.folder_key) {
             ui.add_space(22.0);
         }
-        let path = card.path.display().to_string();
+        let path = crate::format::short_path(&card.path);
         let response = widgets::two_line(ui, card.name(), &path)
             .interact(egui::Sense::click())
             .on_hover_text(&path);
@@ -196,7 +196,7 @@ pub(super) fn artifact_row(
     let relative = path
         .strip_prefix(&card.path)
         .map(|rest| rest.display().to_string())
-        .unwrap_or_else(|_| path.display().to_string());
+        .unwrap_or_else(|_| crate::format::short_path(&path));
     let mut selected = state.selection.contains(&path);
     row.set_selected(selected);
     row.col(|ui| {

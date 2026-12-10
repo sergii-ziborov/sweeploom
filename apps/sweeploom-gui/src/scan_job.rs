@@ -191,7 +191,7 @@ impl SweepLoomApp {
         {
             self.inventory_error = Some(format!(
                 "SweepLoom can only scan folders you granted. Choose one with “Choose folder…” or in Settings → Folder access. ({})",
-                root.display()
+                crate::format::short_path(&root)
             ));
             return;
         }
@@ -210,7 +210,7 @@ impl SweepLoomApp {
         self.scan_bytes = 0;
         self.scan_hint.clear();
         self.inventory_error = None;
-        self.action_message = Some(format!("Scanning {}…", root.display()));
+        self.action_message = Some(format!("Scanning {}…", crate::format::short_path(&root)));
         self.scan_rx = Some(spawn(root));
     }
 

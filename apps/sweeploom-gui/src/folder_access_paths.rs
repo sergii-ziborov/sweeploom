@@ -65,7 +65,7 @@ pub fn grant_root(home: &Path, relative: &str) -> PathBuf {
 #[must_use]
 pub fn short(home: &Path, path: &Path) -> String {
     path.strip_prefix(home).map_or_else(
-        |_| path.display().to_string(),
+        |_| crate::format::short_path(path),
         |rest| format!("~/{}", rest.display()),
     )
 }

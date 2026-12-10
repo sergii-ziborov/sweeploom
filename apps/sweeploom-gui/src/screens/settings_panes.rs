@@ -178,9 +178,9 @@ pub(super) fn about(app: &SweepLoomApp, ui: &mut egui::Ui, tier: Tier) {
                 "License",
                 "MPL-2.0 (SweepLoom). Weavatrix crates remain MIT.",
             );
-            let home = app.locations.home.display().to_string();
+            let home = crate::format::short_path(&app.locations.home);
             line(ui, "Home", &home);
-            let config = app.locations.app_config.display().to_string();
+            let config = crate::format::short_path(&app.locations.app_config);
             line(ui, "Config", &config);
             if !crate::edition::STORE {
                 if let Some(snapshot) = &app.snapshot {

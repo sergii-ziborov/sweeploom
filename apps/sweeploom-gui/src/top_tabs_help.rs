@@ -14,13 +14,23 @@ const OVERVIEW: &str =
     "Live pressure across memory, CPU and disk. Click a tile or a session to open it.";
 const WATCH: &str = "Watch looks at traffic, apps and sensitive files while SweepLoom is open and raises an alert for patterns that are often malicious. It only observes and never stops anything. No alert does not mean safe.";
 const ADVISORIES: &str = "Known vulnerabilities from OSV for packages this machine can name. That covers system packages on Debian, Ubuntu, Alpine, AlmaLinux and Rocky, plus pip, npm, Cargo, RubyGems and Composer.";
-const AI: &str = "Select rows to inspect in Finder. Clean regenerable caches/logs or explicitly move history and generated media to Trash. Credentials, databases and managed worktrees remain protected.";
+/// Names the file manager and the bin of this OS.
+fn ai() -> String {
+    format!(
+        "Select rows to inspect in {}. Clean regenerable caches/logs or explicitly move history and generated media to the {}. Credentials, databases and managed worktrees remain protected.",
+        crate::platform::file_manager(),
+        crate::platform::trash_name()
+    )
+}
 const SETTINGS: &str = "Local-only. Telemetry stays off.";
 const VAULT_STORE: &str = "The folder stays encrypted. A passphrase opens it. Sync fast-forwards pinned files and stops if the copies diverge.";
 const VAULT_FULL: &str = "The folder stays encrypted. A passphrase or a platform passkey opens it. Sync fast-forwards pinned files and stops if the copies diverge.";
 
 /// Help text for the current screen. History has none: its hints are tab tips.
 pub(super) fn help(app: &SweepLoomApp) -> Cow<'static, str> {
+    if app.nav == Nav::Ai {
+        return Cow::Owned(ai());
+    }
     Cow::Borrowed(match app.nav {
         Nav::Cleanup | Nav::Projects if app.native_cleanup.shows_explorer() => EXPLORER,
         Nav::Cleanup | Nav::Projects => CLEANUP,
@@ -30,10 +40,9 @@ pub(super) fn help(app: &SweepLoomApp) -> Cow<'static, str> {
         Nav::Overview => OVERVIEW,
         Nav::Watch if app.watch.view() == crate::watch::WatchView::Packages => ADVISORIES,
         Nav::Watch => WATCH,
-        Nav::Ai => AI,
         Nav::Settings => SETTINGS,
         Nav::Vault if crate::edition::STORE => VAULT_STORE,
         Nav::Vault => VAULT_FULL,
-        Nav::History => "",
+        Nav::Ai | Nav::History => "",
     })
 }

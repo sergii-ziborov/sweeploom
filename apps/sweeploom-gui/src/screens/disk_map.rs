@@ -55,7 +55,7 @@ pub fn pick(ui: &mut egui::Ui, volumes: &[(PathBuf, u64, u64)], scan_root: &str)
             let label = format!("{} · {} free", volume_name(mount), format_bytes(*free));
             let tip = format!(
                 "{} · {} total. Sets the scan root. Press Scan to walk it.",
-                mount.display(),
+                crate::format::short_path(mount),
                 format_bytes(*total)
             );
             if ui
@@ -132,7 +132,7 @@ fn crumb(ui: &mut egui::Ui, path: &Path) -> bool {
         if ui.button("All").clicked() {
             up = true;
         }
-        ui.label(path.display().to_string());
+        ui.label(crate::format::short_path(path));
     });
     up
 }

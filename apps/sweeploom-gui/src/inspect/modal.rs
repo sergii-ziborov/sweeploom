@@ -56,12 +56,12 @@ fn prepare(ctx: &egui::Context, app: &mut SweepLoomApp, open: &mut Open) {
     app.inspect.disk.drive(now, &listed, visible, Some(ctx));
 }
 
-fn backdrop(ctx: &egui::Context, fade: f32) -> Color32 {
+pub(crate) fn backdrop(ctx: &egui::Context, fade: f32) -> Color32 {
     let heavy = ctx.style().visuals.dark_mode || theme::is_cyber();
     Color32::from_black_alpha(((if heavy { 150.0 } else { 90.0 }) * fade) as u8)
 }
 
-fn surface(ui: &egui::Ui) -> Frame {
+pub(crate) fn surface(ui: &egui::Ui) -> Frame {
     let dark = ui.visuals().dark_mode;
     Frame::new()
         .fill(theme::card_fill(ui))
@@ -108,7 +108,7 @@ fn draw(ctx: &egui::Context, app: &mut SweepLoomApp, open: &mut Open, state: Sta
     actions
 }
 
-pub(super) fn hairline(ui: &egui::Ui, rect: Rect) {
+pub(crate) fn hairline(ui: &egui::Ui, rect: Rect) {
     ui.painter()
         .hline(rect.x_range(), rect.bottom() - 0.5, theme::card_stroke(ui));
 }

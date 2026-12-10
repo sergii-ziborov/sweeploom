@@ -16,7 +16,7 @@ pub fn draw_missing(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui, path: &st
             .strong(),
     );
     ui.label(
-        RichText::new(format!("No snapshot yet at {}", path.display())).color(theme::muted(ui)),
+        RichText::new(format!("No snapshot yet at {}", crate::format::short_path(&path))).color(theme::muted(ui)),
     );
     draw_steps(app, ui);
 }
@@ -29,7 +29,7 @@ pub fn draw_error(
 ) {
     fill_saved_id(app);
     ui.label(RichText::new(format!("Could not read companion snapshot: {error}")).strong());
-    ui.label(RichText::new(path.display().to_string()).color(theme::muted(ui)));
+    ui.label(RichText::new(crate::format::short_path(&path)).color(theme::muted(ui)));
     draw_steps(app, ui);
 }
 
@@ -84,7 +84,7 @@ fn register_host(app: &mut SweepLoomApp) {
     if !host.is_file() {
         app.action_message = Some(format!(
             "Missing {}. Build it with: cargo build -p sweeploom-cli --bins",
-            host.display()
+            crate::format::short_path(&host)
         ));
         return;
     }

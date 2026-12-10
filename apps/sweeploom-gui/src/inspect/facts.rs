@@ -184,10 +184,10 @@ pub(super) fn details_text(process: &ProcessSnapshot, parent: &str) -> String {
         format!("Memory: {}", crate::format::format_bytes(process.rss_bytes)),
     ];
     if let Some(exe) = &process.exe {
-        lines.push(format!("Executable: {}", exe.display()));
+        lines.push(format!("Executable: {}", crate::format::short_path(exe)));
     }
     if let Some(cwd) = &process.cwd {
-        lines.push(format!("Directory: {}", cwd.display()));
+        lines.push(format!("Directory: {}", crate::format::short_path(cwd)));
     }
     if !process.command.is_empty() {
         lines.push(format!("Command: {}", process.command.join(" ")));

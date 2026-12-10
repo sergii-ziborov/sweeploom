@@ -17,7 +17,7 @@ const ALLOWED: [&str; 14] = [
     "watch/ui_list.rs",
     "watch/ui_rules_table.rs",
     "cleanup_jobs.rs",
-    "disk_actions.rs",
+    "disk_dialog.rs",
     "quick_fill_ui.rs",
     "layout_tests_scroll.rs",
 ];

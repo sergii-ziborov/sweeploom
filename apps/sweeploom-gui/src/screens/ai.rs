@@ -204,7 +204,7 @@ fn fill_item(
         if item.candidate.safety.is_blocked() {
             "blocked"
         } else {
-            "manual Trash"
+            crate::platform::manual_label()
         }
     } else {
         "cleanable"
@@ -279,10 +279,12 @@ fn fill_item(
 }
 
 fn policy_pill(ui: &mut egui::Ui, policy: &str) {
-    let tone = match policy {
-        "cleanable" => theme::Tone::Ok,
-        "manual Trash" => theme::Tone::Caution,
-        _ => theme::Tone::Muted,
+    let tone = if policy == "cleanable" {
+        theme::Tone::Ok
+    } else if policy == crate::platform::manual_label() {
+        theme::Tone::Caution
+    } else {
+        theme::Tone::Muted
     };
     widgets::pill(ui, policy, tone);
 }

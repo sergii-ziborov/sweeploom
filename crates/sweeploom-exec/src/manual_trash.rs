@@ -13,15 +13,27 @@ pub struct TrashTarget {
     modified: Option<SystemTime>,
 }
 
+/// The recoverable bin and the file manager, as this OS calls them.
+const fn names() -> (&'static str, &'static str) {
+    if cfg!(windows) {
+        ("Recycle Bin", "File Explorer")
+    } else if cfg!(target_os = "macos") {
+        ("Trash", "Finder")
+    } else {
+        ("Trash", "the file manager")
+    }
+}
+
 /// Reason a path cannot be manually moved to Trash.
 #[must_use]
 pub fn trash_path_reason(path: &Path, home: &Path) -> Option<String> {
     let canonical = std::fs::canonicalize(path).ok()?;
     let home = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
     if canonical == home || !canonical.starts_with(&home) {
-        return Some(
-            "Only individual files/folders inside your home can be moved to Trash.".into(),
-        );
+        return Some(format!(
+            "Only individual files/folders inside your home can be moved to the {}.",
+            names().0
+        ));
     }
     let relative = canonical.strip_prefix(&home).ok()?;
     let text = relative.to_string_lossy().replace('\\', "/");
@@ -69,7 +81,10 @@ pub fn trash_path_reason(path: &Path, home: &Path) -> Option<String> {
                     || lower.contains(".vscdb")
             })
     {
-        return Some("Protected application store, credentials, database, or managed worktree. Open in Finder to inspect.".into());
+        return Some(format!(
+            "Protected application store, credentials, database, or managed worktree. Open it in {} to inspect.",
+            names().1
+        ));
     }
     None
 }
@@ -148,6 +163,21 @@ fn apply_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn refusals_name_this_platforms_bin_and_file_manager() {
+        let home =
+            std::env::temp_dir().join(format!("sweeploom-trash-names-{}", std::process::id()));
+        std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        let outside = trash_path_reason(&std::env::temp_dir(), &home).unwrap();
+        assert!(outside.contains(names().0), "{outside}");
+        let protected = trash_path_reason(&home.join(".ssh"), &home).unwrap();
+        assert!(protected.contains(names().1), "{protected}");
+        if cfg!(windows) {
+            assert!(!outside.contains("Trash") && !protected.contains("Finder"));
+        }
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
     #[test]
     fn replacement_and_protected_paths_never_reach_backend() {
         let home = std::env::temp_dir().join(format!("sweeploom-trash-{}", std::process::id()));

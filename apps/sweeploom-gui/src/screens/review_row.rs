@@ -26,7 +26,7 @@ pub(super) fn fill_review_row(
         if item.candidate.user_policy == sweeploom_core::UserPolicy::NeverClean {
             "Protected store — inspect".to_owned()
         } else {
-            "Manual Trash".to_owned()
+            format!("Manual {}", crate::platform::trash_name())
         }
     } else {
         safety_text(&item.candidate.safety)

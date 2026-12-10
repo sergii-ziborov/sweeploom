@@ -157,7 +157,7 @@ fn fill_row(
         let origin = item
             .path
             .as_ref()
-            .map(|path| path.display().to_string())
+            .map(|path| crate::format::short_path(path))
             .unwrap_or_else(|| item.id.clone());
         let response = widgets::two_line(ui, item.name.as_str(), &origin)
             .on_hover_text(&origin)
@@ -167,7 +167,7 @@ fn fill_row(
         }
         if let Some(path) = &item.path {
             response.context_menu(|ui| {
-                if ui.button("Show in Finder").clicked() {
+                if ui.button(crate::platform::reveal_label()).clicked() {
                     reveal = Some(path.clone());
                     ui.close();
                 }

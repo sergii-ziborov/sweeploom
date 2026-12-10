@@ -210,7 +210,7 @@ pub(crate) fn settings(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         for grant in app.folder_access.grants() {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(short(&home, &grant.path)).strong())
-                    .on_hover_text(grant.path.display().to_string());
+                    .on_hover_text(crate::format::short_path(&grant.path));
                 match &grant.error {
                     None => widgets::pill(ui, "Granted", theme::Tone::Ok),
                     Some(error) => widgets::pill(ui, "Access lost", theme::Tone::Warn)

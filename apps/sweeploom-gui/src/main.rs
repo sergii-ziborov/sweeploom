@@ -24,6 +24,7 @@ mod native_cleanup;
 mod nav;
 mod netview;
 mod node_versions;
+mod platform;
 mod prefs;
 mod project_sizes;
 mod quick_fill;

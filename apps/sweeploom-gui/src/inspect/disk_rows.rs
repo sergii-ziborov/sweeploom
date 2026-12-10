@@ -112,7 +112,7 @@ fn folder_row(ui: &mut egui::Ui, folder: &Folder, open: bool, actions: &mut Vec<
 fn folder_menu(response: &egui::Response, folder: &Folder, actions: &mut Vec<Action>) {
     response.context_menu(|ui| {
         if ui.button("Copy path").clicked() {
-            actions.push(Action::Copy(folder.path.display().to_string()));
+            actions.push(Action::Copy(crate::format::short_path(&folder.path)));
             ui.close();
         }
         if ui.button(reveal_label()).clicked() {
@@ -140,7 +140,7 @@ fn file_row(ui: &mut egui::Ui, row: &Row, actions: &mut Vec<Action>) {
             ui.spacing_mut().item_spacing.x = 4.0;
             let (mut copy, mut show) = (false, false);
             if hovered {
-                show = icon_button(ui, TabGlyph::FolderOpen, reveal_label());
+                show = icon_button(ui, TabGlyph::FolderOpen, &reveal_label());
                 copy = icon_button(ui, TabGlyph::Copy, "Copy path");
             } else {
                 ui.add_space(52.0);
@@ -150,7 +150,7 @@ fn file_row(ui: &mut egui::Ui, row: &Row, actions: &mut Vec<Action>) {
                 widgets::pill(ui, owner, Tone::Muted);
             }
             if copy {
-                actions.push(Action::Copy(row.path.display().to_string()));
+                actions.push(Action::Copy(crate::format::short_path(&row.path)));
             }
             if show {
                 actions.push(Action::OpenPath(row.path.clone()));
@@ -159,10 +159,10 @@ fn file_row(ui: &mut egui::Ui, row: &Row, actions: &mut Vec<Action>) {
     );
     response
         .clone()
-        .on_hover_text(row.path.display().to_string());
+        .on_hover_text(crate::format::short_path(&row.path));
     response.context_menu(|ui| {
         if ui.button("Copy path").clicked() {
-            actions.push(Action::Copy(row.path.display().to_string()));
+            actions.push(Action::Copy(crate::format::short_path(&row.path)));
             ui.close();
         }
         if ui.button(reveal_label()).clicked() {

@@ -205,15 +205,9 @@ pub(super) fn link_color(ui: &egui::Ui) -> egui::Color32 {
     }
 }
 
-/// The file manager's name on this OS.
-pub(super) fn reveal_label() -> &'static str {
-    if cfg!(windows) {
-        "Show in Explorer"
-    } else if cfg!(target_os = "macos") {
-        "Show in Finder"
-    } else {
-        "Show in folder"
-    }
+/// The reveal button label for this OS.
+pub(super) fn reveal_label() -> String {
+    crate::platform::reveal_label()
 }
 
 /// A labelled path with Copy and Show buttons. "Not readable" when unknown.
@@ -238,11 +232,11 @@ pub(super) fn path_row(
             return;
         };
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::button(ui, reveal_label(), true).clicked() {
+            if widgets::button(ui, &reveal_label(), true).clicked() {
                 actions.push(Action::OpenPath(path.to_path_buf()));
             }
             if widgets::button(ui, "Copy", true).clicked() {
-                actions.push(Action::Copy(path.display().to_string()));
+                actions.push(Action::Copy(crate::format::short_path(path)));
             }
             let text = crate::format::short_path(path);
             let size = vec2(ui.available_width(), ui.spacing().interact_size.y);

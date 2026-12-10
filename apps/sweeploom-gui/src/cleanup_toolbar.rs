@@ -61,7 +61,8 @@ pub(super) fn draw(
             .iter()
             .filter_map(|item| item.path.clone())
             .collect::<Vec<_>>();
-        if crate::widgets::button(ui, "Show in Finder", !paths.is_empty()).clicked() {
+        if crate::widgets::button(ui, &crate::platform::reveal_label(), !paths.is_empty()).clicked()
+        {
             app.reveal_paths(&paths);
         }
         if app.native_cleanup.pane == Pane::Ios
@@ -158,8 +159,12 @@ fn actions(
         .filter_map(|item| item.path.clone())
         .collect();
     if !matches!(app.native_cleanup.pane, Pane::Docker | Pane::Ios)
-        && crate::widgets::danger_button(ui, "Move to Trash…", !trash_paths.is_empty() && !busy)
-            .clicked()
+        && crate::widgets::danger_button(
+            ui,
+            &crate::platform::move_to_trash_label(),
+            !trash_paths.is_empty() && !busy,
+        )
+        .clicked()
     {
         app.request_trash(&trash_paths);
     }

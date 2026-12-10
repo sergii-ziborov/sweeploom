@@ -65,12 +65,14 @@ pub enum TabGlyph {
     Alert,
     /// Rule checklist.
     Rules,
+    /// Bin with a lid.
+    Trash,
 }
 
 impl TabGlyph {
     /// Every glyph, for tests.
     #[cfg(test)]
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Layers,
         Self::Container,
         Self::Phone,
@@ -98,6 +100,7 @@ impl TabGlyph {
         Self::Shield,
         Self::Alert,
         Self::Rules,
+        Self::Trash,
     ];
 }
 
@@ -140,6 +143,7 @@ pub fn paint(painter: &egui::Painter, glyph: TabGlyph, rect: Rect, color: Color3
         TabGlyph::Shield => paint3::shield(painter, rect, stroke),
         TabGlyph::Alert => paint3::alert(painter, rect, stroke, color),
         TabGlyph::Rules => paint3::rules(painter, rect, stroke),
+        TabGlyph::Trash => paint3::trash(painter, rect, stroke),
     }
 }
 

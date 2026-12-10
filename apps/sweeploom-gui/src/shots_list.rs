@@ -3,6 +3,8 @@
 use eframe::egui;
 use sweeploom_core::{ProcessKey, SessionId};
 
+#[path = "shots_dialog.rs"]
+mod dialog;
 #[path = "shots_inspect.rs"]
 mod inspect;
 #[path = "shots_layout.rs"]
@@ -87,6 +89,7 @@ pub(super) fn none(_: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
 pub(super) fn table() -> Vec<ShotSpec> {
     let mut all = setup::shots();
     all.extend(inspect::shots());
+    all.extend(dialog::list());
     all.extend(layout::list());
     all.extend(node::list());
     all.extend(watch::list());
@@ -109,6 +112,7 @@ mod tests {
         assert_eq!(names.len(), table.len());
         for spec in &table {
             let hidden_in_store = spec.name.starts_with("sessions-")
+                || spec.name.starts_with("disk-confirm-")
                 || spec.name.starts_with("browser-")
                 || spec.name.starts_with("inspect-session-")
                 || spec.name.starts_with("inspect-disk-")

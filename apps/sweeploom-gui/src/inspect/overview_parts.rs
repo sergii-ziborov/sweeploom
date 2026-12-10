@@ -177,11 +177,11 @@ fn path_row(
             return;
         };
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if widgets::button(ui, parts::reveal_label(), true).clicked() {
+            if widgets::button(ui, &parts::reveal_label(), true).clicked() {
                 actions.push(Action::OpenPath(path.to_path_buf()));
             }
             if widgets::button(ui, "Copy", true).clicked() {
-                actions.push(Action::Copy(path.display().to_string()));
+                actions.push(Action::Copy(crate::format::short_path(path)));
             }
             let text = crate::format::short_path(path);
             let size = vec2(ui.available_width(), ROW);
@@ -190,7 +190,7 @@ fn path_row(
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.add(egui::Label::new(text).truncate().selectable(true))
-                        .on_hover_text(path.display().to_string());
+                        .on_hover_text(crate::format::short_path(path));
                 },
             );
         });

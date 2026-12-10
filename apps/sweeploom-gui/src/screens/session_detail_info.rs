@@ -53,11 +53,11 @@ fn runtime_rows(app: &SweepLoomApp, ui: &mut egui::Ui, root: &ProcessSnapshot) {
                         .map(|v| format!("{v} (installation path)"))
                 })
                 .unwrap_or_else(|| "unavailable / checking".into());
-            let text = format!("{} · {version}", exe.display());
+            let text = format!("{} · {version}", crate::format::short_path(&exe));
             rows.push(("Node", text.clone(), text));
         }
         if let Some(script) = identity.entrypoint {
-            let text = script.display().to_string();
+            let text = crate::format::short_path(&script);
             rows.push(("Script", text.clone(), text));
         }
     }
@@ -95,12 +95,12 @@ fn draw_origin(
                 "Working directory",
                 root.cwd
                     .as_ref()
-                    .map(|p| p.display().to_string())
+                    .map(|p| crate::format::short_path(p))
                     .unwrap_or_else(|| "Unavailable".into()),
             );
             field(ui, "Launched by", session_label::launch_chain(root, index));
             if let Some(project) = &session.project {
-                field(ui, "Project", project.0.display().to_string());
+                field(ui, "Project", crate::format::short_path(&project.0));
             }
         });
 }

@@ -54,7 +54,8 @@ pub(crate) use action::Action;
 #[cfg(debug_assertions)]
 pub(crate) use disk_job::DiskEntry;
 pub(crate) use facts::page_url;
-pub(crate) use modal::show;
+pub(crate) use header::close_button;
+pub(crate) use modal::{backdrop, hairline, show, surface};
 
 static NEXT_SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 

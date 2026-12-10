@@ -109,19 +109,19 @@ pub(super) fn row(
     let origin = identity
         .as_ref()
         .and_then(|id| id.entrypoint.as_ref())
-        .map(|p| format!("Script: {}\n", p.display()))
+        .map(|p| format!("Script: {}\n", crate::format::short_path(p)))
         .unwrap_or_default();
     let origin = simulator
         .map(|sim| format!("{}\n{origin}", sim.tip))
         .unwrap_or(origin);
     let source_tip = format!(
         "{origin}Working directory: {}\nProject: {}\nLaunch chain: {}",
-        cwd.map(|p| p.display().to_string())
+        cwd.map(|p| crate::format::short_path(p))
             .unwrap_or_else(|| "unavailable".into()),
         session
             .project
             .as_ref()
-            .map(|p| p.0.display().to_string())
+            .map(|p| crate::format::short_path(&p.0))
             .unwrap_or_else(|| "not attributed".into()),
         root.map(|p| launch_chain(p, lookup))
             .unwrap_or_else(|| "unavailable".into())

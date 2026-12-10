@@ -34,11 +34,21 @@ fn format_bytes_inner(bytes: u64) -> String {
     }
 }
 
-/// Drop the Windows `\\?\` prefix so paths fit the name column.
+/// Text of `path` for display: the Windows verbatim prefix is dropped
+/// (`\\?\C:\x` shows as `C:\x`, `\\?\UNC\host\share` as `\\host\share`).
+/// Display only; the path used for the operation stays as it is.
 #[must_use]
 pub fn short_path(path: &Path) -> String {
-    let raw = path.display().to_string();
-    raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_owned()
+    plain_text(&path.display().to_string())
+}
+
+/// [`short_path`] for text that is already a string.
+#[must_use]
+pub fn plain_text(raw: &str) -> String {
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{rest}");
+    }
+    raw.strip_prefix(r"\\?\").unwrap_or(raw).to_owned()
 }
 
 /// Title before the first ` · ` separator.
@@ -167,8 +177,12 @@ fn format_cores(cores: f32) -> String {
 /// Home-relative path for compact captions.
 #[must_use]
 pub fn tilde(path: &Path, home: &Path) -> String {
-    path.strip_prefix(home)
-        .map_or_else(|_| short_path(path), |rest| format!("~/{}", rest.display()))
+    let plain = std::path::PathBuf::from(short_path(path));
+    let home = std::path::PathBuf::from(short_path(home));
+    plain.strip_prefix(&home).map_or_else(
+        |_| plain.display().to_string(),
+        |rest| format!("~/{}", rest.display()),
+    )
 }
 
 /// Human safety cell. Avoids Debug truncation.
@@ -222,6 +236,21 @@ mod tests {
             tilde(Path::new("/Users/a/.codex"), Path::new("/Users/a")),
             "~/.codex"
         );
+    }
+
+    #[test]
+    fn verbatim_prefixes_are_not_displayed() {
+        assert_eq!(plain_text(r"\\?\C:\Users\me\Ollama"), r"C:\Users\me\Ollama");
+        assert_eq!(plain_text(r"\\?\UNC\host\share\x"), r"\\host\share\x");
+        assert_eq!(plain_text(r"C:\plain"), r"C:\plain");
+        assert_eq!(plain_text("/tmp/x"), "/tmp/x");
+        assert_eq!(short_path(Path::new("/tmp/x")), "/tmp/x");
+        if cfg!(windows) {
+            let home = Path::new(r"C:\Users\me");
+            let verbatim = Path::new(r"\\?\C:\Users\me\Ollama");
+            assert_eq!(tilde(verbatim, home), r"~/Ollama");
+            assert_eq!(short_path(verbatim), r"C:\Users\me\Ollama");
+        }
     }
 
     #[test]

@@ -15,6 +15,8 @@ pub(super) struct Fake {
     pub net: bool,
     /// Disk tab listings.
     pub disk: bool,
+    /// Demo items for the move-to-bin confirmation, created in the isolated home.
+    pub trash: bool,
     /// Fixture Watch alerts.
     pub watch: bool,
 }
@@ -30,6 +32,7 @@ impl Fake {
         Self {
             net: has("net"),
             disk: has("disk"),
+            trash: has("trash"),
             watch: has("watch"),
         }
     }
@@ -95,6 +98,7 @@ mod tests {
             Fake {
                 net: true,
                 disk: false,
+                trash: false,
                 watch: false,
             }
         );
@@ -103,9 +107,11 @@ mod tests {
             Fake {
                 net: true,
                 disk: true,
+                trash: false,
                 watch: false,
             }
         );
+        assert!(Fake::parse("trash").trash && !Fake::parse("trash").net);
         assert!(Fake::parse("watch").watch && !Fake::parse("watch").net);
         assert_eq!(Fake::parse("network"), Fake::default());
     }

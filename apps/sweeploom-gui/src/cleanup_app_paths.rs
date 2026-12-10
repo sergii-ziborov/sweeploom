@@ -18,12 +18,15 @@ pub(super) fn app_caches(home: &Path, items: &mut Vec<Item>, seen: &mut HashSet<
                 let (policy, hint) = if name == "ms-playwright-mcp" {
                     (
                         Policy::Inspect,
-                        "Automation browser profiles may contain sign-ins/site data; inspect in Finder",
+                        format!(
+                            "Automation browser profiles may contain sign-ins/site data; inspect in {}",
+                            crate::platform::file_manager()
+                        ),
                     )
                 } else {
                     (
                         Policy::Trash,
-                        "Application cache; close the app before removal; cached/offline data may need downloading again",
+                        "Application cache; close the app before removal; cached/offline data may need downloading again".to_owned(),
                     )
                 };
                 add(
@@ -31,7 +34,7 @@ pub(super) fn app_caches(home: &Path, items: &mut Vec<Item>, seen: &mut HashSet<
                     path,
                     &format!("Application cache · {name}"),
                     policy,
-                    hint,
+                    &hint,
                     items,
                     seen,
                 );
@@ -157,9 +160,10 @@ pub(super) fn downloads(home: &Path, items: &mut Vec<Item>, seen: &mut HashSet<P
             .and_then(|at| at.elapsed().ok())
             .map(|age| age.as_secs() / 86400);
         let hint = format!(
-            "Downloaded file; {} days since modified; Move to Trash",
+            "Downloaded file; {} days since modified; Move to {}",
             days.map(|n| n.to_string())
-                .unwrap_or_else(|| "unknown".into())
+                .unwrap_or_else(|| "unknown".into()),
+            crate::platform::trash_name()
         );
         add(
             home,

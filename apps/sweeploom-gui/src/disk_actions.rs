@@ -9,16 +9,19 @@ use sweeploom_exec::{TrashTarget, prepare_trash};
 #[path = "disk_actions_fs.rs"]
 mod fs;
 use fs::{remove_nodes, reveal, trash};
+#[path = "disk_dialog.rs"]
+mod dialog;
+#[path = "disk_pending.rs"]
+mod pending;
+#[path = "disk_sizes.rs"]
+mod sizes;
+use pending::{Outcome, Pending};
+use sizes::Sizes;
 
 #[derive(Default)]
 pub(crate) struct DiskActions {
     pending: Option<Pending>,
     trash_rx: Option<Receiver<(Vec<PathBuf>, Vec<String>)>>,
-}
-
-enum Pending {
-    Clean(Vec<Candidate>),
-    Trash(Vec<TrashTarget>),
 }
 
 #[derive(Clone)]
@@ -44,7 +47,7 @@ pub(crate) fn menu(
     trash: bool,
 ) {
     response.context_menu(|ui| {
-        if ui.button("Show in Finder").clicked() {
+        if ui.button(crate::platform::reveal_label()).clicked() {
             *action = Some(PathAction::Finder(path.into()));
             ui.close();
         }
@@ -52,7 +55,7 @@ pub(crate) fn menu(
             *action = Some(PathAction::Clean(path.into()));
             ui.close();
         }
-        if trash && ui.button("Move to Trash…").clicked() {
+        if trash && ui.button(crate::platform::move_to_trash_label()).clicked() {
             *action = Some(PathAction::Trash(path.into()));
             ui.close();
         }
@@ -62,21 +65,25 @@ pub(crate) fn menu(
 pub(crate) fn toolbar(app: &mut SweepLoomApp, ui: &mut egui::Ui, paths: &[PathBuf], trash: bool) {
     let ready = !paths.is_empty() && !app.disk_actions.busy() && app.apply_rx.is_none();
     let count = app.clean_candidates_for(paths).len();
-    if widgets::button(ui, "Show in Finder", !paths.is_empty()).clicked() {
+    if widgets::button(ui, &crate::platform::reveal_label(), !paths.is_empty()).clicked() {
         app.reveal_paths(paths);
     }
     let clean_hint = if trash {
-        "Select regenerable output. Inspect-only or blocked data can be inspected or explicitly moved to Trash."
+        format!(
+            "Select regenerable output. Inspect-only or blocked data can be inspected or explicitly moved to the {}.",
+            crate::platform::trash_name()
+        )
     } else {
-        "Select a project with regenerable output, such as target or node_modules."
+        "Select a project with regenerable output, such as target or node_modules.".to_owned()
     };
     if widgets::danger_button(ui, "Clean generated…", ready && count > 0)
-        .on_disabled_hover_text(clean_hint)
+        .on_disabled_hover_text(&clean_hint)
         .clicked()
     {
         app.request_clean(app.clean_candidates_for(paths));
     }
-    if trash && widgets::danger_button(ui, "Move to Trash…", ready).clicked() {
+    if trash && widgets::danger_button(ui, &crate::platform::move_to_trash_label(), ready).clicked()
+    {
         app.request_trash(paths);
     }
     ui.add_space(crate::theme::XS);
@@ -98,6 +105,20 @@ pub(crate) fn toolbar(app: &mut SweepLoomApp, ui: &mut egui::Ui, paths: &[PathBu
 impl DiskActions {
     pub(crate) fn busy(&self) -> bool {
         self.trash_rx.is_some()
+    }
+
+    /// Shot tour only: drop an open confirmation before the next shot.
+    #[cfg(debug_assertions)]
+    pub(crate) fn close(&mut self) {
+        self.pending = None;
+    }
+
+    /// Shot tour only: show these sizes instead of walking the demo files.
+    #[cfg(debug_assertions)]
+    pub(crate) fn demo_sizes(&mut self, values: &[u64]) {
+        if let Some(Pending::Trash(_, sizes)) = &mut self.pending {
+            *sizes = Sizes::known(values.iter().copied());
+        }
     }
 }
 
@@ -141,7 +162,11 @@ impl SweepLoomApp {
 
     pub(crate) fn reveal_paths(&mut self, paths: &[PathBuf]) {
         self.action_message = Some(match reveal(paths) {
-            Ok(()) => format!("Showing {} item(s) in Finder.", paths.len()),
+            Ok(()) => format!(
+                "Showing {} item(s) in {}.",
+                paths.len(),
+                crate::platform::file_manager()
+            ),
             Err(error) => format!("Could not open file manager: {error}"),
         });
     }
@@ -153,7 +178,10 @@ impl SweepLoomApp {
         }
         let candidates: Vec<_> = candidates.into_iter().filter(can_clean).collect();
         if candidates.is_empty() {
-            self.action_message = Some("No cleanable generated files selected. Inspect-only data requires explicit Move to Trash; blockers are shown in Safety.".into());
+            self.action_message = Some(format!(
+                "No cleanable generated files selected. Inspect-only data requires an explicit move to the {}; blockers are shown in Safety.",
+                crate::platform::trash_name()
+            ));
             return;
         }
         self.disk_actions.pending = Some(Pending::Clean(candidates));
@@ -176,59 +204,29 @@ impl SweepLoomApp {
             match prepare_trash(&path, &self.locations.home) {
                 Ok(target) => targets.push(target),
                 Err(error) => {
-                    self.action_message = Some(format!("{}: {error}", path.display()));
+                    self.action_message =
+                        Some(format!("{}: {error}", crate::format::short_path(&path)));
                     return;
                 }
             }
         }
         if !targets.is_empty() {
-            self.disk_actions.pending = Some(Pending::Trash(targets));
+            let sizes = Sizes::measure(targets.iter().map(|item| item.path.clone()).collect());
+            self.disk_actions.pending = Some(Pending::Trash(targets, sizes));
         }
     }
 
     pub(crate) fn disk_dialog(&mut self, ctx: &egui::Context) {
-        let Some(pending) = &self.disk_actions.pending else {
+        let Some(pending) = &mut self.disk_actions.pending else {
             return;
         };
-        let (title, hint, paths, button) = match pending {
-            Pending::Clean(items) => (
-                "Confirm generated cleanup",
-                "Permanently delete the listed generated files. They will need rebuilding. Live safety checks run again before deletion.",
-                items.iter().map(|item| &item.path).collect::<Vec<_>>(),
-                "Delete generated files",
-            ),
-            Pending::Trash(items) => (
-                "Confirm Move to Trash",
-                "Move only the listed items to the macOS Trash. Restore them from Finder if needed. Disk space is released after you empty Trash.",
-                items.iter().map(|item| &item.path).collect::<Vec<_>>(),
-                "Move to Trash",
-            ),
-        };
-        let mut confirm = false;
-        let mut cancel = false;
-        let response = egui::Modal::new(egui::Id::new("disk-confirmation")).show(ctx, |ui| {
-            ui.set_width(580.0);
-            ui.heading(title);
-            ui.label(hint);
-            if crate::edition::STORE {
-                ui.colored_label(ui.visuals().warn_fg_color, fs::SANDBOX_CAUTION);
-            }
-            ui.separator();
-            egui::ScrollArea::vertical()
-                .max_height(280.0)
-                .show(ui, |ui| {
-                    for path in paths {
-                        ui.label(path.display().to_string());
-                    }
-                });
-            ui.separator();
-            ui.horizontal(|ui| {
-                cancel = ui.button("Cancel").clicked();
-                confirm = widgets::apply_button(ui, button).clicked();
-            });
-        });
-        cancel |= response.should_close();
-        if cancel {
+        let (dialog, measuring) = pending.dialog();
+        if measuring {
+            ctx.request_repaint_after(std::time::Duration::from_millis(80));
+        }
+        let outcome = dialog::show(ctx, &dialog);
+        let confirm = matches!(outcome, Outcome::Confirm);
+        if matches!(outcome, Outcome::Cancel) {
             self.disk_actions.pending = None;
         }
         if confirm && let Some(pending) = self.disk_actions.pending.take() {
@@ -243,11 +241,14 @@ impl SweepLoomApp {
                     self.action_message = Some("Revalidating generated cleanup…".into());
                     self.apply_rx = Some(crate::scan_job::spawn_apply(items, processes));
                 }
-                Pending::Trash(items) => {
+                Pending::Trash(items, _) => {
                     let (tx, rx) = crossbeam_channel::bounded(1);
                     let home = self.locations.home.clone();
                     self.disk_actions.trash_rx = Some(rx);
-                    self.action_message = Some("Moving selected items to Trash…".into());
+                    self.action_message = Some(format!(
+                        "Moving selected items to the {}…",
+                        crate::platform::trash_name()
+                    ));
                     std::thread::spawn(move || {
                         let result = trash(&items, &home, &processes);
                         let _ = tx.send(result);
@@ -290,8 +291,9 @@ impl SweepLoomApp {
         }
         self.run_ai_listing();
         self.action_message = Some(format!(
-            "Moved {} item(s) to Trash. {}",
+            "Moved {} item(s) to the {}. {}",
             removed.len(),
+            crate::platform::trash_name(),
             errors.join("\n")
         ));
     }

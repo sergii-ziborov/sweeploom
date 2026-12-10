@@ -237,13 +237,16 @@ fn member_tip(
         crate::format::cpu_hover(process.cpu_percent, cores),
     ];
     if let Some(script) = identity.as_ref().and_then(|id| id.entrypoint.as_ref()) {
-        lines.push(format!("Script: {}", script.display()));
+        lines.push(format!("Script: {}", crate::format::short_path(script)));
     }
     if let Some(exe) = &process.exe {
-        lines.push(format!("Executable: {}", exe.display()));
+        lines.push(format!("Executable: {}", crate::format::short_path(exe)));
     }
     if let Some(cwd) = &process.cwd {
-        lines.push(format!("Working directory: {}", cwd.display()));
+        lines.push(format!(
+            "Working directory: {}",
+            crate::format::short_path(cwd)
+        ));
     }
     let command = process.command.join(" ");
     if !command.is_empty() {

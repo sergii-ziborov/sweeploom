@@ -132,7 +132,7 @@ fn scan_cell(ui: &mut egui::Ui, saved: &scan_history::SavedScan) {
     widgets::two_line(
         ui,
         RichText::new(title).strong(),
-        &report.root.display().to_string(),
+        &crate::format::short_path(&report.root),
     );
 }
 
@@ -165,7 +165,7 @@ fn detail(app: &SweepLoomApp, ui: &mut egui::Ui) {
                 let room = (ui.available_width() - 190.0).max(60.0);
                 ui.set_width(room);
                 widgets::row(ui, 18.0, |ui| {
-                    let text = RichText::new(path.display().to_string()).strong();
+                    let text = RichText::new(crate::format::short_path(path)).strong();
                     ui.add(egui::Label::new(text).truncate());
                 });
                 widgets::row(ui, 18.0, |ui| {
@@ -272,7 +272,7 @@ fn measurements(
                 row.col(|ui| {
                     let shown = crate::format::tilde(&series.path, &app.locations.home);
                     ui.add(egui::Label::new(shown).truncate())
-                        .on_hover_text(series.path.display().to_string());
+                        .on_hover_text(crate::format::short_path(&series.path));
                 });
                 row.col(|ui| {
                     ui.label(RichText::new(series.source.label()).color(theme::muted(ui)));

@@ -47,6 +47,21 @@ pub(super) fn alert(painter: &egui::Painter, rect: Rect, stroke: Stroke, color: 
     painter.circle_filled(at(rect, 0.5, 0.76), (rect.width() * 0.06).max(1.0), color);
 }
 
+/// Bin: handle, lid line, tapered body and two slats.
+pub(super) fn trash(painter: &egui::Painter, rect: Rect, stroke: Stroke) {
+    painter.line_segment([at(rect, 0.38, 0.12), at(rect, 0.62, 0.12)], stroke);
+    painter.line_segment([at(rect, 0.1, 0.24), at(rect, 0.9, 0.24)], stroke);
+    closed(
+        painter,
+        rect,
+        &[(0.2, 0.24), (0.27, 0.92), (0.73, 0.92), (0.8, 0.24)],
+        stroke,
+    );
+    for x in [0.4, 0.6] {
+        painter.line_segment([at(rect, x, 0.4), at(rect, x, 0.76)], stroke);
+    }
+}
+
 pub(super) fn rules(painter: &egui::Painter, rect: Rect, stroke: Stroke) {
     for row in 0..3 {
         let y = 0.2 + 0.3 * row as f32;

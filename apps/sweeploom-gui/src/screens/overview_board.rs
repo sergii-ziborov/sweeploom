@@ -85,7 +85,7 @@ pub(super) fn disk_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, Vec<S
             "{} free of {} on {}",
             format_bytes(*avail),
             format_bytes(*total),
-            mount.display()
+            crate::format::short_path(mount)
         ),
         segments,
     )

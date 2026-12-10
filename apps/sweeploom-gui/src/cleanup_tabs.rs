@@ -51,7 +51,7 @@ fn explorer_tip(app: &SweepLoomApp) -> String {
     };
     format!(
         "Scanned {} {} · {} used",
-        report.root.display(),
+        crate::format::short_path(&report.root),
         crate::format::ago(crate::scan_history::now_ms(), at),
         format_bytes(report.tree.disk_bytes())
     )

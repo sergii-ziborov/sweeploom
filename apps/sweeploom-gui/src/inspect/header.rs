@@ -137,7 +137,7 @@ fn title_row(ui: &mut egui::Ui, model: &HeaderModel, width: f32, actions: &mut V
     }
 }
 
-fn close_button(ui: &mut egui::Ui) -> egui::Response {
+pub(crate) fn close_button(ui: &mut egui::Ui) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
     if response.hovered() {
         ui.painter().rect_filled(rect, 6.0, theme::inset(ui));

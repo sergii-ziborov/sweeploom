@@ -228,7 +228,7 @@ fn category_glyph(_category: sweeploom_storage::PathCategory) -> crate::icons::G
 }
 
 fn name_hover(name: &str, path: &std::path::Path) -> String {
-    let shown = path.display().to_string();
+    let shown = crate::format::short_path(path);
     match path.file_name().and_then(|file| file.to_str()) {
         Some(file) if file != name => format!("{name}\n{shown}"),
         _ => shown,
