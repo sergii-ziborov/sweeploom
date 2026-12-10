@@ -1,7 +1,9 @@
 //! The rule catalog: static text and requirements for every Watch rule (W.3).
-//! P0 ships the type and an empty list; the engine package fills it in.
 
 use super::types::Family;
+
+#[path = "catalog_text.rs"]
+mod text;
 
 /// What a rule needs before it can run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +22,21 @@ impl Needs {
         admin: false,
         windows: false,
         full_edition: false,
+    };
+    /// Every Watch rule needs the full edition.
+    pub(crate) const FULL: Self = Self {
+        full_edition: true,
+        ..Self::NONE
+    };
+    /// Full edition, Windows only.
+    pub(crate) const WINDOWS: Self = Self {
+        windows: true,
+        ..Self::FULL
+    };
+    /// Full edition and administrator rights.
+    pub(crate) const ADMIN: Self = Self {
+        admin: true,
+        ..Self::FULL
     };
 }
 
@@ -51,8 +68,35 @@ impl PartialEq for Rule {
 
 impl Eq for Rule {}
 
-/// Every rule, in catalog order.
-pub(crate) static RULES: &[Rule] = &[];
+/// Every rule, in catalog order: network, apps, files.
+pub(crate) static RULES: &[Rule] = &[
+    text::NET_LOLBIN,
+    text::NET_RAW_IP,
+    text::NET_BEACON,
+    text::NET_FANOUT,
+    text::NET_LISTEN_ANY,
+    text::NET_ODD_PORT,
+    text::NET_UPLOAD,
+    text::NET_TUNNEL,
+    text::NET_PROXY,
+    text::APP_MASQUERADE,
+    text::APP_CHILD_SHELL,
+    text::APP_CMDLINE,
+    text::APP_TEMP_EXE,
+    text::APP_HIDDEN_HOG,
+    text::APP_BROWSER_DEBUG,
+    text::APP_REMOTE_ACCESS,
+    text::APP_EXE_GONE,
+    text::FILE_BROWSER_SECRETS,
+    text::FILE_SSH_KEYS,
+    text::FILE_CLOUD_CREDS,
+    text::FILE_PASSWORD_DB,
+    text::FILE_WALLET,
+    text::FILE_INSTALL_SCRIPT,
+    text::FILE_MASS_WRITE,
+    text::FILE_AUTOSTART,
+    text::FILE_HOSTS,
+];
 
 /// Map a stored id back to its rule. Unknown ids (renamed or removed rules) are `None`.
 pub(crate) fn by_id(id: &str) -> Option<&'static Rule> {
@@ -65,9 +109,18 @@ mod tests {
 
     #[test]
     fn ids_are_unique_and_found_again() {
+        assert_eq!(RULES.len(), 26);
         for (at, rule) in RULES.iter().enumerate() {
             assert!(RULES[..at].iter().all(|earlier| earlier.id != rule.id));
             assert_eq!(by_id(rule.id), Some(rule));
+            assert!(rule.needs.full_edition, "{}", rule.id);
+            let prefix = match rule.family {
+                Family::Network => "net.",
+                Family::Apps => "app.",
+                Family::Files => "file.",
+            };
+            assert!(rule.id.starts_with(prefix), "{}", rule.id);
+            assert!(!rule.why.is_empty() && !rule.false_pos.is_empty() && !rule.data.is_empty());
         }
     }
 

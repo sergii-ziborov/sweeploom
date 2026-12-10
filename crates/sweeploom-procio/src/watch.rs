@@ -4,8 +4,8 @@
 //! `STALL`, the caller runs the platform `cancel` hook; after `GRACE` more it
 //! runs `release` (Windows closes the published duplicate), puts the item in
 //! the process-wide skip-set, detaches the worker and returns partial lists
-//! marked `timed_out`. From `MAX_ABANDONED` detached workers on, every batch
-//! answers `Unsupported(PAUSED)`.
+//! marked `timed_out`. Each detached worker counts against the batch's own
+//! budget (`budget.rs`): foreground or background.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -19,11 +19,6 @@ use crate::{Limits, Listing, OpenFile};
 
 pub(crate) const STALL: Duration = Duration::from_millis(300);
 pub(crate) const GRACE: Duration = Duration::from_millis(200);
-pub(crate) const MAX_ABANDONED: usize = 3;
-pub(crate) const PAUSED: &str =
-    "Paused: handles stopped responding. Restart SweepLoom to try again.";
-
-static ABANDONED: AtomicUsize = AtomicUsize::new(0);
 static SKIP: Mutex<Option<HashSet<SkipKey>>> = Mutex::new(None);
 
 /// `(pid, handle or fd)`.
@@ -68,10 +63,6 @@ pub(crate) const NO_HOOKS: Hooks = Hooks {
 enum Msg {
     Item(usize, Outcome),
     Member(usize),
-}
-
-pub(crate) fn paused() -> bool {
-    ABANDONED.load(Ordering::SeqCst) >= MAX_ABANDONED
 }
 
 pub(crate) fn skipped(key: SkipKey) -> bool {
@@ -206,7 +197,7 @@ pub(crate) fn run<I, W>(
                     cancelled = true;
                     continue;
                 }
-                abandon(&shared, &keys, hooks);
+                abandon(&shared, &keys, hooks, limits.background);
                 break;
             }
         }
@@ -223,13 +214,13 @@ pub(crate) fn run<I, W>(
 }
 
 /// The worker is stuck on one item: release it, remember it, detach the worker.
-fn abandon(shared: &Shared, keys: &[SkipKey], hooks: &Hooks) {
+fn abandon(shared: &Shared, keys: &[SkipKey], hooks: &Hooks, background: bool) {
     shared.abandon.store(true, Ordering::SeqCst);
     (hooks.release)(shared);
     if let Some(key) = keys.get(shared.current.load(Ordering::SeqCst)) {
         remember_stall(*key);
     }
-    ABANDONED.fetch_add(1, Ordering::SeqCst);
+    crate::budget::record_abandon(background);
 }
 
 fn spawn<I, W>(

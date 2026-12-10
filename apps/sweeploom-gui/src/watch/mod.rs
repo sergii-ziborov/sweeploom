@@ -1,30 +1,53 @@
 //! Watch: alerts for suspicious traffic, apps and file access.
 //!
-//! This is the contract module (spec W.6). The types are complete, so the
-//! Sankey node modal and the layout package can use them. The behavior is a
-//! stub: no marks, no alerts, no sampling. The engine package fills it in.
-// Stub phase: the engine and UI are not wired in yet.
-#![allow(dead_code, unused_imports)]
+//! This is the contract module (spec W.6). The engine (W.2-W.5) lives in the
+//! submodules: identity and places, the 26 rules, the alert book, open-file
+//! batches, persistence checks and the store.
+// The Watch screen (phase 2) consumes the lifecycle and catalog API.
+#![allow(dead_code)]
 
 use std::time::{Duration, SystemTime};
 
-use eframe::egui;
 use sweeploom_core::ProcessKey;
-use sweeploom_platform::UserLocations;
-use sweeploom_process::ProcessSnapshotSet;
 
-use crate::app::SweepLoomApp;
-use crate::icons::{Glyph, TabGlyph};
-use crate::nav::{Dest, Nav};
 use crate::prefs::Prefs;
-use crate::top_tabs::{Badge, TabKey, TopTab};
 
+mod allow;
+mod book;
 mod catalog;
+mod cmdline;
+mod connlog;
+mod engine;
+mod files_job;
+mod finding;
 mod hooks;
+mod memory;
+mod persist;
+mod places;
+mod procs;
+mod queries;
+mod readers;
+mod redact;
+mod rules;
+mod rules_app;
+mod rules_file;
+mod rules_net;
+mod rules_rate;
+mod store;
 mod types;
 
+#[cfg(test)]
+mod fixtures;
+#[cfg(test)]
+mod rules_tests;
+
+// The contract re-exports; the Watch screen (phase 2) and K use them.
+#[allow(unused_imports)]
 pub(crate) use catalog::{Needs, RULES, Rule, by_id};
+pub(crate) use engine::Watch;
+#[allow(unused_imports)]
 pub(crate) use hooks::{open_alert, pick_tab, settings_row, sidebar_badge, toast, top_tabs, ui};
+#[allow(unused_imports)]
 pub(crate) use types::{
     Actor, Alert, AlertId, AlertState, Evidence, Family, Mute, ProcessCard, Severity,
 };
@@ -108,30 +131,7 @@ pub(crate) struct TickGate {
     pub inspector_open: bool,
 }
 
-/// The engine and its state. Private until the engine package lands.
-pub(crate) struct Watch {
-    inert: bool,
-    view: WatchView,
-    selected: Option<AlertId>,
-    alerts: Vec<Alert>,
-}
-
 impl Watch {
-    /// Load `watch.json`. The App Store edition is inert. P0: always inert.
-    pub(crate) fn new(_locations: &UserLocations) -> Self {
-        Self::inert()
-    }
-
-    /// No evaluation, no files, no persistence: tests and the App Store edition.
-    pub(crate) fn inert() -> Self {
-        Self {
-            inert: true,
-            view: WatchView::default(),
-            selected: None,
-            alerts: Vec::new(),
-        }
-    }
-
     /// The tab the Watch screen shows.
     pub(crate) fn view(&self) -> WatchView {
         self.view
@@ -147,80 +147,23 @@ impl Watch {
         self.selected
     }
 
-    /// Marker for an app. Stub: none.
-    pub(crate) fn mark_app(&self, _name: &str) -> Option<Mark> {
-        None
-    }
-
-    /// Marker for a process. Stub: none.
-    pub(crate) fn mark_process(&self, _key: ProcessKey) -> Option<Mark> {
-        None
-    }
-
-    /// Marker for a destination group. Stub: none.
-    pub(crate) fn mark_dest(&self, _group: &str) -> Option<Mark> {
-        None
-    }
-
-    /// Marker for a service label. Stub: none.
-    pub(crate) fn mark_service(&self, _label: &str) -> Option<Mark> {
-        None
-    }
-
-    /// Marker for one connection. Stub: none.
-    pub(crate) fn mark_flow(
-        &self,
-        _owner: ProcessKey,
-        _remote: Option<std::net::SocketAddr>,
-    ) -> Option<Mark> {
-        None
-    }
-
-    /// New and Seen alerts about `query`, at most 8. Stub: none.
-    pub(crate) fn alerts_for(&self, _query: Query<'_>) -> Vec<AlertBrief> {
-        Vec::new()
-    }
-
-    /// True when Watch wants light samples on screens that do not sample.
-    /// Stub: never.
-    pub(crate) fn wants_live(&self, _prefs: &Prefs) -> bool {
-        false
-    }
-
     /// Gap between light samples: at least 5 s, else the power interval.
     pub(crate) fn interval(prefs: &Prefs) -> Duration {
         prefs.power.sample_interval().max(Duration::from_secs(5))
     }
 
-    /// Feed one sample to the rules. Stub: nothing.
-    pub(crate) fn on_sample(
-        &mut self,
-        _snapshot: &ProcessSnapshotSet,
-        _flows: &crate::netview::FlowHistory,
-        _now: SystemTime,
-        _info: SampleInfo,
-    ) {
-    }
-
-    /// Per-frame work: file batches, persistence checks, saving. Stub: nothing.
-    pub(crate) fn tick(&mut self, _ctx: Option<&egui::Context>, _now: SystemTime, _gate: TickGate) {
-    }
-
-    /// Write pending state now. Stub: nothing.
-    pub(crate) fn flush(&mut self) {}
-
-    /// Open an alert in the detail.
-    pub(crate) fn select(&mut self, id: AlertId) {
-        self.selected = Some(id);
-    }
-
     /// Test and shot hook: replace the engine's alerts with fixtures.
     #[cfg(debug_assertions)]
     pub(crate) fn inject_fake(&mut self, alerts: Vec<Alert>) {
-        self.alerts = alerts;
+        self.book.alerts.clear();
+        self.book.keys.clear();
+        for alert in alerts {
+            let key = places::actor_key(&alert.actor, self.places.windows);
+            self.book.keys.insert(alert.id, key);
+            self.book.alerts.push(alert);
+        }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -190,6 +190,57 @@ fn io_totals_count_our_writes() {
     let _ = std::fs::remove_file(&path);
 }
 
+#[test]
+fn a_background_stall_stops_background_only() {
+    let _guard = lock();
+    let limits = Limits {
+        budget: Duration::from_millis(250),
+        background: true,
+        ..Limits::default()
+    };
+    let work = |_member: usize, _item: u8, _shared: &watch::Shared| {
+        std::thread::sleep(Duration::from_millis(1_200));
+        watch::Outcome::NotFile
+    };
+    watch::run(
+        vec![vec![((9_998, 1), 0_u8)]],
+        &limits,
+        work,
+        &watch::NO_HOOKS,
+        &mut |_, _| {},
+    );
+    assert!(background_stopped());
+    assert!(!paused(), "a background stall must not pause the Inspector");
+    let seen = list(&[own_key()], &Limits::default());
+    assert!(
+        matches!(seen[0].1, Listing::Files { .. }),
+        "got {:?}",
+        seen[0].1
+    );
+    let seen = list(&[own_key()], &limits);
+    assert_eq!(seen[0].1, Listing::Unsupported(budget::STOPPED));
+}
+
+#[test]
+fn batches_are_serialized() {
+    let _guard = lock();
+    let (held_tx, held_rx) = std::sync::mpsc::channel();
+    let holder = std::thread::spawn(move || {
+        let _batch = budget::serialize();
+        held_tx.send(()).expect("signal");
+        std::thread::sleep(Duration::from_millis(300));
+    });
+    held_rx.recv().expect("holder started");
+    let started = Instant::now();
+    let seen = list(&[own_key()], &Limits::default());
+    assert!(
+        started.elapsed() >= Duration::from_millis(250),
+        "the second batch must wait for the first"
+    );
+    assert_eq!(seen.len(), 1);
+    holder.join().expect("holder");
+}
+
 #[cfg(windows)]
 #[path = "tests_win.rs"]
 mod win;

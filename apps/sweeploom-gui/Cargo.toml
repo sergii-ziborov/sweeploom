@@ -52,6 +52,10 @@ arboard = "3.6.1"
 image = { version = "0.25.6", default-features = false, features = ["png"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
+dirs = "6"
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon = { version = "0.24", default-features = false }

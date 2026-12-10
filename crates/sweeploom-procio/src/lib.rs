@@ -18,6 +18,9 @@ pub struct Limits {
     pub max_items: usize,
     /// Time budget for the whole batch.
     pub budget: Duration,
+    /// A background (Watch) batch: its stalls count against the background
+    /// budget, never the foreground one.
+    pub background: bool,
 }
 
 impl Default for Limits {
@@ -26,6 +29,7 @@ impl Default for Limits {
             max_handles: 8192,
             max_items: 2000,
             budget: Duration::from_secs(4),
+            background: false,
         }
     }
 }
@@ -105,11 +109,20 @@ pub struct IoTotals {
 /// One handle-table snapshot for all keys. Members stream to `sink` as they finish.
 ///
 /// Every member is checked against its start time first; a reused pid is `Gone`.
+/// Batches run one at a time across the process: a second caller waits on its
+/// own thread. Once too many workers of the batch's kind (foreground or
+/// background) were abandoned, every member is `Unsupported`.
 pub fn open_files_many(
     keys: &[ProcessKey],
     limits: &Limits,
     sink: &mut dyn FnMut(ProcessKey, Listing),
 ) {
+    let _batch = budget::serialize();
+    if let Some(why) = budget::blocked(limits.background) {
+        keys.iter()
+            .for_each(|key| sink(*key, Listing::Unsupported(why)));
+        return;
+    }
     #[cfg(windows)]
     win_files::open_files_many(keys, limits, sink);
     #[cfg(target_os = "linux")]
@@ -126,6 +139,19 @@ pub fn open_files_many(
             );
         }
     }
+}
+
+/// True once foreground (Inspector) listings are paused for the session.
+#[must_use]
+pub fn paused() -> bool {
+    budget::paused()
+}
+
+/// True once a stalled background (Watch) batch stopped background listings
+/// for the session. Foreground listings are unaffected.
+#[must_use]
+pub fn background_stopped() -> bool {
+    budget::background_stopped()
 }
 
 /// Cumulative I/O totals for each key.
@@ -149,6 +175,7 @@ pub fn io_totals_many(keys: &[ProcessKey]) -> Vec<(ProcessKey, Result<IoTotals, 
 }
 
 // Each backend uses its own part of these pure helpers.
+mod budget;
 #[allow(dead_code)]
 mod paths;
 mod watch;

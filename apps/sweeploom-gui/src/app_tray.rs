@@ -63,14 +63,18 @@ impl SweepLoomApp {
             self.leave_background(ctx);
             return false;
         }
+        // Nothing runs for Watch unless `watch_background` is on.
+        let idle = self.watch_in_background(ctx);
         if !(self.tray.is_some() && self.prefs.tray_meter) {
-            // Deep idle: no sampling. Tray clicks and the Quick fill hotkey wake
-            // the loop through `request_repaint`.
-            ctx.request_repaint_after(Duration::from_secs(60));
+            // Deep idle: no sampling beyond Watch's opt-in light sample. Tray
+            // clicks and the Quick fill hotkey wake the loop through `request_repaint`.
+            ctx.request_repaint_after(idle);
             return true;
         }
         if self.last_quiet.elapsed() >= Duration::from_secs(3) {
             publish_meter(self);
+            // The meter text replaced the tooltip; Watch's alert count wins again next frame.
+            self.watch.forget_tray();
             self.last_quiet = Instant::now();
         }
         ctx.request_repaint_after(Duration::from_millis(200));
