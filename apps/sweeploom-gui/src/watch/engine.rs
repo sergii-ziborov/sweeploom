@@ -10,8 +10,9 @@ use sweeploom_network::NameSource;
 use sweeploom_platform::UserLocations;
 use sweeploom_process::ProcessSnapshotSet;
 
+use super::activity::Activity;
 use super::book::Book;
-use super::connlog::{ConnectLog, RETAIN};
+use super::connlog::ConnectLog;
 use super::files_job::{Files, Runner};
 use super::finding::Finding;
 use super::memory::Memory;
@@ -23,9 +24,12 @@ use super::rules_file::DocWrites;
 use super::store::Store;
 use super::types::{AlertId, Family};
 use super::ui_state::UiState;
+use super::wifi::{Source, WifiWatch};
 use super::{SampleInfo, WatchView};
 use crate::netview::FlowHistory;
 
+#[path = "engine_hooks.rs"]
+mod hooks;
 #[path = "engine_store.rs"]
 mod store_io;
 #[path = "engine_tick.rs"]
@@ -54,6 +58,10 @@ pub(crate) struct Watch {
     pub(super) book: Book,
     pub(super) places: Places,
     pub(super) mem: Memory,
+    /// Activity spikes, early warning and removable drives (Watch 2).
+    pub(super) activity: Activity,
+    /// The Wi-Fi listener and its judge (Watch 2).
+    wifi: WifiWatch,
     log: ConnectLog,
     files: Files,
     docs: DocWrites,
@@ -90,6 +98,8 @@ impl Watch {
             book: Book::default(),
             places,
             mem: Memory::default(),
+            activity: Activity::new(None),
+            wifi: WifiWatch::new(Source::None),
             log: ConnectLog::default(),
             files: Files::new(runner, inline),
             docs: DocWrites::default(),
@@ -127,6 +137,8 @@ impl Watch {
             super::persist::read::current,
         );
         watch.load_file(&mut file);
+        watch.activity = Activity::new(Some(&locations.app_data));
+        watch.wifi = WifiWatch::new(Source::Os);
         // A file that is held cannot be loaded: never replace it with an empty state.
         if note != Some(super::store::LOCKED_NOTE) {
             watch.store = Some(Store::new(path));
@@ -170,26 +182,6 @@ impl Watch {
         }
     }
 
-    /// Observed gap since the last sample, and the largest in 30 minutes.
-    fn gaps(&mut self, now: SystemTime, info: SampleInfo) -> (f32, f32) {
-        let nominal = info.cadence.as_secs_f32().max(1.0);
-        let gap = self
-            .last_at
-            .and_then(|last| now.duration_since(last).ok())
-            .map_or(nominal, |gap| gap.as_secs_f32());
-        self.gaps.push_back((now, gap));
-        let window = |at: &SystemTime| now.duration_since(*at).is_ok_and(|age| age > RETAIN);
-        while self.gaps.front().is_some_and(|(at, _)| window(at)) {
-            self.gaps.pop_front();
-        }
-        let max = self
-            .gaps
-            .iter()
-            .map(|(_, gap)| *gap)
-            .fold(nominal, f32::max);
-        (gap, max)
-    }
-
     /// Feed one sample to the rules. No file-system calls.
     pub(crate) fn on_sample(
         &mut self,
@@ -228,7 +220,7 @@ impl Watch {
             .filter(|record| public_remote(record).is_some() && recent(record.last_seen))
             .map(|record| record.key.owner)
             .collect();
-        let findings = super::rules::run(&Ctx {
+        let mut findings = super::rules::run(&Ctx {
             now,
             info,
             gap,
@@ -243,6 +235,7 @@ impl Watch {
             book: &self.book,
             off: &self.book.disabled,
         });
+        findings.extend(self.run_activity(snapshot, &procs, &changed, (now, info, gap)));
         for finding in findings {
             self.fold(finding, now);
         }
@@ -257,6 +250,7 @@ impl Watch {
         if self.inert || self.fake {
             return;
         }
+        self.activity.flush();
         let file = self.to_file();
         if let Some(store) = &mut self.store {
             store.save_now(&file);
@@ -271,6 +265,7 @@ impl Watch {
         self.mem.exe_seen.clear();
         self.mem.products.clear();
         self.baselines = Baselines::default();
+        self.activity.clear();
         self.dirty = true;
     }
 
@@ -282,6 +277,9 @@ impl Watch {
     /// Follow the Watch setting: when off, nothing is evaluated or sampled.
     pub(crate) fn sync_prefs(&mut self, prefs: &crate::prefs::Prefs) {
         self.enabled = prefs.watch_live;
+        let on = self.enabled && !crate::edition::STORE;
+        self.wifi
+            .set_enabled(on, None, self.activity.settings().wifi_options());
     }
 
     /// Actor keys with an open file alert, for the rotation pick order.

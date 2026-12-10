@@ -10,6 +10,7 @@ use super::types::{Alert, AlertState, Family};
 use super::ui_parts::{age, heading, id_chip, panel, sev_label, state_label};
 use super::ui_report::{blind_line, card_of, card_rows, report};
 use super::ui_state::Act;
+use super::w2_ui;
 use crate::theme::{self, Tone};
 use crate::widgets;
 
@@ -104,12 +105,15 @@ fn body(ui: &mut egui::Ui, alert: &Alert, env: &Env, act: &mut Option<Act>) {
     ui.add(egui::Label::new(RichText::new(&alert.title).size(16.0).strong()).wrap());
     ui.add_space(6.0);
     pills(ui, alert);
-    heading(ui, "Process at the time");
-    facts(ui, alert, env);
+    if !(alert.card.is_none() && w2_ui::has_card(alert)) {
+        heading(ui, "Process at the time");
+        facts(ui, alert, env);
+    }
     heading(ui, "Why this matters");
     ui.add(egui::Label::new(RichText::new(alert.rule.why).size(13.0)).wrap());
     heading(ui, "Evidence, newest first");
     evidence(ui, alert, env);
+    w2_ui::extra_card(ui, alert, env);
     heading(ui, "What SweepLoom could not see");
     ui.add(egui::Label::new(RichText::new(blind_line(alert)).size(12.5)).wrap());
     heading(ui, "Often harmless when");

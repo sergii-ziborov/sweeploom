@@ -10,9 +10,11 @@ use sweeploom_core::ProcessKey;
 
 use crate::prefs::Prefs;
 
+mod activity;
 mod allow;
 mod book;
 mod catalog;
+mod catalog_w2;
 mod cmdline;
 mod connlog;
 mod engine;
@@ -45,9 +47,13 @@ mod ui_rules_text;
 mod ui_state;
 mod ui_toast;
 mod ui_toolbar;
+mod w2_ui;
+mod wifi;
 
 #[cfg(debug_assertions)]
 pub(crate) mod demo;
+#[cfg(debug_assertions)]
+pub(crate) mod demo_w2;
 #[cfg(test)]
 mod fixtures;
 #[cfg(test)]

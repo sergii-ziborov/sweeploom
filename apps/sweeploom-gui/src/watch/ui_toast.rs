@@ -8,6 +8,7 @@ use eframe::egui::{self, Align2, Id, Order, RichText, vec2};
 use super::types::{AlertId, AlertState, Severity};
 use super::ui_act;
 use super::ui_parts::dot;
+use super::w2_ui;
 use super::{WatchView, open_alert};
 use crate::app::SweepLoomApp;
 use crate::nav::Nav;
@@ -47,10 +48,9 @@ fn collect(app: &mut SweepLoomApp) -> Vec<AlertId> {
         return Vec::new();
     }
     for id in fresh {
-        let high = app
-            .watch
-            .alert(id)
-            .is_some_and(|a| a.severity == Severity::High && a.state == AlertState::New);
+        let high = app.watch.alert(id).is_some_and(|a| {
+            (a.severity == Severity::High && a.state == AlertState::New) || w2_ui::toasts(a)
+        });
         if high && !app.watch.ui.toasts.contains(&id) {
             app.watch.ui.toasts.push(id);
         }

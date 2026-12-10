@@ -1,4 +1,4 @@
-//! Catalog text for the 26 rules. Titles say only what was observed.
+//! Catalog text for the first 26 rules (the five of Watch 2 are in catalog_w2.rs). Titles say only what was observed.
 
 use super::{Needs, Rule};
 use crate::watch::types::Family;

@@ -10,6 +10,9 @@ use crate::nav::Nav;
 use crate::top_tabs::{NetView, TabKey};
 use crate::watch::{WatchView, demo};
 
+#[path = "shots_w2.rs"]
+mod w2;
+
 /// Seed the fake flows, then the fixture alerts when the tour asked for them.
 /// The App Store edition has an inert engine and no fixtures.
 fn seed(app: &mut SweepLoomApp, picks: &mut TourPicks) {
@@ -19,7 +22,9 @@ fn seed(app: &mut SweepLoomApp, picks: &mut TourPicks) {
     }
     let owners = net_owners(app, picks);
     let dests = demo::public_dests(&app.net.flows, owners.first().map(|(key, _)| *key));
-    app.watch.inject_fake(demo::alerts(&owners, &dests));
+    let mut alerts = demo::alerts(&owners, &dests);
+    alerts.extend(crate::watch::demo_w2::alerts(std::time::SystemTime::now()));
+    app.watch.inject_fake(alerts);
 }
 
 fn view(app: &mut SweepLoomApp, picks: &mut TourPicks, view: WatchView) {
@@ -104,7 +109,7 @@ fn store_rules(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks)
 /// Shots of this package, in tour order.
 pub(super) fn list() -> Vec<ShotSpec> {
     let watch = Nav::Watch;
-    vec![
+    let mut all = vec![
         shot("watch-alerts", watch, alerts, 2, false),
         shot("watch-alert-detail", watch, alert_detail, 2, false),
         sized(
@@ -130,5 +135,7 @@ pub(super) fn list() -> Vec<ShotSpec> {
         shot("inspect-alert-chip", Nav::Overview, alert_chip, 2, false),
         shot("watch-store", watch, store, 1, true),
         shot("watch-store-rules", watch, store_rules, 1, true),
-    ]
+    ];
+    all.extend(w2::list());
+    all
 }

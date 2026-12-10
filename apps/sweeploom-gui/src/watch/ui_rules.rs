@@ -7,6 +7,7 @@ use super::ui_report::files_status;
 use super::ui_rules_table::{self as tables, Evt};
 use super::ui_rules_text::{NOT_YET, SEEN};
 use super::ui_state::RulesPane;
+use super::w2_ui;
 use super::{Watch, ui_parts};
 use crate::app::SweepLoomApp;
 use crate::theme;
@@ -197,6 +198,7 @@ fn rules_block(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32, body: f32
         ui.spacing_mut().item_spacing.x = theme::MD;
         if let (true, Some(rule)) = (narrow_detail, chosen) {
             back = tables::detail(ui, rule, vec2(width, height), true);
+            w2_ui::rule_settings(ui, rule.id, &mut app.watch);
             return;
         }
         let table_w = if split {
@@ -213,6 +215,7 @@ fn rules_block(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32, body: f32
             match chosen {
                 Some(rule) => {
                     tables::detail(ui, rule, size, false);
+                    w2_ui::rule_settings(ui, rule.id, &mut app.watch);
                 }
                 None => rule_hint(ui, size),
             }

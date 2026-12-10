@@ -107,6 +107,12 @@ impl Watch {
             self.dirty = true;
             arrived = true;
         }
+        let wifi = self.wifi.poll(now, &self.book.disabled);
+        if !wifi.is_empty() {
+            self.fold_wifi(wifi, now);
+            arrived = true;
+        }
+        arrived |= self.activity.tick(now, &mut self.places);
         self.checks.start(now);
         let files_ok = gate.visible
             && gate.focused
@@ -131,6 +137,7 @@ impl Watch {
     }
 
     fn apply_files(&mut self, reply: Reply, now: SystemTime) {
+        self.activity.on_files(&reply.extra, now);
         for (exe, meta) in reply.exes {
             self.mem.meta.insert(exe, meta);
         }

@@ -18,6 +18,9 @@ pub(crate) const BLIND: &[&str] = &[
     BLIND_BYTES,
     BLIND_CONTENTS,
     BLIND_ACTOR,
+    BLIND_REASON,
+    BLIND_NAMES,
+    BLIND_RENAMES,
 ];
 /// The exe path was unreadable.
 pub(crate) const BLIND_EXE: &str = "The exe is unreadable (the process runs as administrator)";
@@ -27,6 +30,13 @@ pub(crate) const BLIND_COMMAND: &str = "No command line";
 pub(crate) const BLIND_BYTES: &str = "No byte counts without admin rights";
 /// File rules never read contents.
 pub(crate) const BLIND_CONTENTS: &str = "File contents are never read; only that the file was open";
+/// Wi-Fi: no 802.11 reason and no sender on this OS.
+pub(crate) const BLIND_REASON: &str =
+    "This OS does not report the 802.11 reason or who ended the connection";
+/// Wi-Fi: the OS hides network names.
+pub(crate) const BLIND_NAMES: &str = "Network names are hidden: location access is off";
+/// Activity: renames leave no trace.
+pub(crate) const BLIND_RENAMES: &str = "Renames are not observed; only files held open";
 /// Startup and settings changes have no known author.
 pub(crate) const BLIND_ACTOR: &str = "Which program made the change is not known";
 

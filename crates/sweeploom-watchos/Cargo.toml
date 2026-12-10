@@ -1,0 +1,58 @@
+[package]
+name = "sweeploom-watchos"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+publish = false
+description = "OS listeners for Watch: Wi-Fi link events, removable-drive facts and code signatures, read-only"
+
+# Workspace rust.unsafe_code is forbid and cannot be overridden. This crate is the FFI surface for
+# wlanapi, the event log, netlink, CoreWLAN, volume queries and WinVerifyTrust.
+[lints.rust]
+unsafe_code = "allow"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = "allow"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+undocumented_unsafe_blocks = "warn"
+
+[features]
+default = []
+# Scripted event sequences for tests and shots (always compiled under `cfg(test)`).
+fake = []
+
+[dependencies]
+crossbeam-channel = { workspace = true }
+thiserror = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_WiFi",
+    "Win32_System_EventLog",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_Security",
+    "Win32_Security_WinTrust",
+    "Win32_Security_Cryptography",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = { workspace = true }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString", "NSError", "NSObject", "NSData"] }
+objc2-core-wlan = { version = "0.3", features = ["CWWiFiClient", "CWInterface", "CoreWLANTypes"] }
+block2 = "0.6"
+objc2-core-foundation = { version = "0.3", features = ["CFURL"] }

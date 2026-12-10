@@ -63,6 +63,8 @@ pub(crate) struct Reply {
     pub roots: Vec<(String, bool)>,
     /// Kept paths per listed process.
     pub lists: Vec<(ProcessKey, Vec<Held>)>,
+    /// Counts per listed process for Watch 2: documents and removable roots, no names.
+    pub extra: Vec<(ProcessKey, super::activity::Touched)>,
     /// Processes that could not be listed (denied, unsupported or gone).
     pub not_covered: usize,
 }

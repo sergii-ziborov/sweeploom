@@ -14,6 +14,8 @@ pub(crate) const LRU_CAP: usize = 4000;
 pub(crate) const DAY: Duration = Duration::from_secs(24 * 3600);
 /// A secret-file touch escalates network rules for this long.
 pub(crate) const SECRET_WINDOW: Duration = Duration::from_secs(600);
+/// An activity spike keeps an app in the hot file-batch set this long.
+pub(crate) const NUDGE_WINDOW: Duration = Duration::from_secs(120);
 
 /// Unix milliseconds.
 pub(crate) fn ms(time: SystemTime) -> u64 {
@@ -134,6 +136,8 @@ pub(crate) struct Memory {
     pub writes: HashMap<ProcessKey, VecDeque<bool>>,
     /// Actor key → last secret-file finding.
     pub secrets: HashMap<String, SystemTime>,
+    /// Apps put in the hot file-batch set by an activity spike, with the time they were nudged.
+    pub nudged: HashMap<ProcessKey, SystemTime>,
 }
 
 impl Memory {
@@ -201,15 +205,23 @@ impl Memory {
 
     /// Hot right now, without a new reading.
     pub(crate) fn hot(&self, key: ProcessKey) -> bool {
-        self.writes
-            .get(&key)
-            .is_some_and(|ring| ring.iter().filter(|fast| **fast).count() >= 3)
+        let nudged = self.nudged.get(&key).is_some_and(|at| {
+            SystemTime::now()
+                .duration_since(*at)
+                .is_ok_and(|age| age < NUDGE_WINDOW)
+        });
+        nudged
+            || self
+                .writes
+                .get(&key)
+                .is_some_and(|ring| ring.iter().filter(|fast| **fast).count() >= 3)
     }
 
     /// Forget processes that are gone and old secret touches.
     pub(crate) fn retain_live(&mut self, live: &dyn Fn(&ProcessKey) -> bool, now: SystemTime) {
         self.cpu.retain(|key, _| live(key));
         self.writes.retain(|key, _| live(key));
+        self.nudged.retain(|key, _| live(key));
         self.secrets.retain(|_, at| {
             now.duration_since(*at)
                 .is_ok_and(|age| age <= SECRET_WINDOW)

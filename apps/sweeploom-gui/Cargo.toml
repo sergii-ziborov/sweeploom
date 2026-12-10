@@ -48,6 +48,7 @@ sweeploom-devices = { workspace = true, features = ["real-lock"] }
 sweeploom-drivesync = { workspace = true }
 sweeploom-oskit = { workspace = true, features = ["ui"] }
 sweeploom-hostperf = { workspace = true }
+sweeploom-watchos = { workspace = true }
 raw-window-handle = "0.6"
 weavatrix-git = { workspace = true, optional = true }
 crossbeam-channel = { workspace = true }
@@ -69,3 +70,4 @@ global-hotkey = { version = "0.11", default-features = false }
 
 [dev-dependencies]
 sweeploom-devices = { workspace = true, features = ["fake"] }
+sweeploom-watchos = { workspace = true, features = ["fake"] }

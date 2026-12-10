@@ -35,6 +35,9 @@ pub(crate) struct Places {
     pub caches: Vec<String>,
     /// `~/Library/Application Support` on macOS.
     pub support: Option<String>,
+    /// Canonical roots of removable, external and optical volumes in use (filled by Watch 2).
+    #[allow(dead_code)] // Read by the activity rules once package W2 lands.
+    pub removable: Vec<String>,
 }
 
 /// Lower case; on Windows also strip `\\?\` and use `\`.

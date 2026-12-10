@@ -25,7 +25,12 @@ pub(crate) fn run(job: Job, places: &Places, runner: Runner) -> Reply {
         reply.roots.push((canon.clone(), in_project(real, places)));
     }
     let mut sink = |key: ProcessKey, listing: Listing| match listing {
-        Listing::Files { items, .. } => reply.lists.push((key, keep(items, places))),
+        Listing::Files { items, .. } => {
+            reply
+                .extra
+                .push((key, super::super::activity::extra(&items, places)));
+            reply.lists.push((key, keep(items, places)));
+        }
         Listing::Denied(_) | Listing::Unsupported(_) | Listing::Gone => reply.not_covered += 1,
     };
     runner(&job.keys, &job.limits, &mut sink);

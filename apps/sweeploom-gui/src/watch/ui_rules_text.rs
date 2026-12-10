@@ -2,10 +2,14 @@
 
 use super::catalog::Rule;
 use super::types::Family;
+use super::w2_ui;
 use crate::theme::Tone;
 
 /// The severities a rule can raise, as shown in the Rules table.
 pub(super) fn severity_range(id: &str) -> &'static str {
+    if let Some(text) = w2_ui::text(id) {
+        return text.severity;
+    }
     match id {
         "net.raw_ip" | "app.hidden_hog" => "Low",
         "net.listen_any" | "net.odd_port" | "net.proxy" | "app.exe_gone" | "file.hosts" => "Medium",
@@ -21,6 +25,9 @@ pub(super) fn cannot_see(rule: &Rule) -> &'static str {
     if rule.needs.admin {
         return "Without administrator rights there are no byte counts, so this rule does not \
                 run. Even with them, it sees sizes only, never what was sent.";
+    }
+    if let Some(text) = w2_ui::text(rule.id) {
+        return text.cannot_see;
     }
     match (rule.family, rule.id) {
         (_, "file.autostart" | "file.hosts" | "net.proxy") => {
@@ -44,6 +51,9 @@ pub(super) fn cannot_see(rule: &Rule) -> &'static str {
 
 /// What the buttons of an alert from this family do.
 pub(super) fn actions(rule: &Rule) -> &'static str {
+    if let Some(text) = w2_ui::text(rule.id) {
+        return text.actions;
+    }
     match (rule.family, rule.id) {
         (_, "file.hosts") => "Reveal the file.",
         (_, "net.proxy") => "Open Internet Options to look at the value.",

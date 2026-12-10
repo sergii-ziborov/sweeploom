@@ -27,6 +27,7 @@ impl Places {
             caches: vec![format!(r"{local}\microsoft\windows\inetcache")],
             local: Some(local),
             support: None,
+            removable: Vec::new(),
             home,
         }
     }

@@ -4,6 +4,7 @@ use super::types::Family;
 
 #[path = "catalog_text.rs"]
 mod text;
+use super::catalog_w2 as w2;
 
 /// What a rule needs before it can run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,7 +69,7 @@ impl PartialEq for Rule {
 
 impl Eq for Rule {}
 
-/// Every rule, in catalog order: network, apps, files.
+/// Every rule, in catalog order: the first 26 by family, then the five of Watch 2.
 pub(crate) static RULES: &[Rule] = &[
     text::NET_LOLBIN,
     text::NET_RAW_IP,
@@ -96,6 +97,11 @@ pub(crate) static RULES: &[Rule] = &[
     text::FILE_MASS_WRITE,
     text::FILE_AUTOSTART,
     text::FILE_HOSTS,
+    w2::APP_SPIKE,
+    w2::APP_TREND,
+    w2::APP_USB_EXEC,
+    w2::FILE_USB_BULK,
+    w2::NET_WIFI_DEAUTH,
 ];
 
 /// Map a stored id back to its rule. Unknown ids (renamed or removed rules) are `None`.
@@ -109,7 +115,7 @@ mod tests {
 
     #[test]
     fn ids_are_unique_and_found_again() {
-        assert_eq!(RULES.len(), 26);
+        assert_eq!(RULES.len(), 31);
         for (at, rule) in RULES.iter().enumerate() {
             assert!(RULES[..at].iter().all(|earlier| earlier.id != rule.id));
             assert_eq!(by_id(rule.id), Some(rule));
