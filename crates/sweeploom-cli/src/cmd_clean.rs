@@ -2,8 +2,17 @@
 
 use std::path::Path;
 
-use crate::api::{ApplyRequest, apply_cleanup, cleanup_candidates};
+use crate::api::{ApplyRequest, CandidateView, apply_cleanup, cleanup_candidates};
 use crate::bytes::format_bytes;
+
+/// `\tBLOCKED: cargo.exe is using it`, or nothing for a row that can be cleaned.
+fn blocked_note(row: &CandidateView) -> String {
+    match (&row.reason, row.blocked) {
+        (Some(reason), _) => format!("\tBLOCKED: {reason}"),
+        (None, true) => "\tBLOCKED".to_owned(),
+        (None, false) => String::new(),
+    }
+}
 
 pub fn run(root: &Path, apply: bool) {
     let rows = cleanup_candidates(root);
@@ -17,7 +26,7 @@ pub fn run(root: &Path, apply: bool) {
             if row.selected { "[x]" } else { "[ ]" },
             format_bytes(row.logical_bytes),
             row.title,
-            if row.blocked { "\tBLOCKED" } else { "" }
+            blocked_note(row)
         );
     }
     if !apply {

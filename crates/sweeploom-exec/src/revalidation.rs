@@ -52,7 +52,8 @@ pub fn revalidate_with(entry: &CleanPlanEntry, ctx: &ExecutionContext<'_>) -> Op
             }
         }
     }
-    if let Some(reason) = revision_changed(entry, path) {
+    let live = capture_revision(path);
+    if let Some(reason) = revision_changed(entry, path, &live) {
         return Some(reason);
     }
     if entry
@@ -74,16 +75,23 @@ pub fn revalidate_with(entry: &CleanPlanEntry, ctx: &ExecutionContext<'_>) -> Op
         .required_safety
         .contains(&SafetyPrecondition::GitStateUnchanged)
     {
-        let assessment = sweeploom_dev::inspect(path).assessment();
-        if let Some(blocker) = assessment.blockers.first() {
-            return Some(SkipReason::Blocked(*blocker));
+        // Read fresh: the folder must still be ignored, hold no tracked file, and
+        // sit in a worktree Git can describe, however dirty it is.
+        let newest = live
+            .max_mtime_unix_ms
+            .map(|ms| UNIX_EPOCH + std::time::Duration::from_millis(ms));
+        if let Some(blocker) = sweeploom_dev::generated_git_blocker(path, newest) {
+            return Some(SkipReason::Blocked(blocker));
         }
     }
     None
 }
 
-fn revision_changed(entry: &CleanPlanEntry, path: &Path) -> Option<SkipReason> {
-    let live = capture_revision(path);
+fn revision_changed(
+    entry: &CleanPlanEntry,
+    path: &Path,
+    live: &MetadataRevision,
+) -> Option<SkipReason> {
     if !live.complete {
         return Some(SkipReason::UnknownEvidence);
     }
@@ -92,7 +100,7 @@ fn revision_changed(entry: &CleanPlanEntry, path: &Path) -> Option<SkipReason> {
             return Some(SkipReason::Changed);
         }
         if let Some(expected) = entry.expected_latest_write
-            && let Some(max) = live_max_mtime(&live, &meta)
+            && let Some(max) = live_max_mtime(live, &meta)
             && max > expected
         {
             return Some(SkipReason::Changed);

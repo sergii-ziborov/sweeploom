@@ -13,6 +13,10 @@ description = "Semantic analyzers for Cargo, Node, and Python workspaces"
 [lints]
 workspace = true
 
+[features]
+# Throwaway Git repositories for tests in other crates. Never enabled in a release build.
+testkit = []
+
 [dependencies]
 serde = { workspace = true }
 sweeploom-core = { workspace = true }

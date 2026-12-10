@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use eframe::egui::{self, RichText};
 use sweeploom_storage::DiskUsage;
 
+use super::super::project_facts::used_text;
 use super::super::project_rows::{ProjectCard, ProjectGroup, size_caption};
 use crate::app::SweepLoomApp;
 use crate::disk_actions::{self, PathAction};
@@ -192,6 +193,8 @@ pub(super) fn artifact_row(
     let path = item.path.clone();
     let title = item.title.clone();
     let bytes = item.bytes;
+    let chip = item.chip.clone();
+    let last_used = item.last_used;
     let folder_key = card.folder_key.clone();
     let relative = path
         .strip_prefix(&card.path)
@@ -230,10 +233,25 @@ pub(super) fn artifact_row(
         ui.label(crate::format::format_bytes(bytes))
             .on_hover_text("Size of this generated folder.");
     });
-    row.col(|_ui| {});
     row.col(|ui| {
-        ui.add(egui::Label::new(&relative).truncate())
-            .on_hover_text(&relative);
+        if let Some(text) = used_text(last_used, std::time::SystemTime::now()) {
+            ui.label(RichText::new(text).size(12.0).color(theme::muted(ui)))
+                .on_hover_text("Newest write seen under this folder.");
+        }
+    });
+    row.col(|ui| match &chip {
+        Some(chip) => {
+            let label = chip.label();
+            ui.add(
+                egui::Label::new(RichText::new(&label).size(12.0).color(theme::muted(ui)))
+                    .truncate(),
+            )
+            .on_hover_text(label);
+        }
+        None => {
+            ui.add(egui::Label::new(&relative).truncate())
+                .on_hover_text(&relative);
+        }
     });
     if selected {
         state.selection.insert(path.clone());

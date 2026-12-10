@@ -30,7 +30,7 @@ pub use artifact::{
     authorize_generated, normalize_path,
 };
 pub use browser::{BrowserIdentity, BrowserPart, browser_identity};
-pub use candidate::{Candidate, CandidateKind, CandidateOwner};
+pub use candidate::{BLOCKER_DETAIL_KEY, Candidate, CandidateKind, CandidateOwner};
 pub use eligibility::auto_eligible;
 pub use evidence::{Confidence, Evidence};
 pub use ids::{CandidateId, PlanId, ProcessKey, ProjectId, SessionId, ToolId};

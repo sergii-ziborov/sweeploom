@@ -128,24 +128,41 @@ pub fn advise_one(relative: &str, class: AiClass, idle: Option<Duration>) -> Con
 pub fn cleanup_candidates(root: &Path) -> Vec<CandidateView> {
     review_rows(root)
         .into_iter()
-        .map(|row| CandidateView {
-            id: row.candidate.id.0,
-            title: row.title,
-            path: row.candidate.path.display().to_string(),
-            logical_bytes: row.candidate.logical_bytes,
-            selected: row.selected,
-            blocked: row.candidate.safety.is_blocked(),
-            deletion: format!("{:?}", row.candidate.deletion),
-        })
+        .map(|row| candidate_view(row, false))
         .collect()
 }
 
-/// Explain one candidate by id.
+fn candidate_view(row: ReviewRow, detailed: bool) -> CandidateView {
+    let candidate = &row.candidate;
+    CandidateView {
+        id: candidate.id.0,
+        path: candidate.path.display().to_string(),
+        logical_bytes: candidate.logical_bytes,
+        selected: row.selected,
+        blocked: candidate.safety.is_blocked(),
+        reason: candidate.block_reason(),
+        blockers: if detailed {
+            candidate.blocker_reasons()
+        } else {
+            Vec::new()
+        },
+        warnings: if detailed {
+            candidate.warning_reasons()
+        } else {
+            Vec::new()
+        },
+        deletion: format!("{:?}", candidate.deletion),
+        title: row.title,
+    }
+}
+
+/// Explain one candidate by id: what it is, and every blocker and warning in words.
 #[must_use]
 pub fn explain_candidate(root: &Path, id: u64) -> Option<CandidateView> {
-    cleanup_candidates(root)
+    review_rows(root)
         .into_iter()
-        .find(|item| item.id == id)
+        .find(|row| row.candidate.id.0 == id)
+        .map(|row| candidate_view(row, true))
         .or_else(|| {
             list_ai_stores()
                 .into_iter()
@@ -158,6 +175,10 @@ pub fn explain_candidate(root: &Path, id: u64) -> Option<CandidateView> {
                     logical_bytes: item.logical_bytes,
                     selected: false,
                     blocked: !item.can_clean,
+                    reason: (!item.can_clean)
+                        .then(|| "this is not generated output, so it is inspect-only".to_owned()),
+                    blockers: Vec::new(),
+                    warnings: Vec::new(),
                     deletion: if item.can_clean {
                         "PermanentGenerated".to_owned()
                     } else {

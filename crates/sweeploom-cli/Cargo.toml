@@ -52,3 +52,6 @@ serde_json = { workspace = true }
 mcport = { version = "0.6.1", optional = true }
 rpassword = "7.4.0"
 zeroize = { version = "1.8.2", features = ["alloc"] }
+
+[dev-dependencies]
+sweeploom-dev = { workspace = true, features = ["testkit"] }

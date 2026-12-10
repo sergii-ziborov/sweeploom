@@ -105,6 +105,11 @@ fn body(ui: &mut egui::Ui, dialog: &Dialog) {
         .show(ui, |ui| {
             ui.set_width(WIDTH - 40.0);
             ui.add(egui::Label::new(RichText::new(&dialog.explainer).size(13.5)).wrap());
+            for note in &dialog.notes {
+                ui.add_space(theme::SM);
+                let color = theme::tone(ui, Tone::Caution);
+                ui.add(egui::Label::new(RichText::new(note).size(12.5).color(color)).wrap());
+            }
             if crate::edition::STORE {
                 ui.add_space(theme::SM);
                 let color = theme::tone(ui, Tone::Caution);

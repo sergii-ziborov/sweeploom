@@ -2,11 +2,12 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use sweeploom_core::{
-    ActivityEvidence, Candidate, CandidateId, CandidateKind, CandidateOwner, DeletionStrategy,
-    Evidence, ProcessSnapshot, ProjectId, RebuildAssessment, RebuildCost, SafetyAssessment,
-    UserPolicy,
+    ActivityEvidence, BLOCKER_DETAIL_KEY, Candidate, CandidateId, CandidateKind, CandidateOwner,
+    DeletionStrategy, Evidence, ProcessSnapshot, ProjectId, RebuildAssessment, RebuildCost,
+    SafetyAssessment, UserPolicy, Warning,
 };
 
 use crate::cargo::{CargoOffer, CargoTrim, cargo_offers_with};
@@ -104,15 +105,16 @@ pub fn collect_review_with(
 }
 
 fn cargo_row(offer: CargoOffer, id: u64) -> ReviewRow {
-    let selected = !offer.blocked && matches!(offer.mode, CargoTrim::Light);
+    let selected =
+        !offer.blocked && offer.warning.is_none() && matches!(offer.mode, CargoTrim::Light);
     let size = if offer.size_complete {
         String::new()
     } else {
         " · ≥".to_owned()
     };
     let title = format!("Cargo {:?}{size} · {}", offer.mode, offer.path.display());
-    let safety = safety_of(offer.blocked, offer.blocker);
-    let activity = generated_activity(&offer.path);
+    let safety = safety_of(offer.blocked, offer.blocker, offer.warning);
+    let activity = generated_activity(&offer.path, offer.last_modified);
     ReviewRow {
         candidate: Candidate {
             id: CandidateId(id),
@@ -129,7 +131,7 @@ fn cargo_row(offer: CargoOffer, id: u64) -> ReviewRow {
                 observed_duration_ms: None,
             },
             deletion: DeletionStrategy::PermanentGenerated,
-            evidence: vec![Evidence::exact("cargo-generated", title.clone())],
+            evidence: evidence("cargo-generated", &title, offer.detail),
             user_policy: UserPolicy::Default,
         },
         selected,
@@ -149,8 +151,8 @@ fn node_row(offer: NodeOffer, id: u64) -> ReviewRow {
     } else {
         format!("{title} · ≥")
     };
-    let safety = safety_of(offer.blocked, offer.blocker);
-    let activity = generated_activity(&offer.path);
+    let safety = safety_of(offer.blocked, offer.blocker, offer.warning);
+    let activity = generated_activity(&offer.path, offer.last_modified);
     ReviewRow {
         candidate: Candidate {
             id: CandidateId(id),
@@ -171,10 +173,11 @@ fn node_row(offer: NodeOffer, id: u64) -> ReviewRow {
                 observed_duration_ms: None,
             },
             deletion: DeletionStrategy::PermanentGenerated,
-            evidence: vec![Evidence::exact(
+            evidence: evidence(
                 if vite { "vite-cache" } else { "node-modules" },
-                title.clone(),
-            )],
+                &title,
+                offer.detail,
+            ),
             user_policy: UserPolicy::Default,
         },
         selected: offer.preselect,
@@ -189,8 +192,8 @@ fn python_row(offer: PythonOffer, id: u64) -> ReviewRow {
     } else {
         format!("{title} · ≥")
     };
-    let safety = safety_of(offer.blocked, offer.blocker);
-    let activity = generated_activity(&offer.path);
+    let safety = safety_of(offer.blocked, offer.blocker, offer.warning);
+    let activity = generated_activity(&offer.path, offer.last_modified);
     let kind = if offer.rebuild == RebuildCost::High {
         CandidateKind::DependencyTree
     } else {
@@ -212,7 +215,7 @@ fn python_row(offer: PythonOffer, id: u64) -> ReviewRow {
                 observed_duration_ms: None,
             },
             deletion: DeletionStrategy::PermanentGenerated,
-            evidence: vec![Evidence::exact("python-generated", title.clone())],
+            evidence: evidence("python-generated", &title, offer.detail),
             user_policy: UserPolicy::Default,
         },
         selected: offer.preselect,
@@ -220,8 +223,9 @@ fn python_row(offer: PythonOffer, id: u64) -> ReviewRow {
     }
 }
 
-fn generated_activity(path: &Path) -> ActivityEvidence {
-    let modified = path_mtime(path);
+/// Newest write the analyzer saw, else the folder's own mtime.
+fn generated_activity(path: &Path, newest: Option<SystemTime>) -> ActivityEvidence {
+    let modified = newest.or_else(|| path_mtime(path));
     ActivityEvidence {
         latest_generated_modified: modified,
         latest_any_modified: modified,
@@ -229,14 +233,27 @@ fn generated_activity(path: &Path) -> ActivityEvidence {
     }
 }
 
-fn safety_of(blocked: bool, blocker: Option<sweeploom_core::Blocker>) -> SafetyAssessment {
-    if let Some(blocker) = blocker {
+fn safety_of(
+    blocked: bool,
+    blocker: Option<sweeploom_core::Blocker>,
+    warning: Option<Warning>,
+) -> SafetyAssessment {
+    let mut safety = if let Some(blocker) = blocker {
         SafetyAssessment::blocked(blocker)
     } else if blocked {
         SafetyAssessment::blocked(sweeploom_core::Blocker::UnknownGitState)
     } else {
         SafetyAssessment::safe()
-    }
+    };
+    safety.warnings.extend(warning);
+    safety
+}
+
+/// The row's own evidence, plus the analyzer's specific blocker words if it gave any.
+fn evidence(key: &str, title: &str, detail: Option<String>) -> Vec<Evidence> {
+    let mut items = vec![Evidence::exact(key, title)];
+    items.extend(detail.map(|text| Evidence::exact(BLOCKER_DETAIL_KEY, text)));
+    items
 }
 
 #[cfg(test)]

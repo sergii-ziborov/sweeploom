@@ -1,5 +1,5 @@
 //! Shared file selection actions and explicit confirmations.
-use crate::{app::SweepLoomApp, widgets};
+use crate::app::SweepLoomApp;
 use crossbeam_channel::Receiver;
 use eframe::egui;
 use std::path::{Path, PathBuf};
@@ -17,6 +17,9 @@ mod pending;
 mod sizes;
 use pending::{Outcome, Pending};
 use sizes::Sizes;
+#[path = "disk_toolbar.rs"]
+mod selection;
+pub(crate) use selection::toolbar;
 
 #[derive(Default)]
 pub(crate) struct DiskActions {
@@ -62,46 +65,6 @@ pub(crate) fn menu(
     });
 }
 
-pub(crate) fn toolbar(app: &mut SweepLoomApp, ui: &mut egui::Ui, paths: &[PathBuf], trash: bool) {
-    let ready = !paths.is_empty() && !app.disk_actions.busy() && app.apply_rx.is_none();
-    let count = app.clean_candidates_for(paths).len();
-    if widgets::button(ui, &crate::platform::reveal_label(), !paths.is_empty()).clicked() {
-        app.reveal_paths(paths);
-    }
-    let clean_hint = if trash {
-        format!(
-            "Select regenerable output. Inspect-only or blocked data can be inspected or explicitly moved to the {}.",
-            crate::platform::trash_name()
-        )
-    } else {
-        "Select a project with regenerable output, such as target or node_modules.".to_owned()
-    };
-    if widgets::danger_button(ui, "Clean generated…", ready && count > 0)
-        .on_disabled_hover_text(&clean_hint)
-        .clicked()
-    {
-        app.request_clean(app.clean_candidates_for(paths));
-    }
-    if trash && widgets::danger_button(ui, &crate::platform::move_to_trash_label(), ready).clicked()
-    {
-        app.request_trash(paths);
-    }
-    ui.add_space(crate::theme::XS);
-    // One piece: in a wrapping toolbar the whole note moves to the next row
-    // instead of leaving its last word behind.
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(format!(
-                "{} selected · {count} cleanable artifacts",
-                paths.len()
-            ))
-            .size(12.5)
-            .color(crate::theme::muted(ui)),
-        )
-        .extend(),
-    );
-}
-
 impl DiskActions {
     pub(crate) fn busy(&self) -> bool {
         self.trash_rx.is_some()
@@ -129,33 +92,30 @@ impl SweepLoomApp {
             .iter()
             .flatten()
             .flat_map(|offer| offer.entries.iter().map(|entry| &entry.candidate));
-        let mut items: Vec<Candidate> = self
-            .review
-            .iter()
-            .map(|row| &row.candidate)
-            .chain(ai)
-            .filter(|candidate| {
-                can_clean(candidate) && paths.iter().any(|path| candidate.path.starts_with(path))
-            })
-            .cloned()
-            .collect();
-        items.sort_by_key(|item| item.path.components().count());
-        let mut kept: Vec<Candidate> = Vec::new();
-        for item in items {
-            if !kept
+        selection::top_level(
+            self.review
                 .iter()
-                .any(|parent| item.path.starts_with(&parent.path))
-            {
-                kept.push(item);
-            }
-        }
-        kept
+                .map(|row| &row.candidate)
+                .chain(ai)
+                .filter(|candidate| {
+                    can_clean(candidate) && selection::under(&candidate.path, paths)
+                })
+                .cloned()
+                .collect(),
+        )
     }
 
     pub(crate) fn path_action(&mut self, action: PathAction) {
         match action {
             PathAction::Finder(path) => self.reveal_paths(&[path]),
-            PathAction::Clean(path) => self.request_clean(self.clean_candidates_for(&[path])),
+            PathAction::Clean(path) => {
+                let found = self.clean_candidates_for(std::slice::from_ref(&path));
+                if found.is_empty() {
+                    self.action_message = Some(self.nothing_to_clean(&[path]));
+                } else {
+                    self.request_clean(found);
+                }
+            }
             PathAction::Trash(path) => self.request_trash(&[path]),
         }
     }

@@ -2,10 +2,28 @@
 
 use std::path::Path;
 
+use sweeploom_core::{Blocker, Warning};
 use sweeploom_dev::{cargo_offers, classify_project, inspect, node_offers, python_offers};
 use sweeploom_storage::{InventoryLimits, scan_inventory};
 
 use crate::bytes::format_bytes;
+
+/// `\tBLOCKED: why` or `\tWARNING: why`; nothing for a plain offer.
+fn note(
+    blocked: bool,
+    blocker: Option<Blocker>,
+    detail: Option<&str>,
+    warning: Option<&Warning>,
+) -> String {
+    if blocked {
+        let why = detail.or_else(|| blocker.map(Blocker::reason));
+        return why.map_or_else(
+            || "\tBLOCKED".to_owned(),
+            |text| format!("\tBLOCKED: {text}"),
+        );
+    }
+    warning.map_or_else(String::new, |item| format!("\tWARNING: {}", item.reason()))
+}
 
 pub fn run(root: &Path) {
     let report = match scan_inventory(root, InventoryLimits::default()) {
@@ -32,7 +50,12 @@ pub fn run(root: &Path) {
                 offer.mode,
                 format_bytes(offer.logical_bytes),
                 offer.rebuild,
-                if offer.blocked { "\tBLOCKED" } else { "" }
+                note(
+                    offer.blocked,
+                    offer.blocker,
+                    offer.detail.as_deref(),
+                    offer.warning.as_ref()
+                )
             );
         }
         for offer in node_offers(project, &[]) {
@@ -41,7 +64,12 @@ pub fn run(root: &Path) {
                 offer.label,
                 format_bytes(offer.logical_bytes),
                 offer.rebuild,
-                if offer.blocked { "\tBLOCKED" } else { "" }
+                note(
+                    offer.blocked,
+                    offer.blocker,
+                    offer.detail.as_deref(),
+                    offer.warning.as_ref()
+                )
             );
         }
         for offer in python_offers(project, &[]) {
@@ -50,7 +78,12 @@ pub fn run(root: &Path) {
                 offer.label,
                 format_bytes(offer.logical_bytes),
                 offer.rebuild,
-                if offer.blocked { "\tBLOCKED" } else { "" }
+                note(
+                    offer.blocked,
+                    offer.blocker,
+                    offer.detail.as_deref(),
+                    offer.warning.as_ref()
+                )
             );
         }
     }

@@ -55,12 +55,14 @@ fn advise_context(relative: String) -> Result<String, ToolError> {
 }
 
 /// List generated cleanup candidates. Dry-run. Review before apply_cleanup.
+/// A blocked candidate carries a short `reason`, such as `cargo.exe is using it`.
 #[tool(read_only)]
 fn cleanup_candidates(root: Option<String>) -> Result<String, ToolError> {
     json(&api::cleanup_candidates(&root_or_home(root)))
 }
 
 /// Explain one cleanup candidate by id from cleanup_candidates or list_ai_stores.
+/// Lists every blocker and every non-blocking warning in words.
 #[tool(read_only)]
 fn explain_candidate(id: u64, root: Option<String>) -> Result<String, ToolError> {
     let found = api::explain_candidate(&root_or_home(root), id)

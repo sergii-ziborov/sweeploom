@@ -88,8 +88,10 @@ fn agent_title(tool: &str) -> &str {
 }
 
 /// Build output (Cargo targets, `node_modules`, Python caches) of the named projects.
-/// Output a live process uses, or whose project has uncommitted work, is listed as
-/// inspect-only rather than regenerable.
+/// Output a live process uses, that was written to recently, that Git tracks, or
+/// whose Git state does not allow it is listed as inspect-only rather than
+/// regenerable. A dirty worktree alone does not: git-ignored output is still
+/// regenerable, and the exec revalidation repeats that check before any delete.
 pub(crate) fn project_group(options: &SpaceOptions) -> Option<SpaceGroup> {
     if options.project_roots.is_empty() {
         return None;

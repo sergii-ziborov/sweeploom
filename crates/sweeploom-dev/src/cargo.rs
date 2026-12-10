@@ -2,11 +2,14 @@
 
 use std::path::{Path, PathBuf};
 
-use sweeploom_core::{Blocker, ProcessSnapshot, RebuildCost, authorize_generated};
+use std::time::SystemTime;
+
+use sweeploom_core::{Blocker, ProcessSnapshot, RebuildCost, Warning, authorize_generated};
 
 use crate::cargo_manifest::{resolved_target_dir, workspace_root};
-use crate::git::{GitSafety, blocker_for, inspect};
-use crate::size::dir_size;
+use crate::git::{GitSafety, inspect};
+use crate::git_guard::{Guard, ProjectGuard};
+use crate::size::dir_extent;
 
 /// How aggressively generated Cargo output can be trimmed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +41,22 @@ pub struct CargoOffer {
     pub blocked: bool,
     /// Why it is blocked, if it is.
     pub blocker: Option<Blocker>,
+    /// Caution that does not block, such as uncommitted changes in the project.
+    pub warning: Option<Warning>,
+    /// Specific words for the blocker, such as `cargo.exe is using it`.
+    pub detail: Option<String>,
+    /// Newest write seen under the path.
+    pub last_modified: Option<SystemTime>,
+}
+
+impl CargoOffer {
+    fn apply_guard(&mut self, guard: Guard) {
+        self.blocked = guard.blocker.is_some();
+        self.blocker = guard.blocker;
+        self.warning = guard.warning;
+        self.detail = guard.detail;
+        self.last_modified = self.last_modified.max(guard.newest);
+    }
 }
 
 /// Discover Cargo generated-output offers for one project.
@@ -67,10 +86,11 @@ pub(crate) fn cargo_offers_with(
         push_target_offers(&mut offers, &owner, &target);
     }
     if !offers.is_empty() {
-        let blocker = blocker_for(&owner, processes, &["cargo", "rustc"], git);
-        for offer in &mut offers {
-            offer.blocked = blocker.is_some();
-            offer.blocker = blocker;
+        let guard = ProjectGuard::new(&owner, processes, &["cargo", "rustc"], git);
+        let paths: Vec<&Path> = offers.iter().map(|offer| offer.path.as_path()).collect();
+        let verdicts = guard.outputs(&paths);
+        for (offer, verdict) in offers.iter_mut().zip(verdicts) {
+            offer.apply_guard(verdict);
         }
     }
     offers
@@ -133,7 +153,8 @@ fn push_offer(
     if !path.exists() {
         return;
     }
-    let size = dir_size(path);
+    let extent = dir_extent(path);
+    let size = extent.size;
     if size.bytes == 0 {
         return;
     }
@@ -146,6 +167,9 @@ fn push_offer(
         rebuild,
         blocked: false,
         blocker: None,
+        warning: None,
+        detail: None,
+        last_modified: extent.newest,
     });
 }
 
@@ -177,111 +201,5 @@ fn incremental_dirs(target: &Path) -> Vec<PathBuf> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn missing_cargo_toml_yields_nothing() {
-        assert!(cargo_offers(Path::new("/no-such-sweeploom-cargo"), &[]).is_empty());
-    }
-
-    #[test]
-    fn discovers_debug_and_full_target() {
-        use std::fs;
-        let root = std::env::temp_dir().join(format!("sweeploom-cargo-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(root.join("target").join("debug")).unwrap();
-        fs::write(root.join("Cargo.toml"), "[package]\nname=\"demo\"\n").unwrap();
-        fs::write(
-            root.join("target").join("debug").join("a.rlib"),
-            vec![0_u8; 2048],
-        )
-        .unwrap();
-        let offers = cargo_offers(&root, &[]);
-        assert!(offers.iter().any(|item| item.mode == CargoTrim::Balanced));
-        assert!(offers.iter().any(|item| item.mode == CargoTrim::Full));
-        assert!(offers.iter().all(|item| item.logical_bytes >= 2048));
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn workspace_member_offers_belong_to_the_root_target() {
-        use std::fs;
-        let root = std::env::temp_dir().join(format!(
-            "sweeploom-cargo-ws-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|item| item.as_nanos())
-                .unwrap_or(0)
-        ));
-        let member = root.join("crates").join("api");
-        fs::create_dir_all(member.join("src")).unwrap();
-        fs::create_dir_all(root.join("target").join("debug")).unwrap();
-        fs::write(
-            root.join("Cargo.toml"),
-            "[workspace]\nmembers = [\"crates/*\"]\n",
-        )
-        .unwrap();
-        fs::write(member.join("Cargo.toml"), "[package]\nname = \"api\"\n").unwrap();
-        fs::write(
-            root.join("target").join("debug").join("a.rlib"),
-            vec![0_u8; 2048],
-        )
-        .unwrap();
-        let offers = cargo_offers(&member, &[]);
-        assert_eq!(offers[0].project, root);
-        assert!(offers.iter().any(|item| item.mode == CargoTrim::Full));
-        assert!(offers.iter().all(|item| item.logical_bytes >= 2048));
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn standard_incremental_is_light() {
-        use std::fs;
-        let root = std::env::temp_dir().join(format!("sweeploom-cargo-inc-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(root.join("target").join("debug").join("incremental")).unwrap();
-        fs::write(root.join("Cargo.toml"), "[package]\nname=\"demo\"\n").unwrap();
-        fs::write(
-            root.join("target")
-                .join("debug")
-                .join("incremental")
-                .join("a"),
-            vec![0_u8; 1024],
-        )
-        .unwrap();
-        let offers = cargo_offers(&root, &[]);
-        let light = offers
-            .iter()
-            .find(|item| item.mode == CargoTrim::Light)
-            .expect("light");
-        assert!(light.path.ends_with("incremental"));
-        assert!(light.path.to_string_lossy().contains("debug"));
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn src_target_dir_is_not_offered() {
-        use std::fs;
-        let root = std::env::temp_dir().join(format!("sweeploom-cargo-src-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(root.join("src")).unwrap();
-        fs::create_dir_all(root.join(".cargo")).unwrap();
-        fs::write(root.join("Cargo.toml"), "[package]\nname=\"demo\"\n").unwrap();
-        fs::write(root.join("src").join("lib.rs"), "pub fn x() {}\n").unwrap();
-        fs::write(
-            root.join(".cargo").join("config.toml"),
-            "[build]\ntarget-dir = \"src\"\n",
-        )
-        .unwrap();
-        let offers = cargo_offers(&root, &[]);
-        assert!(
-            offers
-                .iter()
-                .all(|item| !item.path.ends_with("src") && !item.path.join("lib.rs").exists()),
-            "{offers:?}"
-        );
-        let _ = fs::remove_dir_all(&root);
-    }
-}
+#[path = "cargo_tests.rs"]
+mod tests;
