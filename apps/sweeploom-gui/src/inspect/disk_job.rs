@@ -99,6 +99,7 @@ impl DiskJob {
     }
 
     /// Seed a listing and keep it until the tab is closed.
+    #[cfg(debug_assertions)]
     pub(super) fn inject(&mut self, key: ProcessKey, entry: DiskEntry) {
         self.next_due = Some(entry.at + Duration::from_secs(3600));
         self.cache.insert(key, entry);

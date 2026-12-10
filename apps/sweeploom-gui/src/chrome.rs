@@ -21,9 +21,9 @@ mod paint;
 mod status;
 #[path = "chrome_tabs.rs"]
 mod tabs;
+pub(crate) use tabs::badges_hidden;
 #[cfg(debug_assertions)]
-pub(crate) use tabs::overflowing;
-pub(crate) use tabs::{badges_hidden, overflow_popup_id};
+pub(crate) use tabs::{overflow_popup_id, overflowing};
 
 pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
     #[cfg(debug_assertions)]

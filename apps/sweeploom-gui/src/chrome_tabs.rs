@@ -29,6 +29,7 @@ fn fit_id() -> Id {
 }
 
 /// Id of the overflow menu popup, for the shot tour.
+#[cfg(debug_assertions)]
 pub(crate) fn overflow_popup_id() -> Id {
     Id::new("top-tab-overflow").with("popup")
 }

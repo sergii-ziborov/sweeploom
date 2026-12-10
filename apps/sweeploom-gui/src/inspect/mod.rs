@@ -47,6 +47,7 @@ mod render_tests;
 #[cfg(test)]
 mod tests;
 
+#[cfg(debug_assertions)]
 pub(crate) use disk_job::DiskEntry;
 pub(crate) use facts::page_url;
 pub(crate) use modal::show;

@@ -226,6 +226,7 @@ impl NativeCleanup {
     }
 
     /// Shot tour pane: 0 is project output, 7 is Projects, 8 is Explorer, 1… are native sources.
+    #[cfg(debug_assertions)]
     pub(crate) fn apply_shot(&mut self, pane: usize) {
         if pane == 8 {
             self.show_explorer();
