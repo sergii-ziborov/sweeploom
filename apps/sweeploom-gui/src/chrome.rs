@@ -132,21 +132,29 @@ fn header_row(ui: &mut egui::Ui, app: &SweepLoomApp, header: &Header) -> Option<
 const STRIP_LEFT: f32 = 236.0;
 
 fn draw_nav(ui: &mut egui::Ui, app: &mut SweepLoomApp) {
-    ui.spacing_mut().item_spacing.y = 2.0;
+    // At the minimum window height every item must still fit (Vault and Settings
+    // are the last items and used to fall off the bottom): tighter rows and gaps.
+    let compact = ui.available_height() < 560.0;
+    ui.spacing_mut().item_spacing.y = if compact { 1.0 } else { 2.0 };
     let mut last_section = "";
     for nav in Nav::ALL.into_iter().filter(|nav| nav.visible()) {
         if nav.section() != last_section {
             let first = last_section.is_empty();
             last_section = nav.section();
-            ui.add_space(if first { 6.0 } else { 14.0 });
+            let gap = match (first, compact) {
+                (true, _) => 4.0,
+                (false, true) => 6.0,
+                (false, false) => 14.0,
+            };
+            ui.add_space(gap);
             paint::section_label(ui, last_section);
-            ui.add_space(4.0);
+            ui.add_space(if compact { 1.0 } else { 4.0 });
         }
-        nav_button(ui, app, nav);
+        nav_button(ui, app, nav, if compact { 3 } else { 7 });
     }
 }
 
-fn nav_button(ui: &mut egui::Ui, app: &mut SweepLoomApp, nav: Nav) {
+fn nav_button(ui: &mut egui::Ui, app: &mut SweepLoomApp, nav: Nav, pad: i8) {
     let selected = app.nav == nav;
     let id = ui.id().with(("nav-item", nav.label()));
     let hovered = ui.ctx().read_response(id).is_some_and(|r| r.hovered());
@@ -166,7 +174,7 @@ fn nav_button(ui: &mut egui::Ui, app: &mut SweepLoomApp, nav: Nav) {
     let inner = egui::Frame::new()
         .fill(fill)
         .corner_radius(6)
-        .inner_margin(Margin::symmetric(12, 7))
+        .inner_margin(Margin::symmetric(12, pad))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
