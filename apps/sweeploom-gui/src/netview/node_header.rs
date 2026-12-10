@@ -63,10 +63,13 @@ pub(super) fn header(
 /// App icon from the system, or a glyph on a soft tile.
 fn icon(ui: &mut egui::Ui, rect: Rect, view: &View<'_>) {
     let glyph = match &view.open.node {
+        // A link wears the icon of its app.
         NodeRef::App { name, rep } => {
-            let path = view.net.icon(*rep);
-            let mut child = ui.new_child(UiBuilder::new().max_rect(rect.shrink(4.0)));
-            crate::brand::show_marked(&mut child, name, None, path.as_deref(), 28.0);
+            app_icon(ui, rect, view, name, Some(*rep));
+            return;
+        }
+        NodeRef::Link { app, rep, .. } => {
+            app_icon(ui, rect, view, app, *rep);
             return;
         }
         NodeRef::Service { .. } => Glyph::Tab(TabGlyph::Antenna),
@@ -76,6 +79,18 @@ fn icon(ui: &mut egui::Ui, rect: Rect, view: &View<'_>) {
     ui.painter().rect_filled(rect, 10.0, theme::inset(ui));
     let size = rect.shrink(9.0);
     icons::paint(ui.painter(), glyph, size, theme::accent());
+}
+
+fn app_icon(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    view: &View<'_>,
+    name: &str,
+    rep: Option<sweeploom_core::ProcessKey>,
+) {
+    let path = rep.and_then(|rep| view.net.icon(rep));
+    let mut child = ui.new_child(UiBuilder::new().max_rect(rect.shrink(4.0)));
+    crate::brand::show_marked(&mut child, name, None, path.as_deref(), 28.0);
 }
 
 fn close_button(ui: &mut egui::Ui, rect: Rect) -> egui::Response {

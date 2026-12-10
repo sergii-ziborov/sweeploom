@@ -13,8 +13,10 @@ pub(crate) enum Click {
     Node(NodeRef),
     /// Ctrl/Cmd+click on an App bar or label: open the Inspector directly.
     InspectApp(ProcessKey),
-    /// A band. `dest` is `None` for stage-1 (App -> Service) bands. `app` is
-    /// set only when the app is one process, so a pid can name it.
+    /// Ctrl/Cmd+click on a band: straight to Flows, filtered. A plain click on
+    /// a band is `Node(NodeRef::Link)`. `dest` is `None` for stage-1
+    /// (App -> Service) bands. `app` is set only when the app is one process,
+    /// so a pid can name it.
     Band {
         /// The app's process, when it is the only one.
         app: Option<ProcessKey>,
@@ -82,7 +84,8 @@ fn node_ref(model: &Model, at: usize) -> Option<NodeRef> {
     })
 }
 
-/// What clicking `hit` does. `ctrl` is Ctrl, or Cmd on macOS.
+/// What clicking `hit` does. `ctrl` is Ctrl, or Cmd on macOS: on an App bar it
+/// opens the Inspector, on a band it jumps to Flows.
 #[must_use]
 pub(crate) fn click_of(scene: &Scene, hit: Hit, ctrl: bool) -> Option<Click> {
     let model = &scene.model;
@@ -112,16 +115,29 @@ pub(crate) fn click_of(scene: &Scene, hit: Hit, ctrl: bool) -> Option<Click> {
             if let Some(folded) = folded {
                 return node_ref(model, folded).map(Click::Node);
             }
+            let single = app.procs == 1 && !app.other;
+            let service = if from.col == 0 {
+                &to.label
+            } else {
+                &from.label
+            }
+            .clone();
+            let dest = (from.col != 0).then(|| to.label.clone());
+            if !ctrl {
+                // A plain click opens the link modal, in the node modal's frame.
+                return Some(Click::Node(NodeRef::Link {
+                    app: app.label.clone(),
+                    rep: app.process,
+                    single,
+                    service,
+                    dest,
+                }));
+            }
             Some(Click::Band {
-                app: app.process.filter(|_| app.procs == 1 && !app.other),
+                app: app.process.filter(|_| single),
                 app_name: app.label.clone(),
-                service: if from.col == 0 {
-                    &to.label
-                } else {
-                    &from.label
-                }
-                .clone(),
-                dest: (from.col != 0).then(|| to.label.clone()),
+                service,
+                dest,
             })
         }
     }

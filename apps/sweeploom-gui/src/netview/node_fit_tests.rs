@@ -99,6 +99,23 @@ fn kinds() -> Vec<NodeRef> {
         NodeRef::Dest {
             group: "1e100.net".to_owned(),
         },
+        NodeRef::Link {
+            app: "chrome.exe".to_owned(),
+            rep: Some(ProcessKey {
+                pid: 1000,
+                started_at_unix_ms: 1_700_000_000_000,
+            }),
+            single: true,
+            service: "HTTPS".to_owned(),
+            dest: Some("1e100.net".to_owned()),
+        },
+        NodeRef::Link {
+            app: "chrome.exe".to_owned(),
+            rep: None,
+            single: false,
+            service: "HTTPS".to_owned(),
+            dest: None,
+        },
         NodeRef::Other {
             col: 2,
             label: "Other (2)".to_owned(),

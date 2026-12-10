@@ -65,6 +65,15 @@ pub(super) fn matches(
         NodeRef::App { name, .. } => record.process == *name,
         NodeRef::Service { label } => at.label == *label,
         NodeRef::Dest { group } => at.dest.as_deref() == Some(group.as_str()),
+        NodeRef::Link {
+            app, service, dest, ..
+        } => {
+            record.process == *app
+                && at.label == *service
+                && dest
+                    .as_deref()
+                    .is_none_or(|dest| at.dest.as_deref() == Some(dest))
+        }
         NodeRef::Other { col: 0, .. } => set.contains(record.process.as_str()),
         NodeRef::Other { col: 1, .. } => set.contains(at.label.as_str()),
         NodeRef::Other { .. } => at.dest.as_deref().is_some_and(|dest| set.contains(dest)),

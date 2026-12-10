@@ -4,6 +4,7 @@ use eframe::egui::{self, Align, Layout, Rect, UiBuilder, pos2, vec2};
 
 use super::flow_filter::term;
 use super::node::{NodeAction, NodeRef};
+use super::node_link as link;
 use super::node_modal::{PAD, View, copied};
 use super::node_rows;
 use crate::theme;
@@ -20,6 +21,16 @@ pub(super) fn primary(view: &View<'_>) -> Option<(&'static str, NodeAction)> {
         }
         NodeRef::Service { label } => Some(show(term(label))),
         NodeRef::Dest { group } => Some(show(term(group))),
+        NodeRef::Link {
+            app,
+            single,
+            service,
+            dest,
+            ..
+        } => {
+            let text = link::filter(app, *single, service, dest.as_deref(), &view.cooked.facts);
+            Some(("Show in Flows", NodeAction::Show(text)))
+        }
         NodeRef::Other { .. } => None,
     }
 }

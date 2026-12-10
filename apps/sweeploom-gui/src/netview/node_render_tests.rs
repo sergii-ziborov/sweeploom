@@ -27,7 +27,11 @@ pub(super) fn service() -> NodeOpen {
 }
 
 /// One frame of everything chrome draws over the page: Inspector, then node.
-fn frame(ctx: &egui::Context, app: &mut SweepLoomApp, events: Vec<Event>) -> egui::FullOutput {
+pub(super) fn frame(
+    ctx: &egui::Context,
+    app: &mut SweepLoomApp,
+    events: Vec<Event>,
+) -> egui::FullOutput {
     let input = egui::RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 860.0))),
         events,

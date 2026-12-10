@@ -39,7 +39,7 @@ fn the_hint_says_what_a_click_does() {
             assert_eq!(hint(&scene, Hit::Node(at(2))), "Click for details");
             assert_eq!(
                 hint(&scene, Hit::Band(0)),
-                "Click to show these connections"
+                format!("Click for details \u{00b7} {modifier}+click to show in Flows")
             );
         });
     });
@@ -126,7 +126,7 @@ fn node_tooltip(text: &str) -> bool {
 fn hovering_a_node_or_a_band_shows_the_tooltip_with_its_hint() {
     let mut map = Map::new();
     map.find(node_tooltip);
-    map.find(|text| text.contains("Click to show these connections") && text.contains('\u{203a}'));
+    map.find(|text| text.contains("to show in Flows") && text.contains('\u{203a}'));
 }
 
 #[test]
@@ -147,10 +147,15 @@ fn a_click_on_a_node_opens_its_modal_and_ctrl_click_on_an_app_inspects_it() {
 }
 
 #[test]
-fn a_click_on_a_band_filters_the_flows() {
+fn a_click_on_a_band_opens_its_link_and_ctrl_click_filters_the_flows() {
     let mut map = Map::new();
-    let band = map.find(|text| text.contains("Click to show these connections"));
+    let band = map.find(|text| text.contains("to show in Flows"));
     let click = map.click(band, Modifiers::NONE);
+    assert!(
+        matches!(click, Some(Click::Node(NodeRef::Link { .. }))),
+        "{click:?}"
+    );
+    let click = map.click(band, Modifiers::COMMAND);
     assert!(matches!(click, Some(Click::Band { .. })), "{click:?}");
     assert!(click.and_then(|c| c.filter()).is_some());
 }

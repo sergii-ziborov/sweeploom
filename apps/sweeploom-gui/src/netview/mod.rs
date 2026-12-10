@@ -24,6 +24,7 @@ mod node_cook;
 mod node_facts;
 mod node_footer;
 mod node_header;
+mod node_link;
 mod node_lists;
 mod node_match;
 mod node_modal;
@@ -52,11 +53,15 @@ mod fixtures;
 #[cfg(test)]
 mod flow_rows_tests;
 #[cfg(test)]
+mod map_click_tests;
+#[cfg(test)]
 mod node_action_tests;
 #[cfg(test)]
 mod node_facts_tests;
 #[cfg(test)]
 mod node_fit_tests;
+#[cfg(test)]
+mod node_link_tests;
 #[cfg(test)]
 mod node_render_tests;
 #[cfg(test)]

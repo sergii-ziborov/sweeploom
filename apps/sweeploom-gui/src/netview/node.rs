@@ -41,6 +41,20 @@ pub(crate) enum NodeRef {
         /// Group.
         group: String,
     },
+    /// A band of the map: one app's traffic through a service, and to one
+    /// destination for a Service to Destination band.
+    Link {
+        /// The app's image name.
+        app: String,
+        /// The map's representative process of the app.
+        rep: Option<ProcessKey>,
+        /// The app is a single process, so a pid can name it.
+        single: bool,
+        /// Service label.
+        service: String,
+        /// Destination group of a stage-2 band.
+        dest: Option<String>,
+    },
     /// The folded "Other (k)" node of a column.
     Other {
         /// Map column.

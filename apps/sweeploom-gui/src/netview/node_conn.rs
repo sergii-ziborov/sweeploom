@@ -33,7 +33,11 @@ pub(super) fn connections(ui: &mut Ui, view: &View<'_>, actions: &mut Vec<NodeAc
         widgets::caption(ui, "No connections in the window.");
         return;
     }
-    let by_app = matches!(view.open.node, NodeRef::App { .. });
+    // Rows of one app show where they go; rows of one destination, who went.
+    let by_app = matches!(
+        view.open.node,
+        NodeRef::App { .. } | NodeRef::Link { dest: None, .. }
+    );
     let selected_id = Id::new(("node-flow-selected", view.open.serial));
     let mut selected = ui.data(|data| data.get_temp::<crate::netview::FlowKey>(selected_id));
     fit::trailing(ui, 0.0, |ui, body| {
