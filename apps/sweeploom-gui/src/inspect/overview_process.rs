@@ -42,7 +42,12 @@ pub(super) fn draw_body(
     ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
     if let State::Gone(since) = v.state {
         let text = format!("Exited {} ago. Showing the last sample.", facts::age(since));
-        parts::banner_line(ui, Tone::Caution, &text, if tier == Tier::Tight { 28.0 } else { 36.0 });
+        parts::banner_line(
+            ui,
+            Tone::Caution,
+            &text,
+            if tier == Tier::Tight { 28.0 } else { 36.0 },
+        );
         ui.add_space(theme::SM);
     }
     let tiles = tiles(v);

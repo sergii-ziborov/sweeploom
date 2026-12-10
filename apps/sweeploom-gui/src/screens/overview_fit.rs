@@ -37,7 +37,11 @@ pub(super) fn memory_disk(app: &mut SweepLoomApp, ui: &mut egui::Ui, tier: Tier)
     if wide && tier != Tier::Tight {
         let roomy = tier == Tier::Roomy;
         let work = (roomy && !crate::edition::STORE).then(|| board::workload_segments(app, ui));
-        let places = if roomy { board::largest(app, 3) } else { Vec::new() };
+        let places = if roomy {
+            board::largest(app, 3)
+        } else {
+            Vec::new()
+        };
         let help = scan_note(app);
         fit::pair_fixed(
             ui,
@@ -64,7 +68,10 @@ fn single(ui: &mut egui::Ui, memory: &Bar, disk: &Bar) {
         widgets::segmented(ui, &mut shown, &[(0, "Memory"), (1, "Disk")]);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let bar = if shown == 0 { memory } else { disk };
-            ui.add(egui::Label::new(RichText::new(&bar.0).size(13.0).color(theme::muted(ui))).truncate());
+            ui.add(
+                egui::Label::new(RichText::new(&bar.0).size(13.0).color(theme::muted(ui)))
+                    .truncate(),
+            );
         });
     });
     ui.data_mut(|data| data.insert_temp(key, shown));
@@ -93,7 +100,12 @@ const MEMORY_HELP: &str = "Session slices are scaled from resident memory; share
 
 fn memory_body(ui: &mut egui::Ui, memory: &Bar, work: Option<&Bar>, roomy: bool) {
     ui.spacing_mut().item_spacing.y = 0.0;
-    title_row(ui, "Memory", &memory.0, if roomy { MEMORY_HELP } else { "" });
+    title_row(
+        ui,
+        "Memory",
+        &memory.0,
+        if roomy { MEMORY_HELP } else { "" },
+    );
     ui.add_space(theme::SM);
     widgets::segment_bar(ui, &memory.1, 12.0);
     ui.add_space(theme::SM);
@@ -102,7 +114,11 @@ fn memory_body(ui: &mut egui::Ui, memory: &Bar, work: Option<&Bar>, roomy: bool)
         ui.add_space(theme::MD);
         let muted = theme::muted(ui);
         widgets::row(ui, 16.0, |ui| {
-            ui.label(RichText::new("Resident memory by workload").size(12.5).color(muted));
+            ui.label(
+                RichText::new("Resident memory by workload")
+                    .size(12.5)
+                    .color(muted),
+            );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(RichText::new(&work.0).size(12.5).color(muted));
             });
@@ -133,7 +149,13 @@ fn scan_note(app: &SweepLoomApp) -> String {
     )
 }
 
-fn disk_body(ui: &mut egui::Ui, disk: &Bar, places: &[Place], help: &str, roomy: bool) -> Option<Dest> {
+fn disk_body(
+    ui: &mut egui::Ui,
+    disk: &Bar,
+    places: &[Place],
+    help: &str,
+    roomy: bool,
+) -> Option<Dest> {
     ui.spacing_mut().item_spacing.y = 0.0;
     title_row(ui, "Disk", &disk.0, help);
     ui.add_space(theme::SM);
@@ -147,7 +169,11 @@ fn disk_body(ui: &mut egui::Ui, disk: &Bar, places: &[Place], help: &str, roomy:
     if places.is_empty() {
         let mut open = None;
         widgets::row(ui, 24.0, |ui| {
-            ui.label(RichText::new("Nothing measured yet.").size(12.5).color(theme::muted(ui)));
+            ui.label(
+                RichText::new("Nothing measured yet.")
+                    .size(12.5)
+                    .color(theme::muted(ui)),
+            );
             if widgets::link_chip(ui, "Open Cleanup").clicked() {
                 open = Some(Dest::ProjectOutput);
             }
@@ -157,7 +183,9 @@ fn disk_body(ui: &mut egui::Ui, disk: &Bar, places: &[Place], help: &str, roomy:
     let max = places.first().map_or(1, |p| p.bytes).max(1);
     let mut open = None;
     for place in places {
-        let rect = ui.available_rect_before_wrap().with_max_y(ui.cursor().top() + 18.0);
+        let rect = ui
+            .available_rect_before_wrap()
+            .with_max_y(ui.cursor().top() + 18.0);
         widgets::row(ui, 18.0, |ui| place_row(ui, place, max));
         if widgets::pointer(ui.interact(rect, ui.id().with(&place.path), egui::Sense::click()))
             .on_hover_text(&place.path)
@@ -180,10 +208,20 @@ fn place_row(ui: &mut egui::Ui, place: &Place, max: u64) {
             ui.add(egui::Label::new(RichText::new(&place.name).size(13.0)).truncate());
         },
     );
-    widgets::meter(ui, place.bytes as f32 / max as f32, theme::series(ui, 0), 80.0, 6.0);
+    widgets::meter(
+        ui,
+        place.bytes as f32 / max as f32,
+        theme::series(ui, 0),
+        80.0,
+        6.0,
+    );
     ui.label(RichText::new(format_bytes(place.bytes)).size(13.0));
     if let Some(delta) = delta {
-        let tone = if delta > 0 { theme::Tone::Caution } else { theme::Tone::Ok };
+        let tone = if delta > 0 {
+            theme::Tone::Caution
+        } else {
+            theme::Tone::Ok
+        };
         ui.label(
             RichText::new(crate::scan_history::signed_bytes(delta))
                 .size(12.0)

@@ -20,8 +20,12 @@ pub(super) fn toolbar(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             );
         }
     }
-    crate::disk_history::history_link(app, ui);
-    ui.add_space(theme::SM);
+    // Tight: the link's caption goes to its hover and the link joins the toolbar.
+    let tight = widgets::fit::page_tier(ui.ctx()) == widgets::fit::Tier::Tight;
+    if !tight {
+        crate::disk_history::history_link(app, ui);
+        ui.add_space(theme::SM);
+    }
     widgets::toolbar(ui, |ui| {
         let mut group = app.ai_group;
         ui.label(RichText::new("Group by").size(13.0).color(theme::muted(ui)));
@@ -55,6 +59,9 @@ pub(super) fn toolbar(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             app.go(crate::nav::Dest::ProjectOutput);
         }
         crate::disk_actions::toolbar(app, ui, &paths, true);
+        if tight {
+            crate::disk_history::scans_link(app, ui);
+        }
     });
     widgets::action_note(ui, app.action_message.as_deref());
 }

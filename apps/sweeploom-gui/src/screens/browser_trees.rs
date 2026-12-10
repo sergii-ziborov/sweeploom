@@ -125,47 +125,47 @@ fn draw_table(
     let mut opened: Option<(SessionId, eframe::egui::Id)> = None;
     let highlighted = app.browser.selected_tree;
     crate::widgets::fit::trailing(ui, reserve, |ui, height| {
-    crate::widgets::table(ui, "browser-trees-grid")
-        .striped(true)
-        .resizable(true)
-        .sense(eframe::egui::Sense::click())
-        .min_scrolled_height(height)
-        .max_scroll_height(height)
-        .cell_layout(eframe::egui::Layout::left_to_right(
-            eframe::egui::Align::Center,
-        ))
-        .column(Column::exact(34.0).clip(true).resizable(false))
-        .column(Column::remainder().at_least(160.0).clip(true))
-        .column(Column::exact(96.0).clip(true))
-        .column(Column::exact(72.0).clip(true))
-        .column(Column::exact(64.0).clip(true))
-        .column(Column::exact(88.0).clip(true))
-        .column(Column::exact(64.0).clip(true))
-        .column(Column::exact(120.0).clip(true))
-        .header(30.0, |mut header| {
-            header.col(|ui| {
-                ui.strong("");
+        crate::widgets::table(ui, "browser-trees-grid")
+            .striped(true)
+            .resizable(true)
+            .sense(eframe::egui::Sense::click())
+            .min_scrolled_height(height)
+            .max_scroll_height(height)
+            .cell_layout(eframe::egui::Layout::left_to_right(
+                eframe::egui::Align::Center,
+            ))
+            .column(Column::exact(34.0).clip(true).resizable(false))
+            .column(Column::remainder().at_least(160.0).clip(true))
+            .column(Column::exact(96.0).clip(true))
+            .column(Column::exact(72.0).clip(true))
+            .column(Column::exact(64.0).clip(true))
+            .column(Column::exact(88.0).clip(true))
+            .column(Column::exact(64.0).clip(true))
+            .column(Column::exact(120.0).clip(true))
+            .header(30.0, |mut header| {
+                header.col(|ui| {
+                    ui.strong("");
+                });
+                header.col(|ui| header_cell(ui, sort, Col::Name, "Role"));
+                header.col(|ui| {
+                    ui.horizontal(|ui| ui.strong("Family"));
+                });
+                header.col(|ui| {
+                    ui.horizontal(|ui| ui.strong("PID"));
+                });
+                header.col(|ui| header_cell(ui, sort, Col::Procs, "Procs"));
+                header.col(|ui| header_cell(ui, sort, Col::Size, "RSS"));
+                header.col(|ui| header_cell(ui, sort, Col::Cpu, "CPU"));
+                header.col(|ui| header_cell(ui, sort, Col::Status, "Status"));
+            })
+            .body(|body| {
+                body.rows(crate::widgets::TABLE_ROW, count, |mut row| {
+                    let Some(item) = rows.get(row.index()) else {
+                        return;
+                    };
+                    fill_row(&mut row, item, (&mut selected, highlighted), &mut opened);
+                });
             });
-            header.col(|ui| header_cell(ui, sort, Col::Name, "Role"));
-            header.col(|ui| {
-                ui.horizontal(|ui| ui.strong("Family"));
-            });
-            header.col(|ui| {
-                ui.horizontal(|ui| ui.strong("PID"));
-            });
-            header.col(|ui| header_cell(ui, sort, Col::Procs, "Procs"));
-            header.col(|ui| header_cell(ui, sort, Col::Size, "RSS"));
-            header.col(|ui| header_cell(ui, sort, Col::Cpu, "CPU"));
-            header.col(|ui| header_cell(ui, sort, Col::Status, "Status"));
-        })
-        .body(|body| {
-            body.rows(crate::widgets::TABLE_ROW, count, |mut row| {
-                let Some(item) = rows.get(row.index()) else {
-                    return;
-                };
-                fill_row(&mut row, item, (&mut selected, highlighted), &mut opened);
-            });
-        });
     });
     app.browser.tree_ids = selected;
     if let Some((id, focus)) = opened {

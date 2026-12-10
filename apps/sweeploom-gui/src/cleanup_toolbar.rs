@@ -82,18 +82,30 @@ pub(super) fn draw(
             }
             app.native_cleanup.pending = Some((app.native_cleanup.pane, devices));
         }
-        let selected_bytes: u64 = selected
-            .iter()
-            .filter_map(|item| item.bytes)
-            .fold(0, u64::saturating_add);
-        ui.add_space(crate::theme::XS);
-        crate::widgets::caption(
-            ui,
-            format!("{} selected · {}", selected.len(), format_bytes(selected_bytes)),
-        )
-        .on_hover_text("Listed size of the selected items");
+        tail(app, ui, &selected);
     });
     refresh
+}
+
+/// Selection total, and at the tight tier the link to saved disk scans.
+fn tail(app: &mut SweepLoomApp, ui: &mut egui::Ui, selected: &[Item]) {
+    let selected_bytes: u64 = selected
+        .iter()
+        .filter_map(|item| item.bytes)
+        .fold(0, u64::saturating_add);
+    ui.add_space(crate::theme::XS);
+    crate::widgets::caption(
+        ui,
+        format!(
+            "{} selected · {}",
+            selected.len(),
+            format_bytes(selected_bytes)
+        ),
+    )
+    .on_hover_text("Listed size of the selected items");
+    if super::tight(ui) {
+        crate::disk_history::scans_link(app, ui);
+    }
 }
 
 fn actions(

@@ -79,9 +79,7 @@ fn paint_members(
     });
     ui.add_space(crate::theme::SM);
     // What stays under the list: the stop button, or its confirmation.
-    let below = if browser {
-        0.0
-    } else if selected.is_empty() {
+    let below = if browser || selected.is_empty() {
         0.0
     } else if app.confirm_helpers {
         72.0
@@ -93,7 +91,13 @@ fn paint_members(
         paint_browser_lines(ui, session.id.0, &members, height, clicked);
         return false;
     }
-    paint_member_list(ui, (session.id.0, height), &members, (root, selected), clicked);
+    paint_member_list(
+        ui,
+        (session.id.0, height),
+        &members,
+        (root, selected),
+        clicked,
+    );
     true
 }
 
@@ -170,35 +174,37 @@ fn draw_member_row(
     let cores = crate::widgets::logical_cores(ui.ctx());
     // The row opens the member; the checkbox inside keeps its own clicks.
     let row = ui.scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()), |ui| {
-        crate::widgets::panel_frame(ui).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                if crate::widgets::check_enabled(ui, &mut on, !blocked).changed() {
-                    if on {
-                        selected.insert(process.key);
-                    } else {
-                        selected.remove(&process.key);
+        crate::widgets::panel_frame(ui)
+            .inner_margin(egui::Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    if crate::widgets::check_enabled(ui, &mut on, !blocked).changed() {
+                        if on {
+                            selected.insert(process.key);
+                        } else {
+                            selected.remove(&process.key);
+                        }
                     }
-                }
-                ui.label(RichText::new(title).strong());
-                let tone = if role == "root" {
-                    crate::theme::Tone::Info
-                } else {
-                    crate::theme::Tone::Muted
-                };
-                crate::widgets::pill(ui, role, tone);
-                ui.label(
-                    RichText::new(format!(
-                        "PID {} · {} · {}",
-                        process.pid,
-                        format_bytes(process.rss_bytes),
-                        crate::format::cpu_percent_label(process.cpu_percent, cores),
-                    ))
-                    .size(12.5)
-                    .color(crate::theme::muted(ui)),
-                );
+                    ui.label(RichText::new(title).strong());
+                    let tone = if role == "root" {
+                        crate::theme::Tone::Info
+                    } else {
+                        crate::theme::Tone::Muted
+                    };
+                    crate::widgets::pill(ui, role, tone);
+                    ui.label(
+                        RichText::new(format!(
+                            "PID {} · {} · {}",
+                            process.pid,
+                            format_bytes(process.rss_bytes),
+                            crate::format::cpu_percent_label(process.cpu_percent, cores),
+                        ))
+                        .size(12.5)
+                        .color(crate::theme::muted(ui)),
+                    );
+                });
             });
-        });
     });
     let response = pointer(row.response).on_hover_text(member_tip(process, &identity, cores));
     if response.hovered() {

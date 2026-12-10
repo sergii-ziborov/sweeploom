@@ -48,10 +48,12 @@ pub struct PageFit {
     /// Tier the page chose.
     pub tier: Tier,
     /// Height the page was given.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub height: f32,
     /// Content height beyond the page (debug aid; 0 when it fits).
     pub overflow: f32,
     /// True when drawn at the minimum inside a scroll area.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fallback: bool,
     /// True when a trailing block was drawn.
     pub trailing: bool,
@@ -263,5 +265,7 @@ pub fn page(ui: &mut egui::Ui, draw: impl FnOnce(&mut egui::Ui)) {
 
 #[path = "widgets_fixed.rs"]
 mod fixed_body;
+#[cfg(test)]
+pub use fixed_body::last_fixed;
 #[allow(unused_imports)]
-pub use fixed_body::{fixed, fixed_scrolled, last_fixed};
+pub use fixed_body::{fixed, fixed_scrolled};

@@ -7,10 +7,10 @@ use std::time::Instant;
 
 use eframe::egui::{self, Pos2, Rect, Vec2, vec2};
 
+use crate::app::SweepLoomApp;
 use crate::inspect::disk_job::DiskEntry;
 use crate::inspect::tests::app_with;
 use crate::inspect::{InspectTab, Subject, fixtures};
-use crate::app::SweepLoomApp;
 use crate::widgets::fit::{self, PageFit, Tier};
 
 /// Windows to try: the smallest, common sizes and a tall one.
@@ -81,6 +81,7 @@ fn the_disk_tab_fits_every_window_and_its_list_scrolls_inside() {
             at: Instant::now(),
         },
     );
-    app.inspect.open(Subject::Process(key), InspectTab::Disk, None);
+    app.inspect
+        .open(Subject::Process(key), InspectTab::Disk, None);
     each_window(app, "disk tab");
 }

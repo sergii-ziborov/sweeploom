@@ -16,23 +16,21 @@ mod controls;
 pub mod cpu_cores;
 #[path = "widgets_dual.rs"]
 mod dual;
-// Page fitting is wired into the screens by the layout package.
-#[allow(dead_code)]
 #[path = "widgets_fit.rs"]
 pub mod fit;
-#[path = "widgets_legend.rs"]
-mod legend;
 #[path = "widgets_layout.rs"]
 mod layout;
+#[path = "widgets_legend.rs"]
+mod legend;
 #[path = "widgets_rows.rs"]
 mod rows;
 #[path = "widgets_tabbar.rs"]
 mod tabbar;
-#[path = "widgets_tile.rs"]
-mod tile;
 #[cfg(test)]
 #[path = "widgets_tests.rs"]
 mod tests;
+#[path = "widgets_tile.rs"]
+mod tile;
 
 /// Logical cores in the latest sample. Zero until the first snapshot.
 #[must_use]

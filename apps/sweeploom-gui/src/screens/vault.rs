@@ -99,7 +99,8 @@ fn passkey_row(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 fn status(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     if let Some(error) = &app.vault.error {
         let text = egui::RichText::new(error).color(ui.visuals().error_fg_color);
-        ui.add(egui::Label::new(text).truncate()).on_hover_text(error);
+        ui.add(egui::Label::new(text).truncate())
+            .on_hover_text(error);
     }
     if !app.vault.note.is_empty() {
         let text = egui::RichText::new(&app.vault.note).color(crate::theme::muted(ui));
@@ -119,21 +120,27 @@ pub(super) fn tokens_rows(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32
         .collect();
     let busy = app.vault.busy();
     let mut copy = None;
-    list::table(ui, "vault-tokens", (height, rows.len()), ("No tokens yet.", &[84.0]), |mut row| {
-        let Some(item) = rows.get(row.index()) else {
-            return;
-        };
-        row.col(|ui| {
-            ui.add(egui::Label::new(item).truncate());
-        });
-        row.col(|ui| {
-            if let Some(name) = token_name(item)
-                && widgets::button(ui, "Copy", !busy).clicked()
-            {
-                copy = Some(name.to_owned());
-            }
-        });
-    });
+    list::table(
+        ui,
+        "vault-tokens",
+        (height, rows.len()),
+        ("No tokens yet.", &[84.0]),
+        |mut row| {
+            let Some(item) = rows.get(row.index()) else {
+                return;
+            };
+            row.col(|ui| {
+                ui.add(egui::Label::new(item).truncate());
+            });
+            row.col(|ui| {
+                if let Some(name) = token_name(item)
+                    && widgets::button(ui, "Copy", !busy).clicked()
+                {
+                    copy = Some(name.to_owned());
+                }
+            });
+        },
+    );
     if let Some(name) = copy {
         app.vault.copy_token(&name);
     }
@@ -168,14 +175,20 @@ pub(super) fn pins_rows(app: &SweepLoomApp, ui: &mut egui::Ui, height: f32, filt
         .iter()
         .filter(|row| row.to_lowercase().contains(filter))
         .collect();
-    list::table(ui, "vault-pins", (height, rows.len()), ("No pins yet.", &[]), |mut row| {
-        let Some(item) = rows.get(row.index()) else {
-            return;
-        };
-        row.col(|ui| {
-            ui.add(egui::Label::new(*item).truncate());
-        });
-    });
+    list::table(
+        ui,
+        "vault-pins",
+        (height, rows.len()),
+        ("No pins yet.", &[]),
+        |mut row| {
+            let Some(item) = rows.get(row.index()) else {
+                return;
+            };
+            row.col(|ui| {
+                ui.add(egui::Label::new(*item).truncate());
+            });
+        },
+    );
 }
 
 /// The add form for pins: two lines and the watch switch.

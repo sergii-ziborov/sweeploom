@@ -18,9 +18,12 @@ pub(super) fn unlocked_vault(app: &mut SweepLoomApp, ctx: &egui::Context) {
         .iter()
         .map(|name| format!("{name}-token  token"))
         .collect();
-    app.vault.pins = ["notes  C:\\work\\notes  .", "dotfiles  C:\\work\\dots  .gitconfig"]
-        .map(str::to_owned)
-        .to_vec();
+    app.vault.pins = [
+        "notes  C:\\work\\notes  .",
+        "dotfiles  C:\\work\\dots  .gitconfig",
+    ]
+    .map(str::to_owned)
+    .to_vec();
     app.vault.logins.views = (1..=14)
         .map(|n| sweeploom_vault::LoginView {
             name: format!("service-{n}"),
@@ -98,5 +101,8 @@ pub(super) fn disk_scans(app: &mut SweepLoomApp) {
         app.scan_history
             .record_batch(Source::Explorer, values, now - (3 - step) * day);
     }
-    app.disk_history_selected = Some((Source::Explorer, PathBuf::from("C:\\Work\\sweeploom\\target")));
+    app.disk_history_selected = Some((
+        Source::Explorer,
+        PathBuf::from("C:\\Work\\sweeploom\\target"),
+    ));
 }

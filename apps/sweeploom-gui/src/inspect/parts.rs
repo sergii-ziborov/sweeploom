@@ -56,7 +56,8 @@ pub(super) fn tile_row(
     tier: widgets::fit::Tier,
 ) -> Option<usize> {
     let gap = theme::MD;
-    let width = (ui.available_width() - gap * (items.len().max(1) - 1) as f32) / items.len().max(1) as f32;
+    let width =
+        (ui.available_width() - gap * (items.len().max(1) - 1) as f32) / items.len().max(1) as f32;
     let mut clicked = None;
     widgets::row(ui, height, |ui| {
         ui.spacing_mut().item_spacing.x = gap;
@@ -158,7 +159,11 @@ fn tight_tile(ui: &mut egui::Ui, tile: &Tile) {
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let value = RichText::new(&tile.value).color(theme::tone(ui, tile.tone));
-            let value = if tile.word { value.size(14.0) } else { value.size(19.0).strong() };
+            let value = if tile.word {
+                value.size(14.0)
+            } else {
+                value.size(19.0).strong()
+            };
             ui.add(egui::Label::new(value).selectable(false).truncate());
         });
     });

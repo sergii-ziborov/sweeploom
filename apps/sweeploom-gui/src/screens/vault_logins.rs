@@ -64,7 +64,10 @@ fn identity(ui: &mut egui::Ui, view: &LoginView) {
         ui.label(RichText::new(&view.username).color(muted));
     }
     if !view.targets.is_empty() {
-        ui.add(egui::Label::new(RichText::new(view.targets.join("  ")).color(muted).small()).truncate());
+        ui.add(
+            egui::Label::new(RichText::new(view.targets.join("  ")).color(muted).small())
+                .truncate(),
+        );
     }
 }
 

@@ -63,8 +63,12 @@ fn status_row(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     widgets::row(ui, 28.0, |ui| {
         let folder = std::path::Path::new(&app.vault.folder)
             .file_name()
-            .map_or_else(|| app.vault.folder.clone(), |n| n.to_string_lossy().into_owned());
-        widgets::chip(ui, &folder, theme::inset(ui), theme::muted(ui)).on_hover_text(&app.vault.folder);
+            .map_or_else(
+                || app.vault.folder.clone(),
+                |n| n.to_string_lossy().into_owned(),
+            );
+        widgets::chip(ui, &folder, theme::inset(ui), theme::muted(ui))
+            .on_hover_text(&app.vault.folder);
         widgets::pill(ui, "Unlocked", theme::Tone::Ok);
         if busy {
             ui.spinner();
@@ -84,11 +88,15 @@ fn status_row(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 fn messages(app: &SweepLoomApp, ui: &mut egui::Ui) {
     if let Some(error) = &app.vault.error {
         let text = RichText::new(error).color(ui.visuals().error_fg_color);
-        ui.add(egui::Label::new(text).truncate()).on_hover_text(error);
+        ui.add(egui::Label::new(text).truncate())
+            .on_hover_text(error);
     }
     if !app.vault.note.is_empty() {
-        let text = RichText::new(&app.vault.note).size(12.5).color(theme::muted(ui));
-        ui.add(egui::Label::new(text).truncate()).on_hover_text(&app.vault.note);
+        let text = RichText::new(&app.vault.note)
+            .size(12.5)
+            .color(theme::muted(ui));
+        ui.add(egui::Label::new(text).truncate())
+            .on_hover_text(&app.vault.note);
     }
 }
 
@@ -97,8 +105,14 @@ fn card(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let key = egui::Id::new(SWITCH);
     let mut part = Part::at(ui.data(|data| data.get_temp::<usize>(key)).unwrap_or(0));
     let search_id = egui::Id::new(SEARCH);
-    let mut filter = ui.data(|data| data.get_temp::<String>(search_id)).unwrap_or_default();
-    let counts = [app.vault.items.len(), app.vault.logins.views.len(), app.vault.pins.len()];
+    let mut filter = ui
+        .data(|data| data.get_temp::<String>(search_id))
+        .unwrap_or_default();
+    let counts = [
+        app.vault.items.len(),
+        app.vault.logins.views.len(),
+        app.vault.pins.len(),
+    ];
     widgets::row(ui, 28.0, |ui| {
         let tokens = format!("Tokens {}", counts[0]);
         let logins = format!("Logins {}", counts[1]);

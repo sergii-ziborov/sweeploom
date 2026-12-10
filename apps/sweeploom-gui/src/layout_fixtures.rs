@@ -62,7 +62,7 @@ fn process(pid: u32) -> ProcessSnapshot {
 
 fn session(id: u64, members: &[ProcessSnapshot]) -> LiveSession {
     let kind = KINDS[id as usize % KINDS.len()];
-    let idle = id % 3 == 0;
+    let idle = id.is_multiple_of(3);
     LiveSession {
         id: SessionId(id),
         kind,
@@ -146,7 +146,9 @@ pub(crate) fn unlock_vault(app: &mut SweepLoomApp) {
     app.vault.unlocked = true;
     app.vault.folder = "C:\\Users\\demo\\Vault".to_owned();
     app.vault.items = (1..=24).map(|n| format!("token-{n}  github")).collect();
-    app.vault.pins = (1..=12).map(|n| format!("pin-{n}  C:\\work  src")).collect();
+    app.vault.pins = (1..=12)
+        .map(|n| format!("pin-{n}  C:\\work  src"))
+        .collect();
     app.vault.logins.views = (1..=24)
         .map(|n| sweeploom_vault::LoginView {
             name: format!("login-{n}"),

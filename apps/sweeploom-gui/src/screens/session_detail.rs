@@ -39,8 +39,11 @@ pub(super) fn body(
         let cards = stat_tiles(app, session, &index, &memory_hold);
         stat_row(ui, &cards, tier);
         ui.add_space(theme::XS);
-        let note = egui::RichText::new(&memory_tip).size(12.5).color(theme::muted(ui));
-        ui.add(egui::Label::new(note).truncate()).on_hover_text(&memory_tip);
+        let note = egui::RichText::new(&memory_tip)
+            .size(12.5)
+            .color(theme::muted(ui));
+        ui.add(egui::Label::new(note).truncate())
+            .on_hover_text(&memory_tip);
     }
     ui.add_space(theme::SM);
     let part = part_switch(app, ui, session);
@@ -126,7 +129,8 @@ fn stat_row(ui: &mut egui::Ui, cards: &[StatTile], tier: Tier) {
         Tier::Tight => 76.0,
     };
     let gap = theme::MD;
-    let width = ((ui.available_width() - gap * (cards.len() - 1) as f32) / cards.len() as f32).floor();
+    let width =
+        ((ui.available_width() - gap * (cards.len() - 1) as f32) / cards.len() as f32).floor();
     widgets::row(ui, height, |ui| {
         ui.spacing_mut().item_spacing.x = gap;
         for card in cards {

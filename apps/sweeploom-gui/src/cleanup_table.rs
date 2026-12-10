@@ -41,6 +41,9 @@ pub(super) fn draw(
     let indices = visible_indices(listing, sort, &state.filter);
     let height = widgets::table_scroll_height(ui);
     let mut reveal = None;
+    // Fixed columns add up to about 850 pt: below 900 they shrink.
+    let narrow = ui.available_width() < 900.0;
+    let pick = |wide: f32, tight: f32| if narrow { tight } else { wide };
     widgets::table(ui, &format!("native-cleanup-grid-{pane:?}"))
         .striped(true)
         .resizable(true)
@@ -48,14 +51,18 @@ pub(super) fn draw(
         .max_scroll_height(height)
         .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
         .column(egui_extras::Column::exact(34.0).resizable(false))
-        .column(egui_extras::Column::remainder().at_least(220.0).clip(true))
-        .column(egui_extras::Column::exact(118.0).clip(true))
-        .column(egui_extras::Column::exact(104.0).clip(true))
-        .column(egui_extras::Column::exact(64.0).clip(true))
-        .column(egui_extras::Column::exact(96.0).clip(true))
+        .column(
+            egui_extras::Column::remainder()
+                .at_least(pick(220.0, 120.0))
+                .clip(true),
+        )
+        .column(egui_extras::Column::exact(pick(118.0, 90.0)).clip(true))
+        .column(egui_extras::Column::exact(pick(104.0, 84.0)).clip(true))
+        .column(egui_extras::Column::exact(pick(64.0, 52.0)).clip(true))
+        .column(egui_extras::Column::exact(pick(96.0, 80.0)).clip(true))
         .column(
             egui_extras::Column::initial(300.0)
-                .at_least(160.0)
+                .at_least(pick(160.0, 100.0))
                 .clip(true),
         )
         .header(30.0, |mut header| {

@@ -15,6 +15,7 @@ fn record(ctx: &egui::Context, fit: PageFit) {
 }
 
 /// What the last fixed body measured, for tests.
+#[cfg(test)]
 #[must_use]
 pub fn last_fixed(ctx: &egui::Context) -> Option<PageFit> {
     ctx.data(|data| data.get_temp::<PageFit>(fixed_id()))

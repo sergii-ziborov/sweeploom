@@ -152,7 +152,9 @@ fn io_area(ui: &mut egui::Ui, v: &DiskView<'_>, tier: Tier) {
         } => {
             let mut note = counting_note().to_owned();
             if *unreadable > 0 {
-                note.push_str(&format!("\n{unreadable} of {count} processes are not readable."));
+                note.push_str(&format!(
+                    "\n{unreadable} of {count} processes are not readable."
+                ));
             }
             io_graph::draw(ui, &v.series, tier, &note);
             if tier == Tier::Roomy {

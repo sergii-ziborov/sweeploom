@@ -155,7 +155,10 @@ pub(crate) fn onboarding(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let home = app.locations.home.clone();
     let first = starter_folders(&home).into_iter().next();
     let mut pick: Option<Option<PathBuf>> = None;
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), BANNER), egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), BANNER),
+        egui::Sense::hover(),
+    );
     ui.painter().rect(
         rect,
         theme::RADIUS_LG,

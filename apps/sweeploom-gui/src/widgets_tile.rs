@@ -4,7 +4,7 @@
 
 use eframe::egui::{self, RichText};
 
-use super::{StatTile, Tone, TileViz, card_box, meter, sparkline_max};
+use super::{StatTile, TileViz, Tone, card_box, meter, sparkline_max};
 use crate::icons;
 use crate::theme;
 

@@ -17,6 +17,7 @@ pub fn controls(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             .size(13.0)
             .color(crate::theme::muted(ui)),
     );
+    wrap_before(ui, 215.0);
     if widgets::input_group(
         ui,
         "Free RAM",
@@ -26,6 +27,7 @@ pub fn controls(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     ) {
         app.plan_free_ram();
     }
+    wrap_before(ui, 215.0);
     if widgets::input_group(
         ui,
         "Cut CPU by",
@@ -35,6 +37,7 @@ pub fn controls(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     ) {
         app.plan_reduce_cpu();
     }
+    wrap_before(ui, 190.0);
     if widgets::input_group(
         ui,
         "Quiet workstation",
@@ -48,6 +51,14 @@ pub fn controls(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let cores = crate::widgets::logical_cores(ui.ctx());
     if let Some(text) = planned_caption(count, rss, cpu, cores) {
         widgets::pill(ui, &format!("Planned {text}"), crate::theme::Tone::Caution);
+    }
+}
+
+/// Groups are single units in a wrapping row: start a new row when the next
+/// one (about `width` pt) would run past the card, so nothing is clipped.
+fn wrap_before(ui: &mut egui::Ui, width: f32) {
+    if ui.max_rect().right() - ui.cursor().left() < width {
+        ui.end_row();
     }
 }
 

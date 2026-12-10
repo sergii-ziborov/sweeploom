@@ -53,7 +53,8 @@ pub fn compact(app: &SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
                 egui::Label::new(RichText::new(name).color(theme::muted(ui))),
             );
             let tip = host.as_deref().filter(|_| name == "Host").unwrap_or(&text);
-            ui.add(egui::Label::new(&text).truncate()).on_hover_text(tip);
+            ui.add(egui::Label::new(&text).truncate())
+                .on_hover_text(tip);
         });
     }
 }
@@ -172,7 +173,12 @@ fn network_line(session: &LiveSession) -> String {
     } else if session.network.listening_ports.is_empty() {
         "no listening ports observed".to_owned()
     } else {
-        let list: Vec<String> = session.network.listening_ports.iter().map(u16::to_string).collect();
+        let list: Vec<String> = session
+            .network
+            .listening_ports
+            .iter()
+            .map(u16::to_string)
+            .collect();
         format!("listening on {}", list.join(", "))
     };
     if session.network.byte_rate_available {

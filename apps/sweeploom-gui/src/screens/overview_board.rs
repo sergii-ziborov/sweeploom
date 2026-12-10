@@ -91,7 +91,6 @@ pub(super) fn disk_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, Vec<S
     )
 }
 
-
 /// One measured location from the saved scans.
 pub(super) struct Place {
     pub name: String,
@@ -195,4 +194,3 @@ pub(super) fn workload_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, V
         segments,
     )
 }
-

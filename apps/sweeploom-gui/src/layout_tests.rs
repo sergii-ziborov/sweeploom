@@ -76,10 +76,17 @@ fn check(app: &mut SweepLoomApp, nav: Nav, key: Option<TabKey>, content: Vec2) -
     let fit = measure(app, window(content), 1.0);
     let at = format!("{nav:?}/{key:?} at {}x{}", content.x, content.y);
     if fit.fallback || fit.overflow > 1.0 {
-        return Some(format!("{at}: overflow {:.1}, fallback {}", fit.overflow, fit.fallback));
+        return Some(format!(
+            "{at}: overflow {:.1}, fallback {}",
+            fit.overflow, fit.fallback
+        ));
     }
-    if rules::trailing(nav, key) && (!fit.trailing || fit.trailing_height < TABLE_MIN + TABLE_HEAD) {
-        return Some(format!("{at}: trailing {} ({:.0})", fit.trailing, fit.trailing_height));
+    if rules::trailing(nav, key) && (!fit.trailing || fit.trailing_height < TABLE_MIN + TABLE_HEAD)
+    {
+        return Some(format!(
+            "{at}: trailing {} ({:.0})",
+            fit.trailing, fit.trailing_height
+        ));
     }
     if nav == Nav::Overview {
         let want = fit::tier(content.y);
@@ -114,7 +121,12 @@ fn no_page_overflows_at_any_tier_edge() {
     sizes.push(vec2(1020.0, 712.0));
     sizes.push(vec2(620.0, 512.0));
     let failures = sweep(&sizes);
-    assert!(failures.is_empty(), "{} cases:\n{}", failures.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} cases:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }
 
 /// The full sweep from the spec; run it with `--ignored`.
@@ -132,7 +144,12 @@ fn no_page_overflows_in_the_full_sweep() {
         h += 16.0;
     }
     let failures = sweep(&sizes);
-    assert!(failures.is_empty(), "{} cases:\n{}", failures.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} cases:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }
 
 #[test]
@@ -161,7 +178,11 @@ fn the_unlocked_vault_fits_every_part_and_its_list_scrolls_inside() {
     let mut app = super::layout_fixtures::busy_app(14);
     super::layout_fixtures::unlock_vault(&mut app);
     for part in 0_usize..3 {
-        for content in [vec2(620.0, 512.0), vec2(1020.0, 712.0), vec2(1400.0, 1000.0)] {
+        for content in [
+            vec2(620.0, 512.0),
+            vec2(1020.0, 712.0),
+            vec2(1400.0, 1000.0),
+        ] {
             app.nav = Nav::Vault;
             let seed = |ctx: &egui::Context| {
                 ctx.data_mut(|data| data.insert_temp(egui::Id::new("vault-list"), part));
@@ -169,7 +190,10 @@ fn the_unlocked_vault_fits_every_part_and_its_list_scrolls_inside() {
             let fit = measure_with(&mut app, window(content), 1.0, seed);
             let at = format!("part {part} at {}x{}: {fit:?}", content.x, content.y);
             assert!(!fit.fallback && fit.overflow <= 1.0, "{at}");
-            assert!(fit.trailing && fit.trailing_height >= TABLE_MIN + TABLE_HEAD, "{at}");
+            assert!(
+                fit.trailing && fit.trailing_height >= TABLE_MIN + TABLE_HEAD,
+                "{at}"
+            );
         }
     }
 }

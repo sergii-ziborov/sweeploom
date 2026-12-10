@@ -56,7 +56,11 @@ fn bars(ui: &mut egui::Ui, cores: &CoreHistory, height: f32, label: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let groups = cores.groups();
     let band = (height - GROUP_GAP * (groups.len() - 1) as f32) / groups.len() as f32;
-    let widest = groups.iter().map(|(_, items)| items.len()).max().unwrap_or(1);
+    let widest = groups
+        .iter()
+        .map(|(_, items)| items.len())
+        .max()
+        .unwrap_or(1);
     let left = rect.left() + if label > 0.0 { label + theme::SM } else { 0.0 };
     let room = (rect.right() - left).max(24.0);
     // Merge cores into buckets when a bar would be thinner than 3 pt.
@@ -67,7 +71,13 @@ fn bars(ui: &mut egui::Ui, cores: &CoreHistory, height: f32, label: f32) {
     for (row, (name, items)) in groups.iter().enumerate() {
         let top = rect.top() + row as f32 * (band + GROUP_GAP);
         if label > 0.0 {
-            group_label(ui, Rect::from_min_size(egui::pos2(rect.left(), top), vec2(label, band)), name, items, cores);
+            group_label(
+                ui,
+                Rect::from_min_size(egui::pos2(rect.left(), top), vec2(label, band)),
+                name,
+                items,
+                cores,
+            );
         }
         for (slot, chunk) in items.chunks(bucket).enumerate() {
             let x = left + slot as f32 * (bar_w + gap);
@@ -110,7 +120,10 @@ fn group_label(
 
 /// One bar for a bucket of cores: the busiest one decides the fill.
 fn bar(ui: &mut egui::Ui, at: Rect, chunk: &[(String, usize)], cores: &CoreHistory) {
-    let now = chunk.iter().map(|(_, i)| cores.now(*i)).fold(0.0_f32, f32::max);
+    let now = chunk
+        .iter()
+        .map(|(_, i)| cores.now(*i))
+        .fold(0.0_f32, f32::max);
     let response = ui.interact(at, ui.id().with(("core-bar", chunk[0].1)), Sense::hover());
     ui.painter().rect_filled(at, 3.0, theme::inset(ui));
     let filled = (at.height() * (now / 100.0).clamp(0.0, 1.0)).max(2.0);

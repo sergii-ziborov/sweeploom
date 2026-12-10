@@ -93,9 +93,14 @@ pub(super) fn facts(ui: &mut egui::Ui, v: &ProcessView<'_>, actions: &mut Vec<Ac
     ui.spacing_mut().interact_size.y = ROW;
     ui.spacing_mut().button_padding.y = 2.0;
     let half = (ui.available_width() - theme::LG) / 2.0;
-    pair(ui, half, ("Role", facts::role_of(process.safety_class)), |ui| {
-        fact(ui, "Parent", &v.parent);
-    });
+    pair(
+        ui,
+        half,
+        ("Role", facts::role_of(process.safety_class)),
+        |ui| {
+            fact(ui, "Parent", &v.parent);
+        },
+    );
     pair(ui, half, ("Started", &facts::started_ago(process)), |ui| {
         session_fact(ui, v, actions);
     });
@@ -180,10 +185,14 @@ fn path_row(
             }
             let text = crate::format::short_path(path);
             let size = vec2(ui.available_width(), ROW);
-            ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add(egui::Label::new(text).truncate().selectable(true))
-                    .on_hover_text(path.display().to_string());
-            });
+            ui.allocate_ui_with_layout(
+                size,
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.add(egui::Label::new(text).truncate().selectable(true))
+                        .on_hover_text(path.display().to_string());
+                },
+            );
         });
     });
 }
@@ -197,15 +206,19 @@ fn copy_row(ui: &mut egui::Ui, name: &str, value: &str, mono: bool, actions: &mu
                 actions.push(Action::Copy(value.to_owned()));
             }
             let size = vec2(ui.available_width(), ROW);
-            ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                let text = if mono {
-                    RichText::new(value).monospace().size(12.5)
-                } else {
-                    RichText::new(value)
-                };
-                ui.add(egui::Label::new(text).truncate().selectable(true))
-                    .on_hover_text(value);
-            });
+            ui.allocate_ui_with_layout(
+                size,
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    let text = if mono {
+                        RichText::new(value).monospace().size(12.5)
+                    } else {
+                        RichText::new(value)
+                    };
+                    ui.add(egui::Label::new(text).truncate().selectable(true))
+                        .on_hover_text(value);
+                },
+            );
         });
     });
 }

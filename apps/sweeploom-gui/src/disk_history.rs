@@ -6,13 +6,25 @@ use eframe::egui::{self, RichText};
 #[path = "disk_history_view.rs"]
 mod view;
 
+/// Just the link, for a toolbar with no room for the caption.
+pub(crate) fn scans_link(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    let link = RichText::new("Disk scans ›")
+        .size(12.5)
+        .color(theme::accent());
+    let hint = "Measurements are saved locally. Change compares finished scans of the same kind.";
+    let label = egui::Label::new(link).sense(egui::Sense::click());
+    if widgets::pointer(ui.add(label))
+        .on_hover_text(hint)
+        .clicked()
+    {
+        app.go(Dest::DiskScans);
+    }
+}
+
 pub(crate) fn history_link(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        let link = RichText::new("Disk scans ›").size(12.5).color(theme::accent());
-        if widgets::pointer(ui.add(egui::Label::new(link).sense(egui::Sense::click()))).clicked() {
-            app.go(Dest::DiskScans);
-        }
+        scans_link(app, ui);
         ui.label(
             RichText::new(
                 "· Measurements are saved locally. Change compares finished scans of the same kind.",

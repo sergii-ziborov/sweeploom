@@ -131,7 +131,9 @@ fn draw_table(
     open: &mut Option<(ProcessKey, egui::Id)>,
     toggle: &mut Option<String>,
 ) {
-    crate::widgets::fit::trailing(ui, 0.0, |ui, height| table(ui, lines, sort, open, toggle, height));
+    crate::widgets::fit::trailing(ui, 0.0, |ui, height| {
+        table(ui, lines, sort, open, toggle, height)
+    });
 }
 
 fn table(

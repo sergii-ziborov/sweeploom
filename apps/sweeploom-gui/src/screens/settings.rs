@@ -8,8 +8,8 @@ use eframe::egui::{self, RichText};
 use crate::app::SweepLoomApp;
 use crate::theme;
 use crate::top_tabs::SettingsView;
-use crate::widgets::fit::{self, Tier};
 use crate::widgets;
+use crate::widgets::fit::{self, Tier};
 
 #[path = "settings_fill.rs"]
 mod fill;

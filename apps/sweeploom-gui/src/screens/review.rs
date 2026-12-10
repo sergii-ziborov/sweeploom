@@ -255,7 +255,7 @@ fn summary(app: &SweepLoomApp, ui: &mut egui::Ui) {
         },
     );
     if widgets::fit::page_tier(ui.ctx()) == widgets::fit::Tier::Tight {
-        strip(ui, &total, &segments);
+        strip::draw(ui, &total, &segments);
         return;
     }
     widgets::card(ui, |ui| {
@@ -274,25 +274,6 @@ fn summary(app: &SweepLoomApp, ui: &mut egui::Ui) {
     ui.add_space(theme::MD);
 }
 
-/// The breakdown card at the smallest tier: a 56 pt strip with a one-line legend.
-fn strip(ui: &mut egui::Ui, total: &str, segments: &[Segment]) {
-    widgets::card_frame(ui)
-        .inner_margin(egui::Margin::symmetric(16, 8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 2.0;
-            widgets::row(ui, 20.0, |ui| {
-                ui.label(RichText::new("Project output").size(13.5).strong());
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let text = RichText::new(total).size(13.0).color(theme::muted(ui));
-                    ui.add(egui::Label::new(text).truncate());
-                });
-            });
-            widgets::legend_line(ui, segments);
-        });
-    ui.add_space(theme::SM);
-}
-
 fn group(kind: sweeploom_core::CandidateKind) -> usize {
     use sweeploom_core::CandidateKind as K;
     match kind {
@@ -308,6 +289,8 @@ fn group(kind: sweeploom_core::CandidateKind) -> usize {
 mod ops;
 #[path = "review_row.rs"]
 mod row;
+#[path = "review_strip.rs"]
+mod strip;
 #[cfg(test)]
 #[path = "review_tests.rs"]
 mod tests;

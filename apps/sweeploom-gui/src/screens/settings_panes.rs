@@ -8,8 +8,8 @@ use crate::autostart;
 use crate::prefs::{PowerMode, SCALE_CHOICES, ThemeMode};
 use crate::theme;
 use crate::tray;
-use crate::widgets::fit::Tier;
 use crate::widgets;
+use crate::widgets::fit::Tier;
 
 pub(super) fn appearance(app: &mut SweepLoomApp, ui: &mut egui::Ui, tier: Tier) {
     pane(

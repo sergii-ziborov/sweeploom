@@ -47,7 +47,11 @@ fn runtime_rows(app: &SweepLoomApp, ui: &mut egui::Ui, root: &ProcessSnapshot) {
                 .node_versions
                 .get(&exe)
                 .map(|v| format!("{v} (queried with --version)"))
-                .or_else(|| identity.version_hint.map(|v| format!("{v} (installation path)")))
+                .or_else(|| {
+                    identity
+                        .version_hint
+                        .map(|v| format!("{v} (installation path)"))
+                })
                 .unwrap_or_else(|| "unavailable / checking".into());
             let text = format!("{} · {version}", exe.display());
             rows.push(("Node", text.clone(), text));
@@ -65,8 +69,13 @@ fn runtime_rows(app: &SweepLoomApp, ui: &mut egui::Ui, root: &ProcessSnapshot) {
                 [72.0, 18.0],
                 egui::Label::new(RichText::new(name).color(theme::muted(ui))),
             );
-            let tip = if tip == text { text.clone() } else { format!("{text}\n{tip}") };
-            ui.add(egui::Label::new(&text).truncate()).on_hover_text(tip);
+            let tip = if tip == text {
+                text.clone()
+            } else {
+                format!("{text}\n{tip}")
+            };
+            ui.add(egui::Label::new(&text).truncate())
+                .on_hover_text(tip);
         });
     }
 }

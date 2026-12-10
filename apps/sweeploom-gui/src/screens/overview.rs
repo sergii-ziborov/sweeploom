@@ -7,8 +7,8 @@ use eframe::egui;
 
 use crate::app::SweepLoomApp;
 use crate::theme;
-use crate::widgets::fit::{self, Tier};
 use crate::widgets::cpu_cores;
+use crate::widgets::fit::{self, Tier};
 
 #[path = "overview_board.rs"]
 mod board;

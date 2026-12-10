@@ -53,33 +53,29 @@ pub(super) fn draw(
     } else {
         None
     };
-    widgets::fit::trailing(
-        ui,
-        0.0,
-        |ui, height| {
-            ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
-            let mut table = columns(widgets::table(ui, "network-grid-v4"), bytes, height)
-                .striped(true)
-                .resizable(true)
-                .sense(egui::Sense::click())
-                .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
-            if let Some(row) = scroll_to {
-                table = table.scroll_to_row(row, None);
-            }
-            let scrolled = table
-                .header(30.0, |mut header| headers(&mut header, sort, bytes))
-                .body(|body| {
-                    body.rows(widgets::TABLE_ROW_TALL, rows.len(), |mut row| {
-                        let Some(item) = order.get(row.index()).and_then(|&index| rows.get(index))
-                        else {
-                            return;
-                        };
-                        fill_row(&mut row, item, picked, bytes, &mut opened);
-                    });
+    widgets::fit::trailing(ui, 0.0, |ui, height| {
+        ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
+        let mut table = columns(widgets::table(ui, "network-grid-v4"), bytes, height)
+            .striped(true)
+            .resizable(true)
+            .sense(egui::Sense::click())
+            .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
+        if let Some(row) = scroll_to {
+            table = table.scroll_to_row(row, None);
+        }
+        let scrolled = table
+            .header(30.0, |mut header| headers(&mut header, sort, bytes))
+            .body(|body| {
+                body.rows(widgets::TABLE_ROW_TALL, rows.len(), |mut row| {
+                    let Some(item) = order.get(row.index()).and_then(|&index| rows.get(index))
+                    else {
+                        return;
+                    };
+                    fill_row(&mut row, item, picked, bytes, &mut opened);
                 });
-            crate::file_icon::note_motion(ui, scrolled.state.offset, scrolled.state.velocity());
-        },
-    );
+            });
+        crate::file_icon::note_motion(ui, scrolled.state.offset, scrolled.state.velocity());
+    });
     opened
 }
 

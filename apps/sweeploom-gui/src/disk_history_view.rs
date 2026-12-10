@@ -1,6 +1,5 @@
 //! Layout of History › Disk scans: saved scans on the left, the selected
-//! measurement and the measurements table on the right. Both lists take the
-//! rest of the page and scroll inside themselves.
+//! measurement and the measurements table on the right, each scrolling inside.
 
 use eframe::egui::{self, RichText};
 use egui_extras::Column;
@@ -12,14 +11,10 @@ use crate::theme;
 use crate::widgets::fit::{self, TABLE_HEAD};
 use crate::widgets::{self, TABLE_ROW, TABLE_ROW_TALL};
 
-/// Width of the saved scans column.
-const SCANS_W: f32 = 280.0;
-/// The selected measurement: three lines of 18 inside a 12 pt frame.
-const DETAIL_H: f32 = 78.0;
-const SWITCH: &str = "disk-history-view";
+const SCANS_W: f32 = 280.0; // Width of the saved scans column.
+const DETAIL_H: f32 = 78.0; // Three lines of 18 in a 12 pt frame.
 
-/// What a click asked for.
-#[derive(Default)]
+#[derive(Default)] // What a click asked for.
 struct Picked {
     scan: Option<usize>,
     series: Option<(Source, std::path::PathBuf)>,
@@ -64,7 +59,7 @@ fn two_columns(app: &SweepLoomApp, ui: &mut egui::Ui, height: f32, picked: &mut 
 }
 
 fn one_column(app: &SweepLoomApp, ui: &mut egui::Ui, height: f32, picked: &mut Picked) {
-    let key = egui::Id::new(SWITCH);
+    let key = egui::Id::new("disk-history-view");
     let mut shown = ui.data(|data| data.get_temp::<usize>(key)).unwrap_or(0);
     ui.spacing_mut().item_spacing.y = 0.0;
     widgets::row(ui, 28.0, |ui| {
@@ -114,7 +109,10 @@ fn scans(app: &SweepLoomApp, ui: &mut egui::Ui) -> Option<usize> {
                     return;
                 };
                 row.col(|ui| scan_cell(ui, saved));
-                if widgets::pointer(row.response()).on_hover_text("Open in Explorer").clicked() {
+                if widgets::pointer(row.response())
+                    .on_hover_text("Open in Explorer")
+                    .clicked()
+                {
                     open = Some(index);
                 }
             });
@@ -131,14 +129,23 @@ fn scan_cell(ui: &mut egui::Ui, saved: &scan_history::SavedScan) {
         format_bytes(report.tree.disk_bytes()),
         if partial { " · partial" } else { "" }
     );
-    widgets::two_line(ui, RichText::new(title).strong(), &report.root.display().to_string());
+    widgets::two_line(
+        ui,
+        RichText::new(title).strong(),
+        &report.root.display().to_string(),
+    );
 }
 
 /// The selected measurement in three lines, or a hint when none is chosen.
 fn detail(app: &SweepLoomApp, ui: &mut egui::Ui) {
-    let selected = app.disk_history_selected.as_ref().and_then(|(source, path)| {
-        app.scan_history.get(*source, path).map(|series| (*source, path, series))
-    });
+    let selected = app
+        .disk_history_selected
+        .as_ref()
+        .and_then(|(source, path)| {
+            app.scan_history
+                .get(*source, path)
+                .map(|series| (*source, path, series))
+        });
     widgets::panel_frame(ui).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.set_height(DETAIL_H - 24.0);
@@ -193,23 +200,36 @@ fn samples_line(ui: &mut egui::Ui, series: &scan_history::Series) {
                 "{} · {}{}",
                 scan_history::timestamp(point.at),
                 format_bytes(point.usage.bytes),
-                if point.usage.complete { "" } else { " · partial" }
+                if point.usage.complete {
+                    ""
+                } else {
+                    " · partial"
+                }
             )
         })
         .collect();
     let label = RichText::new(text).size(12.5).color(theme::muted(ui));
-    ui.add(egui::Label::new(label).truncate()).on_hover_text(list.join("\n"));
+    ui.add(egui::Label::new(label).truncate())
+        .on_hover_text(list.join("\n"));
 }
 
 /// Every measured path, biggest changes first. Returns a clicked row.
-fn measurements(app: &SweepLoomApp, ui: &mut egui::Ui, body: f32) -> Option<(Source, std::path::PathBuf)> {
+fn measurements(
+    app: &SweepLoomApp,
+    ui: &mut egui::Ui,
+    body: f32,
+) -> Option<(Source, std::path::PathBuf)> {
     let filter = app.disk_history_filter.to_lowercase();
     let mut order: Vec<_> = app
         .scan_history
         .series()
         .iter()
         .filter(|series| {
-            series.path.to_string_lossy().to_lowercase().contains(&filter)
+            series
+                .path
+                .to_string_lossy()
+                .to_lowercase()
+                .contains(&filter)
                 || series.source.label().to_lowercase().contains(&filter)
         })
         .collect();
@@ -258,7 +278,8 @@ fn measurements(app: &SweepLoomApp, ui: &mut egui::Ui, body: f32) -> Option<(Sou
                     ui.label(RichText::new(series.source.label()).color(theme::muted(ui)));
                 });
                 row.col(|ui| {
-                    let text = crate::format::format_bytes_bound(point.usage.bytes, point.usage.complete);
+                    let text =
+                        crate::format::format_bytes_bound(point.usage.bytes, point.usage.complete);
                     ui.label(text);
                 });
                 row.col(|ui| {
