@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::rekey::{FAIL_AFTER, open_sealed};
+use super::rekey::{FAIL_AFTER, OUTBOX_ROOT, open_sealed};
 use super::tests::scratch_vault;
 use super::*;
 use crate::crypto::KdfParams;
@@ -83,6 +83,39 @@ fn a_new_key_locks_out_the_old_key_everywhere() {
     let paths = ["notes".to_owned()];
     let same = crate::sync_repo(&folder, &new, "work", &repo, &paths, head.as_deref()).unwrap();
     assert_eq!(same.action, "same");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_new_key_also_reseals_waiting_outboxes() {
+    let (root, folder, dek) = scratch_vault("outbox");
+    let (repo, head) = with_pins(&root, &folder, &dek);
+    std::fs::write(repo.join("notes/a.txt"), b"pin-a-two").unwrap();
+    let boxes = root.join("app").join("vault-outbox");
+    let outbox = boxes.join("work.bin");
+    let paths = ["notes".to_owned()];
+    crate::enqueue(&outbox, &dek, "work", &repo, &paths, head.as_deref()).unwrap();
+    let foreign = boxes.join("other.bin");
+    std::fs::write(&foreign, [7_u8; 64]).unwrap();
+    OUTBOX_ROOT.with(|cell| *cell.borrow_mut() = Some(root.join("app")));
+    let done = change_passphrase(&folder, &dek, "new-pass-ok", KdfParams::FAST, true);
+    OUTBOX_ROOT.with(|cell| *cell.borrow_mut() = None);
+    let new = done.unwrap().new_dek.expect("new key");
+    assert!(open_sealed(&outbox, &dek).is_err());
+    assert_eq!(std::fs::read(&foreign).unwrap(), [7_u8; 64]);
+    let saved = std::fs::read_dir(&folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.is_dir()
+                && path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with("pre-rekey-"))
+        })
+        .expect("pre-rekey directory");
+    assert!(open_sealed(&saved.join("outbox").join("work.bin"), &dek).is_ok());
+    let drained = crate::drain_outbox(&folder, &new, &outbox).unwrap();
+    assert_eq!(drained.expect("outbox drains").action, "push");
     let _ = std::fs::remove_dir_all(root);
 }
 

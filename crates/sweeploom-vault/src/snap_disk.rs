@@ -96,6 +96,39 @@ pub(super) fn enqueue(
     })
 }
 
+/// Re-seal an outbox and every file in it from `old` to `new` (key rotation).
+pub(crate) fn reseal_outbox(outbox: &Path, old: &Dek, new: &Dek) -> Result<()> {
+    let mut boxed: Outbox = open_json(outbox, old, "outbox")?;
+    for file in &mut boxed.files {
+        let plain = open_out_file(file, old)?;
+        let (nonce, body) = crypto::seal(new.as_bytes(), &plain)?;
+        file.nonce = crypto::hex_encode(&nonce);
+        file.body = crypto::hex_encode(&body);
+    }
+    let plain = zeroize::Zeroizing::new(
+        serde_json::to_vec(&boxed).map_err(|error| Error::Bad(error.to_string()))?,
+    );
+    write_sealed(outbox, new, &plain)
+}
+
+/// The outbox and every file in it open with `dek`.
+pub(crate) fn outbox_opens(outbox: &Path, dek: &Dek) -> Result<()> {
+    let boxed: Outbox = open_json(outbox, dek, "outbox")?;
+    for file in &boxed.files {
+        open_out_file(file, dek)?;
+    }
+    Ok(())
+}
+
+fn open_out_file(file: &OutFile, dek: &Dek) -> Result<zeroize::Zeroizing<Vec<u8>>> {
+    crypto::open(
+        dek.as_bytes(),
+        &crypto::hex_decode(&file.nonce)?,
+        &crypto::hex_decode(&file.body)?,
+    )
+    .map_err(|_| Error::Bad("outbox".to_owned()))
+}
+
 pub(super) fn drain_outbox(folder: &Path, dek: &Dek, outbox: &Path) -> Result<Option<SyncReport>> {
     if !outbox.is_file() {
         return Ok(None);
@@ -109,12 +142,7 @@ pub(super) fn drain_outbox(folder: &Path, dek: &Dek, outbox: &Path) -> Result<Op
     let mut stored = Vec::new();
     let mut paths = Vec::new();
     for file in boxed.files {
-        let plain = crypto::open(
-            dek.as_bytes(),
-            &crypto::hex_decode(&file.nonce)?,
-            &crypto::hex_decode(&file.body)?,
-        )
-        .map_err(|_| Error::Bad("outbox".to_owned()))?;
+        let plain = open_out_file(&file, dek)?;
         if snap_tree::digest(&plain) != file.sha256 {
             return Err(Error::Bad("outbox".to_owned()));
         }

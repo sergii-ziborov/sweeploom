@@ -12,6 +12,7 @@ use crate::{Error, Result};
 mod disk;
 
 use disk::{BlobFile, Index, PinRow, Stored};
+pub(crate) use disk::{outbox_opens, reseal_outbox};
 
 /// What one pin did.
 #[derive(Clone, Debug, PartialEq, Eq)]

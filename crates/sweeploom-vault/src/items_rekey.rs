@@ -6,13 +6,14 @@ use std::path::{Path, PathBuf};
 use super::Rotated;
 use crate::crypto::{self, KdfParams};
 use crate::files;
+use crate::snap;
 use crate::store::body::{self, FileBody};
 use crate::store::body_v2::{self, Parsed};
 use crate::store::{Dek, vault_file, write};
 use crate::{Error, Result};
 
 #[cfg(test)]
-pub(crate) use hook::FAIL_AFTER;
+pub(crate) use hook::{FAIL_AFTER, OUTBOX_ROOT};
 
 pub(super) fn change(
     folder: &Path,
@@ -72,11 +73,10 @@ fn rotate_key(
     backup: &Path,
     stamp: &str,
 ) -> Result<Dek> {
-    let pins = pins_files(folder)?;
     let saved = folder.join(format!("pre-rekey-{stamp}"));
-    for path in &pins {
-        let to = saved.join(path.strip_prefix(folder).unwrap_or(path));
-        write::copy_private(path, &to)?;
+    let pins = sealed_files(folder, old, &saved)?;
+    for one in &pins {
+        write::copy_private(&one.path, &one.copy)?;
     }
     let new = Dek::from_bytes(body::random_key());
     let result = rewrite(
@@ -85,10 +85,69 @@ fn rotate_key(
     match result.and_then(|()| verify(folder, &new, &pins)) {
         Ok(()) => Ok(new),
         Err(error) => {
-            restore(folder, backup, &saved, &pins)?;
+            restore(folder, backup, &pins)?;
             Err(error)
         }
     }
+}
+
+/// A file sealed with the data key, and where its pre-rekey copy goes.
+struct Sealed {
+    path: PathBuf,
+    copy: PathBuf,
+    /// A pins outbox: its files are sealed inside it too.
+    outbox: bool,
+}
+
+/// The pins index and blobs in the vault folder, plus the pins outboxes in app data
+/// (snapshots waiting for the folder) that the old key opens.
+fn sealed_files(folder: &Path, old: &Dek, saved: &Path) -> Result<Vec<Sealed>> {
+    let mut out: Vec<Sealed> = pins_files(folder)?
+        .into_iter()
+        .map(|path| Sealed {
+            copy: saved.join(path.strip_prefix(folder).unwrap_or(&path)),
+            path,
+            outbox: false,
+        })
+        .collect();
+    for path in outbox_files(old) {
+        let name = path.file_name().unwrap_or_default().to_owned();
+        out.push(Sealed {
+            copy: saved.join("outbox").join(name),
+            path,
+            outbox: true,
+        });
+    }
+    Ok(out)
+}
+
+/// `<app data>/vault-outbox/*.bin` that `old` opens; outboxes of another vault stay as they are.
+fn outbox_files(old: &Dek) -> Vec<PathBuf> {
+    let Some(root) = app_root() else {
+        return Vec::new();
+    };
+    let Ok(listing) = std::fs::read_dir(root.join("vault-outbox")) else {
+        return Vec::new();
+    };
+    let mut out: Vec<PathBuf> = listing
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension().is_some_and(|ext| ext == "bin")
+                && path.is_file()
+                && snap::outbox_opens(path, old).is_ok()
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// App data of this process. Tests see only the directory they set, never the real one.
+fn app_root() -> Option<PathBuf> {
+    #[cfg(test)]
+    return hook::OUTBOX_ROOT.with(|cell| cell.borrow().clone());
+    #[cfg(not(test))]
+    Some(crate::session::Layout::current().root)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -100,19 +159,23 @@ fn rewrite(
     new: &Dek,
     passphrase: &str,
     params: KdfParams,
-    pins: &[PathBuf],
+    pins: &[Sealed],
 ) -> Result<()> {
-    for (done, path) in pins.iter().enumerate() {
+    for (done, one) in pins.iter().enumerate() {
         #[cfg(test)]
         if FAIL_AFTER.with(std::cell::Cell::get) == Some(done) {
             return Err(Error::Bad("injected failure".to_owned()));
         }
         let _ = done;
-        let plain = open_sealed(path, old)?;
+        if one.outbox {
+            snap::reseal_outbox(&one.path, old, new)?;
+            continue;
+        }
+        let plain = open_sealed(&one.path, old)?;
         let (nonce, body) = crypto::seal(new.as_bytes(), &plain)?;
         let mut bytes = nonce;
         bytes.extend(body);
-        files::replace(path, &bytes)?;
+        files::replace(&one.path, &bytes)?;
     }
     let base = file.revision;
     if file.version < body::VERSION || parsed.schema < body_v2::SCHEMA {
@@ -129,19 +192,22 @@ fn rewrite(
     write::commit(folder, base, file)
 }
 
-fn verify(folder: &Path, new: &Dek, pins: &[PathBuf]) -> Result<()> {
+fn verify(folder: &Path, new: &Dek, pins: &[Sealed]) -> Result<()> {
     write::open_body(&body::read_file(folder)?, new)?;
-    for path in pins {
-        open_sealed(path, new)?;
+    for one in pins {
+        if one.outbox {
+            snap::outbox_opens(&one.path, new)?;
+        } else {
+            open_sealed(&one.path, new)?;
+        }
     }
     Ok(())
 }
 
-fn restore(folder: &Path, backup: &Path, saved: &Path, pins: &[PathBuf]) -> Result<()> {
+fn restore(folder: &Path, backup: &Path, pins: &[Sealed]) -> Result<()> {
     write::copy_private(backup, &vault_file(folder))?;
-    for path in pins {
-        let from = saved.join(path.strip_prefix(folder).unwrap_or(path));
-        write::copy_private(&from, path)?;
+    for one in pins {
+        write::copy_private(&one.copy, &one.path)?;
     }
     Ok(())
 }
@@ -182,10 +248,13 @@ pub(crate) fn open_sealed(path: &Path, dek: &Dek) -> Result<zeroize::Zeroizing<V
 #[cfg(test)]
 mod hook {
     #![allow(clippy::missing_const_for_thread_local)]
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
+    use std::path::PathBuf;
 
     thread_local! {
         /// Tests: fail step 2 after re-sealing this many pins files.
         pub(crate) static FAIL_AFTER: Cell<Option<usize>> = const { Cell::new(None) };
+        /// Tests: the app data whose outboxes a rotation re-seals (none by default).
+        pub(crate) static OUTBOX_ROOT: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
     }
 }
