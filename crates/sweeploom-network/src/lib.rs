@@ -10,6 +10,10 @@ use sweeploom_platform::NetworkCapability;
 
 pub use localtime::local_utc_offset_secs;
 pub use names::{NameSource, name_source};
+pub use ports::{
+    Assessment, Exposure, Firewall, FirewallVerdict, LinuxFirewall, Listener, MacFirewall,
+    MacState, Scope, WinPolicy, assess, firewall, is_admin_port, known_port_name, scope_of,
+};
 pub use services::{hosted_services, service_label};
 
 /// Operator of a published address range, when SweepLoom knows it. Reads a
@@ -257,6 +261,7 @@ mod names_unix;
 mod names_win;
 mod nets;
 mod peers;
+mod ports;
 mod services;
 #[cfg(windows)]
 mod services_win;
