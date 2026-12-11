@@ -31,6 +31,7 @@ sweeploom-session = { workspace = true }
 sweeploom-storage = { workspace = true }
 sweeploom-network = { workspace = true }
 sweeploom-procio = { workspace = true }
+sweeploom-tabs = { workspace = true }
 sweeploom-osv = { workspace = true }
 sweeploom-dev = { workspace = true }
 sweeploom-exec = { workspace = true }

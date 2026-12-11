@@ -7,6 +7,7 @@ members = [
     "crates/sweeploom-session",
     "crates/sweeploom-network",
     "crates/sweeploom-procio",
+    "crates/sweeploom-tabs",
     "crates/sweeploom-osv",
     "crates/sweeploom-storage",
     "crates/sweeploom-rules",
@@ -41,6 +42,7 @@ sweeploom-process = { path = "crates/sweeploom-process", version = "0.1.0" }
 sweeploom-session = { path = "crates/sweeploom-session", version = "0.1.0" }
 sweeploom-network = { path = "crates/sweeploom-network", version = "0.1.0" }
 sweeploom-procio = { path = "crates/sweeploom-procio", version = "0.1.0" }
+sweeploom-tabs = { path = "crates/sweeploom-tabs", version = "0.1.0" }
 sweeploom-osv = { path = "crates/sweeploom-osv", version = "0.1.0" }
 sweeploom-storage = { path = "crates/sweeploom-storage", version = "0.1.0" }
 sweeploom-rules = { path = "crates/sweeploom-rules", version = "0.1.0" }
