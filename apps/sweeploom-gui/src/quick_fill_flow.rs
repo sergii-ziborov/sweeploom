@@ -49,17 +49,24 @@ impl SweepLoomApp {
         if cfg!(target_os = "macos") {
             return;
         }
-        if self.hidden && self.prefs.tray_meter {
-            // The meter owns the tooltip while hidden. Write ours back on show.
-            self.quick_fill.tip = None;
-            return;
-        }
+        // The composer joins the meter, Watch and the hotkey, so nothing overwrites this part.
         if self.quick_fill.tip.as_ref() == Some(&label) {
             return;
         }
         self.tray_parts.set_fill_hotkey(label.clone());
         crate::app_tray::publish(self);
         self.quick_fill.tip = Some(label);
+    }
+
+    /// The tray panel's and the tray menu's Quick Fill: open the picker with no target window, so
+    /// it lists logins to copy. The tray click took the foreground, so typing into another
+    /// window is not offered; the picker says so.
+    pub(crate) fn quick_fill_copy_mode(&mut self, ctx: &egui::Context) {
+        if !available() || !self.prefs.quick_fill || self.quick_fill.job.is_some() {
+            return;
+        }
+        self.quick_fill.open_copy_mode();
+        ctx.request_repaint();
     }
 
     fn quick_fill_press(&mut self, ctx: &egui::Context, window: Option<Window>) {
@@ -229,5 +236,20 @@ impl SweepLoomApp {
                 }
             }
         }
+    }
+}
+
+impl crate::quick_fill::QuickFill {
+    /// Open the picker in copy mode: no captured window, so it lists logins to copy and never
+    /// types. Reopens the picker that is already there.
+    pub(crate) fn open_copy_mode(&mut self) {
+        if let Some(picker) = self.picker.as_mut() {
+            picker.refocus();
+            picker.open = true;
+            return;
+        }
+        let mut picker = Picker::new(None, None);
+        picker.load();
+        self.picker = Some(picker);
     }
 }
