@@ -15,6 +15,7 @@ pub use ports::{
     MacState, Scope, WinPolicy, assess, firewall, is_admin_port, known_port_name, scope_of,
 };
 pub use services::{hosted_services, service_label};
+pub use stop_access::{StopAccess, stop_access};
 
 /// Operator of a published address range, when SweepLoom knows it. Reads a
 /// built-in table only; nothing is looked up online.
@@ -265,6 +266,7 @@ mod ports;
 mod services;
 #[cfg(windows)]
 mod services_win;
+mod stop_access;
 
 #[cfg(test)]
 mod lib_tests;
