@@ -6,27 +6,27 @@ use super::RuleText;
 pub(super) fn text(id: &str) -> Option<RuleText> {
     let text = match id {
         "app.spike" => RuleText {
-            severity: "Low; Medium or High when a shape (ransomware-like writes, upload, document reads) or a removable or new program adds to it",
+            severity: "Low to High",
             cannot_see: "Bursts shorter than a sample, network bytes without admin rights (Windows) or at all (macOS, Linux), and renames",
             actions: "Snooze this app for an hour, relearn its normal, or mute the rule for it",
         },
         "app.trend" => RuleText {
-            severity: "Low; Medium for a removable or new program",
+            severity: "Low to Medium",
             cannot_see: "Climbs slower than five minutes, and the same blind spots as app.spike",
             actions: "Snooze or mute; the warning clears itself when the climb stops",
         },
         "app.usb_exec" => RuleText {
-            severity: "Medium; High for a script from the drive, a bad signature or right after plugging in; Low for a signed portable app",
+            severity: "Low to High",
             cannot_see: "Programs that copied themselves off the drive first, and the drive's serial on macOS",
             actions: "Inspect the process, reveal the file, or mute this program",
         },
         "file.usb_bulk" => RuleText {
-            severity: "Medium; High when the reader also uploads",
+            severity: "Medium to High",
             cannot_see: "File names (only counts), and reads by programs that close files between samples",
             actions: "Inspect the process, or mute the rule for it",
         },
         "net.wifi_deauth" => RuleText {
-            severity: "Medium for repeated drops or disconnect frames; High for rejected forged frames, a flood or a weaker twin network; Low for a network without frame protection",
+            severity: "Low to High",
             cannot_see: "Windows: who ended the connection and the 802.11 reason. macOS: reasons unless the system log is readable. Frames for other computers unless a Linux monitor interface exists",
             actions: "Open Wi-Fi settings, copy the report, dismiss, or mute the rule for this network",
         },

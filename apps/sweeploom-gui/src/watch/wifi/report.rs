@@ -73,12 +73,12 @@ fn title(f: &Fired, ssid: &str) -> String {
         Shape::Drops => format!("Wi-Fi '{ssid}' dropped {n} times in {m} min with a good signal"),
         Shape::Twin => match f.security {
             Some((before, after)) if before != after => format!(
-                "After a forced disconnect this computer joined '{ssid}' with weaker security ({} \u{2192} {})",
+                "After a forced disconnect this computer joined '{ssid}' with weaker security ({} to {})",
                 security_text(before),
                 security_text(after)
             ),
             Some(_) => format!(
-                "After a forced disconnect this computer joined '{ssid}' with weaker security (frame protection Required \u{2192} Off)"
+                "After a forced disconnect this computer joined '{ssid}' with weaker security (frame protection Required to Off)"
             ),
             None => format!(
                 "After a forced disconnect this computer joined '{ssid}' through an access point it never used before"
@@ -161,7 +161,7 @@ pub(super) fn card_lines(facts: &WifiFacts) -> Vec<String> {
     let word = |s: Option<Security>| s.map_or("not reported", security_text);
     let security = match facts.security_after {
         Some(after) => format!(
-            "{} \u{2192} {}",
+            "{} to {}",
             word(facts.security_before),
             security_text(after)
         ),
@@ -223,7 +223,7 @@ pub(super) fn report(f: &Fired, judge: &Judge) -> (Finding, WifiFacts) {
     lines.extend(card_lines(&facts));
     let target = format!("{shown}#{}", f.shape.id());
     let mut finding = Finding::unknown(RULE, f.severity, target, title(f, &shown))
-        .evidence(crate::watch::memory::ms(f.at).to_string(), lines.join("; "));
+        .evidence(crate::watch::memory::ms(f.at).to_string(), joined(&lines));
     finding.actor = Actor {
         name: format!("Wi-Fi '{shown}'"),
         exe: None,
@@ -234,4 +234,16 @@ pub(super) fn report(f: &Fired, judge: &Judge) -> (Finding, WifiFacts) {
         finding = finding.blind(line);
     }
     (finding, facts)
+}
+
+/// Sentences follow each other; short facts are separated by `; `.
+fn joined(lines: &[String]) -> String {
+    let mut out = String::new();
+    for line in lines {
+        if !out.is_empty() {
+            out.push_str(if out.ends_with('.') { " " } else { "; " });
+        }
+        out.push_str(line);
+    }
+    out
 }

@@ -75,11 +75,7 @@ pub(super) fn rows(f: &WifiFacts) -> Vec<(&'static str, String)> {
     }
     let sec = |s: Option<_>| s.map_or("not reported", security_text);
     let security = match f.security_after {
-        Some(after) => format!(
-            "{} \u{2192} {}",
-            sec(f.security_before),
-            security_text(after)
-        ),
+        Some(after) => format!("{} to {}", sec(f.security_before), security_text(after)),
         None => sec(f.security_before).to_owned(),
     };
     out.push((
@@ -164,7 +160,7 @@ mod tests {
         assert_eq!(rows[1].1, "02:00:00:00:00:01 (locally administered)");
         assert_eq!(
             rows[3].1,
-            "WPA3-Personal \u{2192} WPA2-Personal; PMF Off (our association request)"
+            "WPA3-Personal to WPA2-Personal; PMF Off (our association request)"
         );
         assert_eq!(rows.len(), 5);
         let d = DisconnectFact {
