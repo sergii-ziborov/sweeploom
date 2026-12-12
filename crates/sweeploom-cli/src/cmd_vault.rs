@@ -8,6 +8,8 @@ use sweeploom_vault::{Layout, create, items, put_token, unlock};
 mod login;
 #[path = "cmd_vault_prf.rs"]
 mod prf;
+#[path = "cmd_vault_seal.rs"]
+pub(crate) mod seal;
 #[path = "cmd_vault_sync.rs"]
 mod sync;
 
@@ -20,7 +22,7 @@ pub fn run(args: impl Iterator<Item = String>) {
         Some("put-token") => put(args.get(1)),
         Some("login-put") => login::put(&args[1..]),
         Some("rm") => login::rm(args.get(1)),
-        Some("items") => list_items(),
+        Some("items" | "list") => list_items(),
         Some("pending") => list_pending(),
         Some("approve") => decide(args.get(1), true),
         Some("deny") => decide(args.get(1), false),
@@ -46,7 +48,7 @@ usage:
   sweeploom vault put-token <name>
   sweeploom vault login-put <name> <username> [target...]
   sweeploom vault rm <name>
-  sweeploom vault items
+  sweeploom vault list
   sweeploom vault pending
   sweeploom vault approve <id>
   sweeploom vault deny <id>
@@ -81,8 +83,7 @@ fn unlock_cmd(folder: Option<&String>) -> sweeploom_vault::Result<()> {
         })?,
     };
     let dek = unlock(&folder, &read_passphrase())?;
-    layout.save_folder(&folder)?;
-    layout.save_session(&folder, &dek)?;
+    seal::save_session(&folder, &dek)?;
     println!("vault unlocked");
     Ok(())
 }
@@ -104,10 +105,8 @@ fn put(name: Option<&String>) -> sweeploom_vault::Result<()> {
 fn list_items() -> sweeploom_vault::Result<()> {
     let (folder, dek) = open_session()?;
     for item in items(&folder, &dek)? {
-        match item.rp_id {
-            Some(rp) => println!("{}\t{}\t{rp}", item.name, item.kind),
-            None => println!("{}\t{}", item.name, item.kind),
-        }
+        let title = item.title.as_deref().unwrap_or_default();
+        println!("{}  {}  {title}", item.name, item.kind);
     }
     Ok(())
 }
@@ -133,9 +132,7 @@ fn decide(id: Option<&String>, allow: bool) -> sweeploom_vault::Result<()> {
 }
 
 pub(super) fn open_session() -> sweeploom_vault::Result<(PathBuf, sweeploom_vault::Dek)> {
-    Layout::current()
-        .load_session()?
-        .ok_or(sweeploom_vault::Error::Locked)
+    seal::open_session()
 }
 
 fn folder_arg(folder: Option<&String>) -> sweeploom_vault::Result<PathBuf> {

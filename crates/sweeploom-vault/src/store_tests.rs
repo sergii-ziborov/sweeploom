@@ -3,7 +3,9 @@ use std::time::Duration;
 use super::*;
 use crate::consent;
 use crate::crypto::KdfParams;
+use crate::items::Category;
 use crate::session::Layout;
+use body_v2::Entry;
 
 fn scratch() -> std::path::PathBuf {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -86,5 +88,103 @@ fn session_reopens_the_same_folder() {
     );
     layout.clear_session().unwrap();
     assert!(layout.load_session().unwrap().is_none());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn two_writers_without_the_process_mutex_lose_nothing() {
+    let root = scratch();
+    let folder = root.join("vault");
+    create_with(&folder, "test-pass-ok", KdfParams::FAST).unwrap();
+    let dek = unlock(&folder, "test-pass-ok").unwrap();
+    std::thread::scope(|scope| {
+        for side in ["a", "b"] {
+            let (folder, dek) = (&folder, &dek);
+            scope.spawn(move || {
+                for n in 0..10 {
+                    let name = format!("{side}-{n}");
+                    let mut tries = 0;
+                    loop {
+                        let made = write::mutate_shared(folder, dek, |entries| {
+                            let mut item = body_v2::blank(&name, &name, Category::Note, 1);
+                            item.favorite = true;
+                            entries.push(Entry {
+                                item,
+                                passkey: None,
+                            });
+                            Ok(())
+                        });
+                        match made {
+                            Ok(_) => break,
+                            Err(Error::Changed) if tries < 5 => tries += 1,
+                            Err(error) => panic!("{error}"),
+                        }
+                    }
+                }
+            });
+        }
+    });
+    assert_eq!(items(&folder, &dek).unwrap().len(), 20);
+    assert_eq!(body::read_file(&folder).unwrap().revision, 20);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_moved_revision_refuses_the_write_and_a_held_lock_is_busy() {
+    let root = scratch();
+    let folder = root.join("vault");
+    create_with(&folder, "test-pass-ok", KdfParams::FAST).unwrap();
+    let dek = unlock(&folder, "test-pass-ok").unwrap();
+    let mut stale = body::read_file(&folder).unwrap();
+    let base = stale.revision;
+    put_token(&folder, &dek, "openai", "sk").unwrap();
+    assert!(matches!(
+        write::commit(&folder, base, &mut stale),
+        Err(Error::Changed)
+    ));
+    assert_eq!(
+        token(&folder, &dek, "openai").unwrap(),
+        "sk",
+        "nothing was written"
+    );
+    let held = lock::acquire(&folder).unwrap();
+    let started = std::time::Instant::now();
+    assert!(matches!(
+        put_token(&folder, &dek, "late", "x"),
+        Err(Error::Busy)
+    ));
+    assert!(started.elapsed() >= lock::BUDGET);
+    drop(held);
+    put_token(&folder, &dek, "late", "x").unwrap();
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn file_checks_tell_good_damaged_and_foreign_files_apart() {
+    let root = scratch();
+    let folder = root.join("vault");
+    create_with(&folder, "test-pass-ok", KdfParams::FAST).unwrap();
+    let dek = unlock(&folder, "test-pass-ok").unwrap();
+    put_token(&folder, &dek, "openai", "sk").unwrap();
+    let good = std::fs::read(vault_file(&folder)).unwrap();
+    assert!(crate::check_structure(&good).is_ok());
+    assert!(crate::verify_opens_bytes(&good, &dek).is_ok());
+    assert!(crate::verify_opens_bytes(&good, &Dek::from_bytes([9; 32])).is_err());
+    let truncated = &good[..good.len() / 2];
+    assert!(crate::check_structure(truncated).is_err());
+    assert!(crate::verify_opens_bytes(truncated, &dek).is_err());
+    let text = String::from_utf8(good.clone()).unwrap();
+    let body = body::read_file(&folder).unwrap().body;
+    let flipped_char = if body.starts_with('0') { "1" } else { "0" };
+    let flipped = text.replacen(&body, &format!("{flipped_char}{}", &body[1..]), 1);
+    assert!(
+        crate::check_structure(flipped.as_bytes()).is_ok(),
+        "lengths still fine"
+    );
+    assert!(crate::verify_opens_bytes(flipped.as_bytes(), &dek).is_err());
+    let short_nonce = text.replacen("\"body_nonce\": \"", "\"body_nonce\": \"00", 1);
+    assert!(crate::check_structure(short_nonce.as_bytes()).is_err());
+    assert!(crate::check_structure(b"{\"hello\":\"world\"}").is_err());
+    assert!(crate::check_structure(b"PK\x03\x04 zip").is_err());
     let _ = std::fs::remove_dir_all(root);
 }

@@ -29,8 +29,7 @@ pub(super) fn unlock(folder: Option<&String>) -> sweeploom_vault::Result<()> {
         })?,
     };
     let dek = unlock_platform_prf(&folder)?;
-    layout.save_folder(&folder)?;
-    layout.save_session(&folder, &dek)?;
+    super::seal::save_session(&folder, &dek)?;
     println!("vault unlocked");
     Ok(())
 }

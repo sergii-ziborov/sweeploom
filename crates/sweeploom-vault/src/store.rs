@@ -1,7 +1,6 @@
 //! One JSON file in the chosen folder. Header is KDF data. Body is ciphertext.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -9,10 +8,14 @@ use serde::Serialize;
 use zeroize::Zeroize;
 
 use crate::crypto::{self, KdfParams};
+use crate::files;
+use crate::items::{Category, FieldKind};
 use crate::passkey;
 use crate::{Error, Result};
 
-use body::{FileBody, Record, Records, StoredPasskey};
+use body::FileBody;
+use body_v1::StoredPasskey;
+use body_v2::{Entry, blank, field};
 
 /// Data key. Debug output does not print the bytes.
 pub struct Dek([u8; 32]);
@@ -33,12 +36,12 @@ impl Dek {
     }
 }
 
-/// Public row. No token and no private key.
+/// Public row. No secret and no private key.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ItemView {
     /// Stable name inside this vault.
     pub name: String,
-    /// `token`, `login` or `passkey`.
+    /// `token`, `login`, `passkey`, `password`, `note`, `card` or `identity`.
     pub kind: String,
     /// Passkey relying party, when this row is a passkey.
     pub rp_id: Option<String>,
@@ -48,6 +51,15 @@ pub struct ItemView {
     pub credential_id: Option<String>,
     /// COSE public key, base64url.
     pub public_cose: Option<String>,
+    /// Title. MCP tools leave it out unless the person allowed titles.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Category.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<Category>,
+    /// Tags.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
 }
 
 /// Public half of a passkey just created.
@@ -67,6 +79,16 @@ pub struct PasskeyCreated {
 
 #[path = "store_body.rs"]
 pub(crate) mod body;
+#[path = "body_v1.rs"]
+pub(crate) mod body_v1;
+#[path = "body_v2.rs"]
+pub(crate) mod body_v2;
+#[path = "store_lock.rs"]
+pub(crate) mod lock;
+#[path = "store_write.rs"]
+pub(crate) mod write;
+
+pub(crate) use write::{load, mutate};
 
 /// Path of the vault file inside `folder`.
 #[must_use]
@@ -79,45 +101,42 @@ pub fn create(folder: &Path, passphrase: &str) -> Result<()> {
     create_with(folder, passphrase, KdfParams::PRODUCTION)
 }
 
-/// Create a vault. `params` is stored in the file and used on unlock.
+/// Create a vault (format 2). `params` is stored in the file and used on unlock.
 pub fn create_with(folder: &Path, passphrase: &str, params: KdfParams) -> Result<()> {
     body::check_passphrase(passphrase)?;
     std::fs::create_dir_all(folder)?;
+    let _lock = lock::acquire(folder)?;
     let path = vault_file(folder);
     if path.exists() {
         return Err(Error::Bad("vault already exists".to_owned()));
     }
-    let salt = crypto::random(16);
-    let wrapping = crypto::derive(passphrase, &salt, params)?;
     let dek = Dek::from_bytes(body::random_key());
-    let (dek_nonce, dek_wrapped) = crypto::seal(&wrapping, dek.as_bytes())?;
-    let (body_nonce, sealed) = crypto::seal(dek.as_bytes(), b"{\"items\":[]}")?;
+    let plain = body_v2::encode(&[])?;
     body::write_file(
         &path,
-        &FileBody {
-            version: 1,
-            memory_kib: params.memory_kib,
-            iterations: params.iterations,
-            lanes: params.lanes,
-            salt: crypto::hex_encode(&salt),
-            dek_nonce: crypto::hex_encode(&dek_nonce),
-            dek: crypto::hex_encode(&dek_wrapped),
-            body_nonce: crypto::hex_encode(&body_nonce),
-            body: crypto::hex_encode(&sealed),
-            prf: None,
-        },
+        &body::new_file(passphrase, params, dek.as_bytes(), &plain)?,
     )
 }
 
 /// Open the data key. Wrong passphrase and a damaged wrap share one error.
 pub fn unlock(folder: &Path, passphrase: &str) -> Result<Dek> {
     let file = body::read_file(folder)?;
+    let dek = unwrap_with(&file, passphrase)?;
+    write::sweep_tmp(folder);
+    Ok(dek)
+}
+
+pub(crate) fn unwrap_with(file: &FileBody, passphrase: &str) -> Result<Dek> {
     let params = KdfParams {
         memory_kib: file.memory_kib,
         iterations: file.iterations,
         lanes: file.lanes,
     };
-    let wrapping = crypto::derive(passphrase, &crypto::hex_decode(&file.salt)?, params)?;
+    let wrapping = zeroize::Zeroizing::new(crypto::derive(
+        passphrase,
+        &crypto::hex_decode(&file.salt)?,
+        params,
+    )?);
     let plain = crypto::open(
         &wrapping,
         &crypto::hex_decode(&file.dek_nonce)?,
@@ -127,24 +146,25 @@ pub fn unlock(folder: &Path, passphrase: &str) -> Result<Dek> {
     Ok(Dek::from_bytes(bytes))
 }
 
-/// Store a token under `name`.
+/// Store a token under `name` (an API token item).
 pub fn put_token(folder: &Path, dek: &Dek, name: &str, secret: &str) -> Result<()> {
     body::check_name(name)?;
     if secret.is_empty() {
         return Err(Error::Bad("token is empty".to_owned()));
     }
-    mutate(folder, dek, |records| {
-        if records.iter().any(|item| item.name == name) {
-            return Err(Error::Exists);
-        }
-        records.push(Record {
-            name: name.to_owned(),
-            token: Some(secret.to_owned()),
+    let now = files::now_ms();
+    let mut item = blank(name, name, Category::Token, now);
+    item.fields
+        .push(field("secret", "Secret", FieldKind::Secret, secret));
+    item.secret_changed_ms = Some(now);
+    insert(
+        folder,
+        dek,
+        Entry {
+            item,
             passkey: None,
-            login: None,
-        });
-        Ok(())
-    })
+        },
+    )
 }
 
 /// Create a software passkey and store the private key.
@@ -165,107 +185,109 @@ pub fn create_passkey(
         public_cose: body::b64(&material.public_cose),
     };
     let stored = StoredPasskey {
-        rp_id: material.rp_id,
-        user_name: material.user_name,
+        rp_id: material.rp_id.clone(),
+        user_name: material.user_name.clone(),
         user_handle: body::b64(&material.user_handle),
         credential_id: created.credential_id.clone(),
         public_cose: created.public_cose.clone(),
         private_pkcs8: body::b64(&material.private_pkcs8),
     };
-    mutate(folder, dek, |records| {
-        if records.iter().any(|item| item.name == name) {
-            return Err(Error::Exists);
-        }
-        records.push(Record {
-            name: name.to_owned(),
-            token: None,
+    let title = format!("{} ({})", stored.rp_id, stored.user_name);
+    let mut item = blank(name, &title, Category::Passkey, files::now_ms());
+    item.fields = body_v2::passkey_fields(&stored);
+    insert(
+        folder,
+        dek,
+        Entry {
+            item,
             passkey: Some(stored),
-            login: None,
-        });
-        Ok(())
-    })?;
+        },
+    )?;
     Ok(created)
 }
 
-/// Names and public passkey fields.
+fn insert(folder: &Path, dek: &Dek, entry: Entry) -> Result<()> {
+    mutate(folder, dek, |entries| {
+        if entries.iter().any(|one| one.item.name == entry.item.name) {
+            return Err(Error::Exists);
+        }
+        entries.push(entry);
+        Ok(())
+    })
+    .map(|_| ())
+}
+
+/// Names, kinds, titles, tags and public passkey fields. Trashed items are left out.
 pub fn items(folder: &Path, dek: &Dek) -> Result<Vec<ItemView>> {
     Ok(load(folder, dek)?
-        .items
         .into_iter()
-        .map(|item| ItemView {
-            name: item.name,
-            kind: if item.token.is_some() {
-                "token"
-            } else if item.login.is_some() {
-                "login"
-            } else {
-                "passkey"
+        .filter(|entry| entry.item.trashed_ms.is_none())
+        .map(|entry| {
+            let key = entry.passkey.as_ref();
+            let item = &entry.item;
+            ItemView {
+                name: item.name.clone(),
+                kind: kind_name(item.category).to_owned(),
+                rp_id: key.map(|row| row.rp_id.clone()),
+                user_name: key.map(|row| row.user_name.clone()),
+                credential_id: key.map(|row| row.credential_id.clone()),
+                public_cose: key.map(|row| row.public_cose.clone()),
+                title: Some(item.title.clone()),
+                category: Some(item.category),
+                tags: Some(item.tags.clone()),
             }
-            .to_owned(),
-            rp_id: item.passkey.as_ref().map(|row| row.rp_id.clone()),
-            user_name: item.passkey.as_ref().map(|row| row.user_name.clone()),
-            credential_id: item.passkey.as_ref().map(|row| row.credential_id.clone()),
-            public_cose: item.passkey.as_ref().map(|row| row.public_cose.clone()),
         })
         .collect())
 }
 
+pub(crate) fn kind_name(category: Category) -> &'static str {
+    match category {
+        Category::Login => "login",
+        Category::Password => "password",
+        Category::Token => "token",
+        Category::Passkey => "passkey",
+        Category::Note => "note",
+        Category::Card => "card",
+        Category::Identity => "identity",
+    }
+}
+
+/// The live (not trashed) entry `name`.
+pub(crate) fn live(entries: Vec<Entry>, name: &str) -> Result<Entry> {
+    entries
+        .into_iter()
+        .find(|entry| entry.item.name == name && entry.item.trashed_ms.is_none())
+        .ok_or_else(|| Error::Unknown(name.to_owned()))
+}
+
 /// Token bytes for one name.
 pub fn token(folder: &Path, dek: &Dek, name: &str) -> Result<String> {
-    let records = load(folder, dek)?;
-    let item = records
-        .items
-        .into_iter()
-        .find(|item| item.name == name)
-        .ok_or_else(|| Error::Unknown(name.to_owned()))?;
-    item.token.ok_or_else(|| Error::NotToken(name.to_owned()))
+    let entry = live(load(folder, dek)?, name)?;
+    if entry.item.category != Category::Token {
+        return Err(Error::NotToken(name.to_owned()));
+    }
+    entry
+        .item
+        .fields
+        .iter()
+        .find(|one| one.id == "secret")
+        .map(|one| one.value.to_string())
+        .ok_or_else(|| Error::NotToken(name.to_owned()))
 }
 
 /// Sign `message` with the named passkey. Returns a DER ECDSA signature.
 pub fn sign_passkey(folder: &Path, dek: &Dek, name: &str, message: &[u8]) -> Result<Vec<u8>> {
-    let records = load(folder, dek)?;
-    let item = records
-        .items
-        .into_iter()
-        .find(|item| item.name == name)
-        .ok_or_else(|| Error::Unknown(name.to_owned()))?;
-    let passkey = item
+    let entry = live(load(folder, dek)?, name)?;
+    let passkey = entry
         .passkey
+        .as_ref()
         .ok_or_else(|| Error::NotPasskey(name.to_owned()))?;
-    let pkcs8 = URL_SAFE_NO_PAD
-        .decode(passkey.private_pkcs8)
-        .map_err(|error| Error::Bad(error.to_string()))?;
+    let pkcs8 = zeroize::Zeroizing::new(
+        URL_SAFE_NO_PAD
+            .decode(&passkey.private_pkcs8)
+            .map_err(|_| Error::Bad("passkey key".to_owned()))?,
+    );
     passkey::sign(&pkcs8, message)
-}
-
-/// One writer at a time inside this process: the GUI has several workers.
-static BUSY: Mutex<()> = Mutex::new(());
-
-pub(crate) fn mutate(
-    folder: &Path,
-    dek: &Dek,
-    change: impl FnOnce(&mut Vec<Record>) -> Result<()>,
-) -> Result<()> {
-    let _guard = BUSY.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut records = load(folder, dek)?;
-    change(&mut records.items)?;
-    let plain = serde_json::to_vec(&records).map_err(|error| Error::Bad(error.to_string()))?;
-    let (nonce, sealed) = crypto::seal(dek.as_bytes(), &plain)?;
-    let mut file = body::read_file(folder)?;
-    file.body_nonce = crypto::hex_encode(&nonce);
-    file.body = crypto::hex_encode(&sealed);
-    body::write_file(&vault_file(folder), &file)
-}
-
-pub(crate) fn load(folder: &Path, dek: &Dek) -> Result<Records> {
-    let file = body::read_file(folder)?;
-    let plain = crypto::open(
-        dek.as_bytes(),
-        &crypto::hex_decode(&file.body_nonce)?,
-        &crypto::hex_decode(&file.body)?,
-    )
-    .map_err(|_| Error::Bad("vault body".to_owned()))?;
-    serde_json::from_slice(&plain).map_err(|error| Error::Bad(error.to_string()))
 }
 
 #[path = "prf.rs"]

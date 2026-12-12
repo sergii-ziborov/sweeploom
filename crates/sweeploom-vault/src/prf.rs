@@ -11,8 +11,8 @@ use std::path::Path;
 
 use serde::Serialize;
 
+use super::Dek;
 use super::body::{self, PrfSlot};
-use super::{Dek, vault_file};
 use crate::crypto;
 use crate::{Error, Result};
 
@@ -72,16 +72,18 @@ pub fn bind_prf(
     let key: [u8; 32] = output
         .try_into()
         .map_err(|_| Error::Bad("prf output".to_owned()))?;
+    super::write::open_body(&body::read_file(folder)?, dek)?;
     let (nonce, wrapped) = crypto::seal(&key, dek.as_bytes())?;
-    let mut file = body::read_file(folder)?;
-    file.prf = Some(PrfSlot {
-        rp_id: rp_id.to_owned(),
-        credential_id: crypto::hex_encode(credential_id),
-        salt: crypto::hex_encode(salt),
-        dek_nonce: crypto::hex_encode(&nonce),
-        dek: crypto::hex_encode(&wrapped),
-    });
-    body::write_file(&vault_file(folder), &file)
+    super::write::update_header(folder, |file| {
+        file.prf = Some(PrfSlot {
+            rp_id: rp_id.to_owned(),
+            credential_id: crypto::hex_encode(credential_id),
+            salt: crypto::hex_encode(salt),
+            dek_nonce: crypto::hex_encode(&nonce),
+            dek: crypto::hex_encode(&wrapped),
+        });
+        Ok(())
+    })
 }
 
 /// Open the data key with the PRF output from the matching salt.

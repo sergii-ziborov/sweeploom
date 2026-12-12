@@ -1,153 +1,93 @@
-//! On-disk vault header and the encrypted record list.
+//! On-disk vault header. The body is ciphertext; its plaintext formats live in
+//! `body_v1` (read only) and `body_v2`.
 
 use std::path::Path;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use serde::ser::SerializeStruct;
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 
 use crate::crypto;
 use crate::files;
 use crate::{Error, Result};
 
+/// Format this build writes.
+pub(crate) const VERSION: u8 = 2;
+
 #[derive(Serialize, Deserialize)]
-pub(super) struct FileBody {
-    pub(super) version: u8,
-    pub(super) memory_kib: u32,
-    pub(super) iterations: u32,
-    pub(super) lanes: u32,
-    pub(super) salt: String,
-    pub(super) dek_nonce: String,
-    pub(super) dek: String,
-    pub(super) body_nonce: String,
-    pub(super) body: String,
+pub(crate) struct FileBody {
+    pub(crate) version: u8,
+    /// Stable vault id, 16 hex. Absent on version 1 files; regenerated on the next write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) id: Option<String>,
+    /// Bumped by every write; a writer that sees it move refuses to write.
+    #[serde(default)]
+    pub(crate) revision: u64,
+    pub(crate) memory_kib: u32,
+    pub(crate) iterations: u32,
+    pub(crate) lanes: u32,
+    pub(crate) salt: String,
+    pub(crate) dek_nonce: String,
+    pub(crate) dek: String,
+    pub(crate) body_nonce: String,
+    pub(crate) body: String,
     /// Platform-passkey unwrap of the same data key. Absent on older files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) prf: Option<PrfSlot>,
+    pub(crate) prf: Option<PrfSlot>,
+    /// Windows Hello unwraps, one per device.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) hello: Vec<HelloSlot>,
+    /// Header fields of a newer SweepLoom, kept as they are on header-only writes.
+    #[serde(flatten)]
+    pub(crate) extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Public salt and credential id, plus the data key sealed by the PRF output.
 #[derive(Serialize, Deserialize)]
-pub(super) struct PrfSlot {
-    pub(super) rp_id: String,
-    pub(super) credential_id: String,
-    pub(super) salt: String,
-    pub(super) dek_nonce: String,
-    pub(super) dek: String,
+pub(crate) struct PrfSlot {
+    pub(crate) rp_id: String,
+    pub(crate) credential_id: String,
+    pub(crate) salt: String,
+    pub(crate) dek_nonce: String,
+    pub(crate) dek: String,
 }
 
-#[derive(Serialize, Deserialize, Default)]
-pub(crate) struct Records {
-    pub(crate) items: Vec<Record>,
+/// The data key sealed by a key derived from a Windows Hello signature.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct HelloSlot {
+    pub(crate) device: String,
+    pub(crate) key_name: String,
+    /// 64 hex characters.
+    pub(crate) challenge: String,
+    pub(crate) dek_nonce: String,
+    pub(crate) dek: String,
+    pub(crate) created_ms: i64,
 }
 
-#[derive(Deserialize)]
-#[serde(from = "WireRecord")]
-pub(crate) struct Record {
-    pub(crate) name: String,
-    pub(crate) token: Option<String>,
-    pub(crate) passkey: Option<StoredPasskey>,
-    /// Username and password pair. Absent on older files and on other kinds.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) login: Option<StoredLogin>,
-}
-
-/// What a login record carries in the `passkey` slot on disk. A SweepLoom that
-/// predates logins cannot parse it, so it refuses the vault instead of
-/// rewriting the records without their `login` data.
-const LOGIN_GUARD: &str = "login-needs-newer-sweeploom";
-
-#[derive(Deserialize)]
-struct WireRecord {
-    name: String,
-    token: Option<String>,
-    #[serde(default)]
-    passkey: Option<Slot>,
-    #[serde(default)]
-    login: Option<StoredLogin>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Slot {
-    Key(StoredPasskey),
-    Guard(#[allow(dead_code)] String),
-}
-
-impl From<WireRecord> for Record {
-    fn from(wire: WireRecord) -> Self {
-        Self {
-            name: wire.name,
-            token: wire.token,
-            passkey: match wire.passkey {
-                Some(Slot::Key(key)) => Some(key),
-                _ => None,
-            },
-            login: wire.login,
-        }
-    }
-}
-
-impl Serialize for Record {
-    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        let mut out = serializer.serialize_struct("Record", 4)?;
-        out.serialize_field("name", &self.name)?;
-        out.serialize_field("token", &self.token)?;
-        if self.login.is_some() {
-            out.serialize_field("passkey", LOGIN_GUARD)?;
-            out.serialize_field("login", &self.login)?;
-        } else {
-            out.serialize_field("passkey", &self.passkey)?;
-        }
-        out.end()
-    }
-}
-
-/// Stored login. `targets` are match rules, `sequence` is the typing recipe.
-#[derive(Serialize, Deserialize)]
-pub(crate) struct StoredLogin {
-    pub(crate) username: String,
-    pub(crate) password: String,
-    #[serde(default)]
-    pub(crate) targets: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) sequence: Option<String>,
-}
-
-#[derive(Serialize, Deserialize)]
-pub(crate) struct StoredPasskey {
-    pub(super) rp_id: String,
-    pub(super) user_name: String,
-    pub(super) user_handle: String,
-    pub(super) credential_id: String,
-    pub(super) public_cose: String,
-    pub(super) private_pkcs8: String,
-}
-
-impl std::fmt::Debug for StoredLogin {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("StoredLogin")
-            .field("password", &"<redacted>")
-            .finish_non_exhaustive()
-    }
-}
-
-pub(super) fn read_file(folder: &Path) -> Result<FileBody> {
+pub(crate) fn read_file(folder: &Path) -> Result<FileBody> {
     let path = super::vault_file(folder);
     if !path.exists() {
         return Err(Error::Missing);
     }
-    let text = std::fs::read_to_string(path)?;
-    serde_json::from_str(&text).map_err(|error| Error::Bad(error.to_string()))
+    parse(&std::fs::read(path)?)
 }
 
-pub(super) fn write_file(path: &Path, file: &FileBody) -> Result<()> {
+/// Parse header bytes. The header holds no secret, but the message stays generic anyway.
+pub(crate) fn parse(bytes: &[u8]) -> Result<FileBody> {
+    let file: FileBody = serde_json::from_slice(bytes)
+        .map_err(|error| Error::Bad(format!("not a vault file ({})", error.classify_text())))?;
+    if file.version > VERSION {
+        return Err(Error::Newer);
+    }
+    Ok(file)
+}
+
+pub(crate) fn write_file(path: &Path, file: &FileBody) -> Result<()> {
     let text = serde_json::to_vec_pretty(file).map_err(|error| Error::Bad(error.to_string()))?;
     files::replace(path, &text)
 }
 
-pub(super) fn check_passphrase(passphrase: &str) -> Result<()> {
+pub(crate) fn check_passphrase(passphrase: &str) -> Result<()> {
     if passphrase.len() < 8 {
         Err(Error::Bad(
             "passphrase must be at least 8 characters".to_owned(),
@@ -172,13 +112,91 @@ pub(crate) fn check_name(name: &str) -> Result<()> {
     }
 }
 
-pub(super) fn b64(bytes: &[u8]) -> String {
+pub(crate) fn b64(bytes: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
-pub(super) fn random_key() -> [u8; 32] {
+pub(crate) fn random_key() -> [u8; 32] {
     let bytes = crypto::random(32);
     let mut key = [0_u8; 32];
     key.copy_from_slice(&bytes);
     key
+}
+
+/// A fresh 16-hex vault id.
+pub(crate) fn new_id() -> String {
+    crypto::hex_encode(&crypto::random(8))
+}
+
+/// Short, value-free name of a JSON error class.
+trait Classify {
+    fn classify_text(&self) -> &'static str;
+}
+
+impl Classify for serde_json::Error {
+    fn classify_text(&self) -> &'static str {
+        match self.classify() {
+            serde_json::error::Category::Io => "read error",
+            serde_json::error::Category::Syntax => "syntax",
+            serde_json::error::Category::Data => "unexpected field",
+            serde_json::error::Category::Eof => "truncated",
+        }
+    }
+}
+
+/// Seal sizes: XChaCha20 nonce and Poly1305 tag.
+const NONCE: usize = 24;
+const TAG: usize = 16;
+
+/// Header parses, hex decodes, and every nonce, key and tag has its length. No key needed.
+pub(crate) fn check_lengths(file: &FileBody) -> Result<()> {
+    let bad = || Error::Bad("vault file is damaged".to_owned());
+    let len = |text: &str| crypto::hex_decode(text).map(|bytes| bytes.len());
+    if file.version == 0 || len(&file.salt).map_err(|_| bad())? < 8 {
+        return Err(bad());
+    }
+    let wrapped = |nonce: &str, dek: &str| -> Result<()> {
+        let ok = len(nonce).ok() == Some(NONCE) && len(dek).ok() == Some(32 + TAG);
+        if ok { Ok(()) } else { Err(bad()) }
+    };
+    wrapped(&file.dek_nonce, &file.dek)?;
+    if let Some(slot) = &file.prf {
+        wrapped(&slot.dek_nonce, &slot.dek)?;
+    }
+    for slot in &file.hello {
+        wrapped(&slot.dek_nonce, &slot.dek)?;
+    }
+    if len(&file.body_nonce).ok() != Some(NONCE) || len(&file.body).map_err(|_| bad())? < TAG {
+        return Err(bad());
+    }
+    Ok(())
+}
+
+/// A fresh version 2 header for `body` sealed with `dek`, wrapped under `passphrase`.
+pub(crate) fn new_file(
+    passphrase: &str,
+    params: crypto::KdfParams,
+    dek: &[u8; 32],
+    body: &[u8],
+) -> Result<FileBody> {
+    let salt = crypto::random(16);
+    let wrapping = zeroize::Zeroizing::new(crypto::derive(passphrase, &salt, params)?);
+    let (dek_nonce, dek_wrapped) = crypto::seal(&wrapping, dek)?;
+    let (body_nonce, sealed) = crypto::seal(dek, body)?;
+    Ok(FileBody {
+        version: VERSION,
+        id: Some(new_id()),
+        revision: 0,
+        memory_kib: params.memory_kib,
+        iterations: params.iterations,
+        lanes: params.lanes,
+        salt: crypto::hex_encode(&salt),
+        dek_nonce: crypto::hex_encode(&dek_nonce),
+        dek: crypto::hex_encode(&dek_wrapped),
+        body_nonce: crypto::hex_encode(&body_nonce),
+        body: crypto::hex_encode(&sealed),
+        prf: None,
+        hello: Vec::new(),
+        extra: serde_json::Map::new(),
+    })
 }
