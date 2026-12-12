@@ -1,13 +1,13 @@
 //! Drive Sync, key drives and lock on removal: the GUI side. Frozen signatures (Vault P0).
 //!
 //! Package B3 owns this module's body: the settings, the worker (plans, runs, previews) and the
-//! views. Package B2 adds the thread side (hub, guard, state, locker) and feeds it through
-//! [`Drives::apply_hub_rows`], [`Drives::set_windows_locked`] and [`Drives::push_vault_signal`].
-//! Until then no device is listened to and nothing locks: this module never calls
-//! `lock_workstation`.
+//! views. Package B2 added the thread side (hub, guard, state, locker); `link.rs` starts it when
+//! something needs it and feeds it through [`Drives::apply_hub_rows`],
+//! [`Drives::set_windows_locked`] and [`Drives::push_vault_signal`]. This module never calls
+//! `lock_workstation`: only `locker.rs` does, behind its gates.
 #![allow(dead_code)]
 
-// Package B2: the thread side (no egui types). B3 wires `hub::Hub` into `Drives` below.
+// Package B2: the thread side (no egui types). `link.rs` wires `hub::Hub` into `Drives`.
 mod autostart_rule;
 mod backend;
 mod feed;
@@ -26,6 +26,8 @@ mod guard_tests_lock;
 #[cfg(test)]
 mod guard_tests_run;
 mod hub;
+mod hub_run;
+mod link;
 mod lock_rule;
 mod locker;
 #[cfg(test)]
@@ -81,6 +83,8 @@ mod tests_flow;
 #[cfg(test)]
 mod tests_layout;
 #[cfg(test)]
+mod tests_link;
+#[cfg(test)]
 mod tests_modals;
 #[cfg(test)]
 mod tests_run;
@@ -122,6 +126,7 @@ pub(crate) struct Drives {
     unverified: Arc<AtomicBool>,
     vault_file: Box<dyn Fn() -> Option<PathBuf>>,
     autostart: Option<bool>,
+    link: link::Link,
 }
 
 impl Drives {
@@ -146,6 +151,7 @@ impl Drives {
             unverified,
             vault_file: Box::new(real_vault_file),
             autostart: inert.then_some(false),
+            link: link::Link::default(),
         }
     }
 
@@ -173,6 +179,7 @@ impl Drives {
         drives.log = Log::new(Some(paths.log.clone()));
         drives.opts = Opts::of(prefs);
         drives.paths = Some(paths);
+        drives.link.enabled = true;
         drives
     }
 
@@ -191,6 +198,7 @@ impl Drives {
             flow::on_msg(self, ctx, msg);
         }
         self.worker.pump(ctx);
+        link::pump(self, ctx, prefs);
         if self.worker.is_busy() {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
@@ -206,29 +214,6 @@ impl Drives {
             .iter()
             .map(|drive| flow::row_of(self, drive))
             .collect()
-    }
-
-    /// Sync one drive, or every connected drive when `id` is `None`.
-    pub(crate) fn sync_now(&mut self, id: Option<&DriveId>) {
-        match id {
-            Some(id) => flow::request_sync(self, &id.0, true, false),
-            None => {
-                let ids: Vec<String> = self
-                    .rows()
-                    .into_iter()
-                    .filter(|row| row.present)
-                    .map(|row| row.id.0)
-                    .collect();
-                for id in ids {
-                    flow::request_sync(self, &id, false, false);
-                }
-            }
-        }
-    }
-
-    /// Stop the running job of a drive.
-    pub(crate) fn stop(&mut self, id: &DriveId) {
-        self.worker.stop(&id.0);
     }
 
     /// The sync line of the tray tooltip.

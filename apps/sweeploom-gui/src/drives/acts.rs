@@ -206,7 +206,7 @@ fn drive_act(d: &mut Drives, act: Act) {
         Act::PickVolume(volume) => d.ui.dialog = Some(Dialog::Add(Box::new(AddDrive::new(volume)))),
         Act::AddDrive(volume, key_only) => d.worker.submit(Cmd::Add { volume, key_only }, true),
         Act::SyncAll => d.sync_now(None),
-        Act::Sync(id) => flow::request_sync(d, &id.0, true, false),
+        Act::Sync(id) => d.sync_now(Some(&id)),
         Act::Stop(id) => d.stop(&id),
         Act::AddFolder(id) => open_editor(d, &id.0, None),
         Act::EditJob(id, job) => open_editor(d, &id.0, Some(&job)),

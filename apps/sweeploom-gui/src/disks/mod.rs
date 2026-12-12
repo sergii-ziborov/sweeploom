@@ -18,6 +18,7 @@ pub(crate) mod activity;
 mod bar;
 mod colors;
 mod data;
+mod devices;
 mod drives;
 mod health_view;
 mod jobs;
@@ -106,6 +107,8 @@ pub(crate) struct DisksScreen {
     pub(crate) ui: view_state::ViewState,
     /// Throughput and temperature history (D4).
     pub(crate) activity: activity::Activity,
+    /// Volume arrivals and removals from the one device watcher.
+    pub(crate) devices: devices::Devices,
 }
 
 impl DisksScreen {
@@ -118,6 +121,7 @@ impl DisksScreen {
             ops,
             ui: view_state::ViewState::default(),
             activity,
+            devices: devices::Devices::default(),
         }
     }
 
@@ -187,9 +191,22 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 /// Once a frame, before the page is drawn: drain job channels and operation events.
 pub(crate) fn tick(app: &mut SweepLoomApp, ctx: &egui::Context) {
     let visible = app.nav == Nav::Disks && !app.hidden;
+    watch_devices(app, visible);
     app.disks.data.poll(ctx, visible);
     ops::poll(app, ctx);
     activity::tick(app, ctx);
+}
+
+/// Take the device subscription when the page is first shown (real reads only), and refresh the
+/// snapshot when a volume comes or goes.
+fn watch_devices(app: &mut SweepLoomApp, visible: bool) {
+    if visible && !app.disks.data.inline && !app.disks.devices.watching() {
+        let events = app.drives.subscribe();
+        app.disks.devices.watch(events);
+    }
+    if app.disks.devices.volumes_changed() {
+        app.disks.data.want_snapshot();
+    }
 }
 
 /// The operation dialog, drawn over the page.

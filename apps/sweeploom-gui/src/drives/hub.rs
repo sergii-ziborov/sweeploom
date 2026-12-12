@@ -7,18 +7,18 @@
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, unbounded};
+use crossbeam_channel::{Receiver, Sender, unbounded};
 use sweeploom_devices::{DeviceEvent, Ident};
 
-use super::guard::{Backend, Config, Guard, Out, SessionClear};
+use super::guard::{Backend, Config, Guard, SessionClear};
 use super::lock_rule::{ArmSignal, LockInputs, decide, simulation_text};
 use super::locker::{Locker, runtime_locker};
 use super::state::{RunRequest, RunStatus, Settings, tooltip};
 use super::{DriveId, DriveRow, VaultSignal};
 
-type Repaint = Arc<dyn Fn() + Send + Sync>;
+pub(super) type Repaint = Arc<dyn Fn() + Send + Sync>;
 
 /// Why a hub is wanted (F.2): any of these starts listening.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -38,7 +38,7 @@ impl ListenNeeds {
     }
 }
 
-enum Msg {
+pub(super) enum Msg {
     Event(DeviceEvent),
     Config(Config),
     SyncNow(Option<DriveId>),
@@ -62,18 +62,18 @@ pub(crate) struct Detail {
 }
 
 #[derive(Default)]
-struct Shared {
-    rows: Vec<DriveRow>,
-    details: Vec<Detail>,
-    settings: Option<Settings>,
-    session_locked: bool,
-    vault: Vec<VaultSignal>,
-    runs: Vec<RunRequest>,
-    notices: Vec<String>,
-    logs: Vec<String>,
+pub(super) struct Shared {
+    pub(super) rows: Vec<DriveRow>,
+    pub(super) details: Vec<Detail>,
+    pub(super) settings: Option<Settings>,
+    pub(super) session_locked: bool,
+    pub(super) vault: Vec<VaultSignal>,
+    pub(super) runs: Vec<RunRequest>,
+    pub(super) notices: Vec<String>,
+    pub(super) logs: Vec<String>,
 }
 
-fn held(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
+pub(super) fn held(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -120,7 +120,7 @@ impl Hub {
             .name("sweeploom-drive-guard".to_owned())
             .spawn(move || {
                 let guard = Guard::new(backend, locker, clear, cfg, Instant::now());
-                run(guard, &rx, &mirror, &repaint);
+                super::hub_run::run(guard, &rx, &mirror, &repaint);
             })?;
         Ok(Self {
             tx,
@@ -191,8 +191,18 @@ impl Hub {
     /// Device events for Disks and the vault hub; the one fan-out, never a second watcher.
     pub(crate) fn subscribe(&self) -> Receiver<DeviceEvent> {
         let (tx, rx) = unbounded();
-        let _ = self.tx.send(Msg::Subscribe(tx));
+        self.subscribe_with(tx);
         rx
+    }
+
+    /// Like [`Hub::subscribe`], for a channel the caller already made.
+    pub(crate) fn subscribe_with(&self, tx: Sender<DeviceEvent>) {
+        let _ = self.tx.send(Msg::Subscribe(tx));
+    }
+
+    /// Windows is locked now, as the guard last knew.
+    pub(crate) fn session_locked(&self) -> bool {
+        held(&self.shared).session_locked
     }
 
     /// The sync line of the tray tooltip.
@@ -228,66 +238,5 @@ impl Drop for Hub {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
-    }
-}
-
-fn run(mut guard: Guard, rx: &Receiver<Msg>, shared: &Mutex<Shared>, repaint: &Repaint) {
-    let mut subs: Vec<Sender<DeviceEvent>> = Vec::new();
-    publish(&mut guard, shared, repaint, &mut subs);
-    loop {
-        let now = Instant::now();
-        let got = match guard.next_deadline(now) {
-            Some(at) => rx.recv_timeout(
-                at.saturating_duration_since(now)
-                    .max(Duration::from_millis(1)),
-            ),
-            None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
-        };
-        let now = Instant::now();
-        match got {
-            Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => break,
-            Ok(Msg::Subscribe(tx)) => subs.push(tx),
-            Ok(Msg::Event(event)) => guard.event(event, now),
-            Ok(Msg::Config(cfg)) => guard.configure(cfg, now),
-            Ok(Msg::SyncNow(id)) => guard.sync_now(id.as_ref(), now),
-            Ok(Msg::Run(id, status)) => guard.run_status(&id, status, now),
-            Ok(Msg::Busy(guid, on)) => guard.set_busy(&guid, on, now),
-            Ok(Msg::Confirm(id)) => guard.confirm(&id, now),
-            Err(RecvTimeoutError::Timeout) => {}
-        }
-        guard.timer(now);
-        publish(&mut guard, shared, repaint, &mut subs);
-    }
-}
-
-fn publish(
-    guard: &mut Guard,
-    shared: &Mutex<Shared>,
-    repaint: &Repaint,
-    subs: &mut Vec<Sender<DeviceEvent>>,
-) {
-    let outs = guard.drain();
-    let (rows, details) = guard.snapshot();
-    let mut wake = false;
-    let mut state = held(shared);
-    if state.rows != rows || state.details != details {
-        (state.rows, state.details) = (rows, details);
-        wake = true;
-    }
-    (state.settings, state.session_locked) = (Some(guard.cfg.settings), guard.session_locked);
-    for out in outs {
-        wake |= !matches!(out, Out::Log(_) | Out::Event(_));
-        match out {
-            Out::Vault(signal) => state.vault.push(signal),
-            Out::Notice(text) => state.notices.push(text),
-            Out::Log(line) => state.logs.push(line),
-            Out::Run(request) => state.runs.push(request),
-            Out::Event(event) => subs.retain(|tx| tx.send(event.clone()).is_ok()),
-            Out::Changed => {}
-        }
-    }
-    drop(state);
-    if wake {
-        repaint();
     }
 }

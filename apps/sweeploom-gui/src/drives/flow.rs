@@ -9,6 +9,7 @@ use sweeploom_drivesync::{DriveConfig, Outcome};
 use super::Drives;
 use super::config_io::{self, LastRun, Status};
 use super::config_rules::{self, JobExt};
+use super::state::RunStatus;
 use super::ui_tab::Dialog;
 use super::worker::{Cmd, Msg, Target};
 use crate::theme::Tone;
@@ -48,15 +49,31 @@ pub(super) fn prepare(drives: &Drives, id: &str) -> Result<(DriveConfig, Target)
     Ok((drive, target))
 }
 
+/// The sentence that says why a sync of this drive cannot start now, if it cannot.
+pub(super) fn refusal(drives: &Drives, id: &str) -> Option<String> {
+    match prepare(drives, id) {
+        Ok((drive, _)) if drive.jobs.iter().any(|job| job.enabled) => None,
+        Ok(_) => Some("Add a folder to sync first.".to_owned()),
+        Err(text) => Some(text),
+    }
+}
+
 /// Queue a sync of one drive. `front` puts it first; `approved` lets plans that need a review run.
-pub(super) fn request_sync(drives: &mut Drives, id: &str, front: bool, approved: bool) {
+/// False when nothing was queued.
+pub(super) fn request_sync(drives: &mut Drives, id: &str, front: bool, approved: bool) -> bool {
     if drives.worker.busy_drive() == Some(id) || (drives.worker.queued(id) && !front) {
-        return;
+        return false;
     }
     let (drive, target) = match prepare(drives, id) {
         Ok(pair) if pair.0.jobs.iter().any(|job| job.enabled) => pair,
-        Ok(_) => return toast(drives, "Add a folder to sync first.", Tone::Caution),
-        Err(text) => return toast(drives, text, Tone::Caution),
+        Ok(_) => {
+            toast(drives, "Add a folder to sync first.", Tone::Caution);
+            return false;
+        }
+        Err(text) => {
+            toast(drives, text, Tone::Caution);
+            return false;
+        }
     };
     let mut held = drives.held.remove(id).unwrap_or_default();
     let jobs = drive
@@ -89,6 +106,7 @@ pub(super) fn request_sync(drives: &mut Drives, id: &str, front: bool, approved:
         },
         front,
     );
+    true
 }
 
 /// Take one answer of the worker.
@@ -240,12 +258,13 @@ fn idle(drives: &mut Drives, drive: &str) {
         .drive(drive)
         .map_or_else(|| drive.to_owned(), |d| d.name.clone());
     let note = drives.notes.get(drive);
-    let ended = if note.is_some_and(|n| n.failed.is_some()) {
-        ("Sync failed", Tone::Warn)
+    let (ended, status) = if note.is_some_and(|n| n.failed.is_some()) {
+        (("Sync failed", Tone::Warn), RunStatus::Failed)
     } else if note.is_some_and(|n| n.review.is_some()) {
-        ("Needs review", Tone::Caution)
+        (("Needs review", Tone::Caution), RunStatus::NeedsReview)
     } else {
-        ("Synced", Tone::Ok)
+        (("Synced", Tone::Ok), RunStatus::Finished { done: true })
     };
     toast(drives, format!("{} \u{b7} {name}", ended.0), ended.1);
+    super::link::finished(drives, drive, status);
 }

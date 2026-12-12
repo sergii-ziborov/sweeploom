@@ -1,13 +1,51 @@
 //! What the hub thread (package B2) feeds into Drives, and the device subscription.
 
-use super::{DriveId, DriveRow, Drives, VaultSignal, flow};
+use super::state::RunStatus;
+use super::{DriveId, DriveRow, Drives, VaultSignal, flow, link};
+use crate::theme::Tone;
 
 impl Drives {
-    /// Disks may subscribe to refresh on arrival and removal. The stub's channel never delivers.
+    /// Disks may subscribe to refresh on arrival and removal. A subscriber makes the guard
+    /// thread listen; an inert `Drives` (tests, fake shots, the Store edition) never delivers.
     pub(crate) fn subscribe(
         &mut self,
     ) -> crossbeam_channel::Receiver<sweeploom_devices::DeviceEvent> {
-        crossbeam_channel::unbounded().1
+        self.link.subscribe()
+    }
+
+    /// Sync one drive, or every connected drive when `id` is `None`. With the guard thread
+    /// running the guard queues the run; otherwise the worker gets it at once.
+    pub(crate) fn sync_now(&mut self, id: Option<&DriveId>) {
+        if self.link.active() {
+            if let Some(text) = id.and_then(|id| flow::refusal(self, &id.0)) {
+                return flow::toast(self, text, Tone::Caution);
+            }
+            return self.link.sync_now(id);
+        }
+        match id {
+            Some(id) => {
+                flow::request_sync(self, &id.0, true, false);
+            }
+            None => {
+                let ids: Vec<String> = self
+                    .rows()
+                    .into_iter()
+                    .filter(|row| row.present)
+                    .map(|row| row.id.0)
+                    .collect();
+                for id in ids {
+                    flow::request_sync(self, &id, false, false);
+                }
+            }
+        }
+    }
+
+    /// Stop the running job of a drive.
+    pub(crate) fn stop(&mut self, id: &DriveId) {
+        self.worker.stop(&id.0);
+        if self.worker.busy_drive() != Some(id.0.as_str()) {
+            link::finished(self, &id.0, RunStatus::Finished { done: false });
+        }
     }
 
     /// The hub's view of each drive: presence, letter, armed. Package B2 calls this.
