@@ -111,7 +111,7 @@ fn tabs_section(ui: &mut egui::Ui, titles: &Titles, loading: bool) {
     if titles.timed_out {
         widgets::caption(
             ui,
-            "The browser did not answer in time. Showing the last read.",
+            "The browser did not answer in time. Showing the last tabs. Its window titles are hidden until it answers.",
         );
     }
     if titles.tabs.is_empty() && !loading {

@@ -60,6 +60,16 @@ pub(super) fn edge_titles() -> Titles {
     }
 }
 
+/// Titles of the fake Edge session when the tab read ran out of time: the
+/// browser's windows are withheld, the tabs of the last read stay.
+pub(super) fn timed_out_titles() -> Titles {
+    Titles {
+        windows: Vec::new(),
+        timed_out: true,
+        ..edge_titles()
+    }
+}
+
 /// Titles for an app that only has windows: the fake Claude or VS Code.
 pub(super) fn app_titles(title: &str) -> Titles {
     Titles {

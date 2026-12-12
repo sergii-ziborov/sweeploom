@@ -183,7 +183,7 @@ pub fn process_role(process: &ProcessSnapshot) -> Option<Role> {
     if browser.is_some_and(|item| item.part == BrowserPart::Main) {
         return Some(chromium::main(args, true));
     }
-    if is_embedder(&stem) {
+    if is_embedder(&stem, process) {
         return Some(chromium::main(args, false));
     }
     None
@@ -204,7 +204,6 @@ fn stem(process: &ProcessSnapshot) -> String {
 /// Executables of Electron and WebView apps whose main process has no
 /// `--type` argument.
 const EMBEDDERS: &[&str] = &[
-    "claude",
     "chatgpt",
     "code",
     "code - insiders",
@@ -219,8 +218,30 @@ const EMBEDDERS: &[&str] = &[
     "electron",
 ];
 
-fn is_embedder(stem: &str) -> bool {
-    EMBEDDERS.contains(&stem)
+fn is_embedder(stem: &str, process: &ProcessSnapshot) -> bool {
+    EMBEDDERS.contains(&stem) || (stem == "claude" && is_claude_desktop(process))
+}
+
+/// Install folders of Claude Desktop. The Claude Code CLI has the same
+/// executable stem, so the stem alone does not say which one this is.
+const CLAUDE_DESKTOP_DIRS: &[&str] = &[
+    "/anthropicclaude/",
+    "/claude.app/contents/",
+    "/windowsapps/claude_",
+    "/windowsapps/anthropicpbc.claude",
+];
+
+/// Whether a `claude` process runs from a Claude Desktop install folder.
+fn is_claude_desktop(process: &ProcessSnapshot) -> bool {
+    let path = process
+        .exe
+        .as_deref()
+        .and_then(|exe| exe.to_str())
+        .or_else(|| process.command.first().map(String::as_str))
+        .unwrap_or_default()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
+    CLAUDE_DESKTOP_DIRS.iter().any(|dir| path.contains(dir))
 }
 
 /// Safari and WebKit helpers carry their job in the process name.

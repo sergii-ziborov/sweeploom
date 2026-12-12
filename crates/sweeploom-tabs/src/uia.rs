@@ -24,7 +24,7 @@ use windows_sys::Win32::UI::Accessibility::{
 };
 use windows_sys::core::{BSTR, GUID, HRESULT};
 
-use super::{OpenTab, TabRead, Target, clean_tab_title};
+use super::{OpenTab, TabRead, Target, clean_tab_title, is_private_title};
 
 /// `IID_IUIAutomation`.
 const IID_IUIAUTOMATION: GUID = GUID::from_u128(0x30cbe57d_d9d0_452a_ab13_7ac5ac4825ee);
@@ -218,11 +218,42 @@ fn is_selected(element: &Obj) -> bool {
     }
 }
 
-/// Tabs of one browser window, or `None` when it has no readable tab strip.
-fn window_tabs(automation: &Obj, window_number: usize, target: Target) -> Option<Vec<OpenTab>> {
-    let window = element_from_handle(automation, target.hwnd)?;
+/// What one browser window gave.
+enum Strip {
+    /// A private window: its accessible title says so. Nothing else is read.
+    Private,
+    /// The tabs of the window.
+    Tabs(Vec<OpenTab>),
+    /// No readable tab strip.
+    Unreadable,
+}
+
+/// Tabs of one browser window.
+///
+/// Chromium puts "(Incognito)" only in the accessible title of the window, not
+/// in its window text, so the name is checked here before any tab is read.
+fn window_tabs(automation: &Obj, window_number: usize, target: &Target) -> Strip {
+    let Some(window) = element_from_handle(automation, target.hwnd) else {
+        return Strip::Unreadable;
+    };
+    if name_of(&window).is_some_and(|name| is_private_title(&name)) {
+        return Strip::Private;
+    }
+    match strip_tabs(automation, &window, window_number, target.pid) {
+        Some(tabs) if !tabs.is_empty() => Strip::Tabs(tabs),
+        _ => Strip::Unreadable,
+    }
+}
+
+/// Tab names under the first tab strip of `window`.
+fn strip_tabs(
+    automation: &Obj,
+    window: &Obj,
+    window_number: usize,
+    pid: u32,
+) -> Option<Vec<OpenTab>> {
     let strip_kind = control_type_is(automation, UIA_TabControlTypeId)?;
-    let strip = find(&window, EL_FIND_FIRST, TreeScope_Descendants, &strip_kind)?;
+    let strip = find(window, EL_FIND_FIRST, TreeScope_Descendants, &strip_kind)?;
     let item_kind = control_type_is(automation, UIA_TabItemControlTypeId)?;
     // Tabs may sit in groups inside the strip, so look below it, never above.
     let items = find(&strip, EL_FIND_ALL, TreeScope_Descendants, &item_kind)?;
@@ -238,13 +269,13 @@ fn window_tabs(automation: &Obj, window_number: usize, target: Target) -> Option
             continue;
         }
         tabs.push(OpenTab {
-            pid: target.pid,
+            pid,
             window: window_number,
             title,
             active: is_selected(&item),
         });
     }
-    (!tabs.is_empty()).then_some(tabs)
+    Some(tabs)
 }
 
 /// Read the tab strip of every target window.
@@ -259,9 +290,10 @@ pub(crate) fn read(targets: &[Target]) -> TabRead {
         return out;
     };
     for (number, target) in targets.iter().enumerate() {
-        match window_tabs(&automation, number, *target) {
-            Some(tabs) => out.tabs.extend(tabs),
-            None => out.unreadable += 1,
+        match window_tabs(&automation, number, target) {
+            Strip::Tabs(tabs) => out.tabs.extend(tabs),
+            Strip::Private => out.private.push((target.pid, target.title.clone())),
+            Strip::Unreadable => out.unreadable += 1,
         }
     }
     out

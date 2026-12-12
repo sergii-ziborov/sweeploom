@@ -172,6 +172,24 @@ fn electron_apps_have_a_main_process_and_chromium_helpers() {
 }
 
 #[test]
+fn the_claude_code_cli_is_not_claude_desktop() {
+    let cli = [
+        r"C:\Users\me\.local\bin\claude.exe",
+        "/home/me/.local/bin/claude",
+        "/usr/local/bin/claude",
+        "/Users/me/.claude/local/claude",
+    ];
+    for path in cli {
+        let process = proc(100, None, "claude", None, &[path], 1, 0.0);
+        assert_eq!(process_role(&process), None, "{path}");
+    }
+    let mac = "/Applications/Claude.app/Contents/MacOS/Claude";
+    assert_eq!(kind("Claude", &[mac]), RoleKind::Main);
+    let store = r"C:\Program Files\WindowsApps\Claude_1.2.3.0_x64__abc\app\Claude.exe";
+    assert_eq!(kind("Claude.exe", &[store]), RoleKind::Main);
+}
+
+#[test]
 fn vs_code_helpers_are_named() {
     let code = r"C:\Users\me\AppData\Local\Programs\Microsoft VS Code\Code.exe";
     assert_eq!(kind("Code.exe", &[code]), RoleKind::Main);

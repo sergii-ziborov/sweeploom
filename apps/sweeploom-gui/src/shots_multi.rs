@@ -48,6 +48,15 @@ fn browser_tabs(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPic
     open((app, ctx, picks), EDGE, TABS, Some(titles::edge_titles()));
 }
 
+fn browser_timeout(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
+    open(
+        (app, ctx, picks),
+        EDGE,
+        TABS,
+        Some(titles::timed_out_titles()),
+    );
+}
+
 fn claude_members(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
     open((app, ctx, picks), CLAUDE, MEMBERS, None);
 }
@@ -88,6 +97,24 @@ pub(super) fn shots() -> Vec<ShotSpec> {
             false,
         ),
         shot("inspect-session-vscode-members", n, code_members, 4, false),
+        shot(
+            "inspect-session-browser-timeout",
+            n,
+            browser_timeout,
+            4,
+            false,
+        ),
+        sized(
+            shot(
+                "inspect-session-browser-timeout-880",
+                n,
+                browser_timeout,
+                4,
+                false,
+            ),
+            880.0,
+            600.0,
+        ),
         sized(
             shot(
                 "inspect-session-browser-members-880",

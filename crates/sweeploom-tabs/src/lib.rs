@@ -96,12 +96,7 @@ pub fn support() -> Support {
 #[must_use]
 pub fn read(request: &Request, budget: Duration) -> Titles {
     let mut windows = sys::windows(&request.window_pids);
-    for window in &mut windows {
-        if is_private_title(&window.title) {
-            window.private = true;
-            window.title = "Private window".to_owned();
-        }
-    }
+    hide_private(&mut windows, &[]);
     let mut titles = Titles {
         windows,
         ..Titles::default()
@@ -113,14 +108,40 @@ pub fn read(request: &Request, budget: Duration) -> Titles {
     if targets.is_empty() {
         return titles;
     }
+    let asked = targets.clone();
     match guard::run(budget, move || sys::tabs(&targets)) {
         Some(read) => {
+            hide_private(&mut titles.windows, &read.private);
             titles.tabs = read.tabs;
             titles.unreadable = read.unreadable;
         }
-        None => titles.timed_out = true,
+        None => {
+            // Whether these windows are private is not known: show no title.
+            titles.windows.retain(|window| {
+                !asked
+                    .iter()
+                    .any(|target| target.pid == window.pid && target.title == window.title)
+            });
+            titles.timed_out = true;
+        }
     }
     titles
+}
+
+/// Mark private windows and drop their titles. A window is private when its
+/// title says so, or when the browser reported its accessible title as
+/// private (`(pid, title)` in `reported`: Chromium puts "Incognito" only in
+/// the accessible title, not in the window text).
+fn hide_private(windows: &mut [OpenWindow], reported: &[(u32, String)]) {
+    for window in windows {
+        let known = reported
+            .iter()
+            .any(|(pid, title)| *pid == window.pid && *title == window.title);
+        if known || is_private_title(&window.title) {
+            window.private = true;
+            window.title = "Private window".to_owned();
+        }
+    }
 }
 
 /// Tabs of the windows read, and how many windows gave none.
@@ -128,13 +149,17 @@ pub fn read(request: &Request, budget: Duration) -> Titles {
 pub(crate) struct TabRead {
     pub tabs: Vec<OpenTab>,
     pub unreadable: usize,
+    /// `(pid, window title)` of windows whose accessible title is private.
+    pub private: Vec<(u32, String)>,
 }
 
-/// A browser window to read: its process, handle and (non-private) title.
-#[derive(Clone, Copy, Debug)]
+/// A browser window to read: its process, handle and window title.
+#[derive(Clone, Debug)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) struct Target {
     pub pid: u32,
     pub hwnd: isize,
+    pub title: String,
 }
 
 #[cfg(test)]

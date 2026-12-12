@@ -102,6 +102,7 @@ pub(crate) fn tab_windows(pids: &[u32]) -> Vec<Target> {
         .map(|raw| Target {
             pid: raw.pid,
             hwnd: raw.hwnd,
+            title: raw.title,
         })
         .collect()
 }

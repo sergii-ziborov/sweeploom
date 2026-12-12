@@ -30,6 +30,27 @@ fn private_windows_are_recognised_by_their_title() {
 }
 
 #[test]
+fn a_window_the_browser_reports_as_private_loses_its_title() {
+    let window = |pid, title: &str| OpenWindow {
+        pid,
+        title: title.to_owned(),
+        private: false,
+    };
+    let mut windows = vec![
+        window(1, "Bank - Google Chrome"),
+        window(1, "News - Google Chrome"),
+        window(2, "Bank - Google Chrome"),
+        window(3, "Bank - Microsoft Edge [InPrivate]"),
+    ];
+    hide_private(&mut windows, &[(1, "Bank - Google Chrome".to_owned())]);
+    let private: Vec<bool> = windows.iter().map(|item| item.private).collect();
+    assert_eq!(private, [true, false, false, true]);
+    assert_eq!(windows[0].title, "Private window");
+    assert_eq!(windows[3].title, "Private window");
+    assert_eq!(windows[1].title, "News - Google Chrome");
+}
+
+#[test]
 fn an_empty_request_reads_nothing() {
     let titles = read(&Request::default(), Duration::from_millis(50));
     assert!(titles.windows.is_empty() && titles.tabs.is_empty());

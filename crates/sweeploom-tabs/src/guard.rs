@@ -33,8 +33,12 @@ pub(crate) fn run<T: Send + 'static>(
     let spawned = std::thread::Builder::new()
         .name("sweeploom-tabs".to_owned())
         .spawn(move || {
-            let _release = Release;
-            let _ = tx.send(work());
+            let release = Release;
+            let value = work();
+            // Free the flag before the caller is woken, so a call that comes
+            // right after this one finds it free.
+            drop(release);
+            let _ = tx.send(value);
         });
     if spawned.is_err() {
         BUSY.store(false, Ordering::Release);
