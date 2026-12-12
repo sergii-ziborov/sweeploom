@@ -39,7 +39,7 @@ pub(super) fn settle(drives: &mut Drives) {
 }
 
 #[test]
-fn a_sync_runs_on_the_worker_and_reports_that_the_engine_is_not_built_yet() {
+fn a_sync_runs_on_the_worker_and_a_missing_drive_or_folder_fails_in_words() {
     let mut drives = live_drives();
     drives.cfg.drives[0]
         .jobs
@@ -48,10 +48,11 @@ fn a_sync_runs_on_the_worker_and_reports_that_the_engine_is_not_built_yet() {
     assert!(drives.worker.queued("d-backup"));
     settle(&mut drives);
     let note = drives.notes.get("d-backup").cloned().unwrap_or_default();
+    // The real engine runs: the fake drive has no volume, so the sync fails in plain words.
     assert!(
         note.failed
             .as_deref()
-            .is_some_and(|t| t.contains("not available")),
+            .is_some_and(|t| !t.is_empty() && !t.contains("not available")),
         "{note:?}"
     );
     assert_eq!(drives.rows()[0].state, RowState::Failed);
