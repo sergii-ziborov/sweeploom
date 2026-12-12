@@ -21,6 +21,7 @@ members = [
     "crates/sweeploom-vault",
     "crates/sweeploom-autofill",
     "crates/sweeploom-workstation",
+    "crates/sweeploom-rewind",
     "crates/sweeploom-cli",
     "apps/sweeploom-gui",
 ]
@@ -56,6 +57,7 @@ sweeploom-macos = { path = "crates/sweeploom-macos", version = "0.1.0" }
 sweeploom-vault = { path = "crates/sweeploom-vault", version = "0.1.0" }
 sweeploom-autofill = { path = "crates/sweeploom-autofill", version = "0.1.0" }
 sweeploom-workstation = { path = "crates/sweeploom-workstation", version = "0.1.0" }
+sweeploom-rewind = { path = "crates/sweeploom-rewind", version = "0.1.0" }
 
 weavatrix-scan = { version = "0.5.3", default-features = false }
 weavatrix-git = { version = "0.3.4", default-features = false }

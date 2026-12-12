@@ -3779,6 +3779,7 @@ dependencies = [
  "sweeploom-platform",
  "sweeploom-process",
  "sweeploom-procio",
+ "sweeploom-rewind",
  "sweeploom-session",
  "sweeploom-storage",
  "sweeploom-tabs",
@@ -3850,6 +3851,16 @@ dependencies = [
  "libc",
  "sweeploom-core",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "sweeploom-rewind"
+version = "0.1.0"
+dependencies = [
+ "crossbeam-channel",
+ "sweeploom-core",
+ "sweeploom-process",
+ "sweeploom-session",
 ]
 
 [[package]]

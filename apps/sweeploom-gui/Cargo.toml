@@ -44,6 +44,7 @@ sweeploom-vault = { workspace = true }
 sweeploom-autofill = { workspace = true }
 zeroize = { version = "1.8.2", features = ["alloc"] }
 sweeploom-workstation = { workspace = true }
+sweeploom-rewind = { workspace = true }
 weavatrix-git = { workspace = true, optional = true }
 crossbeam-channel = { workspace = true }
 eframe = { workspace = true }
