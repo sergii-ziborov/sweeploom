@@ -27,7 +27,18 @@ pub(super) fn update(
         alert.last_card = finding.card;
     }
     let rose = finding.severity > alert.severity;
-    alert.severity = alert.severity.max(finding.severity);
+    // A trusted session's own activity or a signed app's poll takes the new,
+    // lower severity; anything else only ever raises it.
+    let calm = finding.severity == Severity::Info || finding.poll;
+    alert.severity = if calm {
+        finding.severity
+    } else {
+        alert.severity.max(finding.severity)
+    };
+    alert.poll = finding.poll;
+    if finding.origin.is_some() {
+        alert.origin = finding.origin;
+    }
     alert.dest = alert.dest.take().or(finding.dest);
     alert.service = alert.service.take().or(finding.service);
     alert.path = alert.path.take().or(finding.path);
@@ -75,7 +86,7 @@ pub(super) fn trim(alerts: &mut Vec<Alert>, cap: usize) -> bool {
     let class = |alert: &Alert| {
         if alert.state.is_dismissed() {
             0
-        } else if alert.severity == Severity::Low {
+        } else if alert.severity <= Severity::Low {
             1
         } else {
             2

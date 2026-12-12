@@ -143,6 +143,22 @@ pub struct Prefs {
     /// Watch keeps looking from the tray (light check every 30 s, no file checks).
     #[serde(default)]
     pub watch_background: bool,
+    /// How Watch lists a trusted agent session's own activity.
+    #[serde(default)]
+    pub watch_agents: AgentMode,
+}
+
+/// How the Alerts list shows Info alerts of trusted agent sessions.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentMode {
+    /// One row per alert, under an Info heading.
+    Show,
+    /// One collapsible row per session.
+    #[default]
+    Group,
+    /// Kept in the history but not listed.
+    Quiet,
 }
 
 /// Default hotkey text.
@@ -174,6 +190,7 @@ impl Default for Prefs {
             tray_meter: default_meter(),
             watch_live: true,
             watch_background: false,
+            watch_agents: AgentMode::Group,
         }
     }
 }

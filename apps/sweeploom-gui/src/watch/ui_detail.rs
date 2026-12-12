@@ -7,6 +7,7 @@ use eframe::egui::{self, RichText, Vec2, vec2};
 use sweeploom_core::ProcessKey;
 
 use super::types::{Alert, AlertState, Family};
+use super::ui_origin;
 use super::ui_parts::{age, heading, id_chip, panel, sev_label, state_label};
 use super::ui_report::{blind_line, card_of, card_rows, report};
 use super::ui_state::Act;
@@ -23,6 +24,8 @@ pub(super) struct Env<'a> {
     pub live: Option<ProcessKey>,
     /// Narrow pages show a "back to the list" link.
     pub back: bool,
+    /// The running agent session the alert's origin belongs to.
+    pub session: Option<sweeploom_core::SessionId>,
 }
 
 /// The file "Reveal file" opens: the alert's target, else its program.
@@ -54,11 +57,15 @@ fn pills(ui: &mut egui::Ui, alert: &Alert) {
     });
 }
 
-fn facts(ui: &mut egui::Ui, alert: &Alert, env: &Env) {
+fn facts(ui: &mut egui::Ui, alert: &Alert, env: &Env, act: &mut Option<Act>) {
     let Some(card) = card_of(alert) else {
         widgets::caption(ui, "The process was not captured.");
         return;
     };
+    // Command lines get their own blocks below.
+    let rows = card_rows(card, env.home, env.now)
+        .into_iter()
+        .filter(|(label, _)| !matches!(*label, "Command" | "Its command"));
     egui::Frame::new()
         .fill(theme::inset(ui))
         .corner_radius(theme::RADIUS)
@@ -66,7 +73,7 @@ fn facts(ui: &mut egui::Ui, alert: &Alert, env: &Env) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 4.0;
-            for (label, value) in card_rows(card, env.home, env.now) {
+            for (label, value) in rows {
                 ui.horizontal_top(|ui| {
                     let width = 78.0;
                     ui.allocate_ui(vec2(width, 16.0), |ui| {
@@ -77,6 +84,7 @@ fn facts(ui: &mut egui::Ui, alert: &Alert, env: &Env) {
                 });
             }
         });
+    ui_origin::commands(ui, card, act);
 }
 
 fn evidence(ui: &mut egui::Ui, alert: &Alert, env: &Env) {
@@ -104,8 +112,10 @@ fn body(ui: &mut egui::Ui, alert: &Alert, env: &Env, act: &mut Option<Act>) {
     ui.add(egui::Label::new(RichText::new(&alert.title).size(16.0).strong()).wrap());
     ui.add_space(6.0);
     pills(ui, alert);
+    ui_origin::origin(ui, alert, env, act);
+    ui_origin::poll_note(ui, alert);
     heading(ui, "Process at the time");
-    facts(ui, alert, env);
+    facts(ui, alert, env, act);
     heading(ui, "Why this matters");
     ui.add(egui::Label::new(RichText::new(alert.rule.why).size(13.0)).wrap());
     heading(ui, "Evidence, newest first");

@@ -134,6 +134,10 @@ pub(crate) struct Memory {
     pub writes: HashMap<ProcessKey, VecDeque<bool>>,
     /// Actor key → last secret-file finding.
     pub secrets: HashMap<String, SystemTime>,
+    /// Ancestry, kept past the parents' exit.
+    pub lineage: super::lineage::Lineage,
+    /// Signature checks of program files.
+    pub sigs: super::sigs::Sigs,
 }
 
 impl Memory {

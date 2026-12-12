@@ -17,6 +17,7 @@ fn severity(level: crate::watch::Severity) -> &'static str {
         crate::watch::Severity::High => "High",
         crate::watch::Severity::Medium => "Medium",
         crate::watch::Severity::Low => "Low",
+        crate::watch::Severity::Info => "Info",
     }
 }
 

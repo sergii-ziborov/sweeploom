@@ -119,6 +119,9 @@ fn settings_card(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 6.0;
             changed = pref_row(app, ui, tight);
+            ui.add_enabled_ui(!crate::edition::STORE, |ui| {
+                changed |= super::ui_rules_agents::row(ui, &mut app.prefs.watch_agents);
+            });
         });
     if changed {
         app.persist_prefs();

@@ -111,6 +111,8 @@ impl Book {
             path: finding.path,
             state: AlertState::New,
             refired: false,
+            origin: finding.origin,
+            poll: finding.poll,
         });
         if self.alerts.len() > MAX_ALERTS + EVICT_SLACK {
             self.trim();

@@ -1,11 +1,12 @@
 //! Source check: a page-level scroll area fails the build. `ScrollArea::` may
 //! appear only in the files below, each of which is a trailing block, a
-//! confirmation modal, a separate viewport or the page fallback.
+//! confirmation modal, a separate viewport, a height-capped block inside one
+//! of those (`watch/ui_origin.rs`: command lines) or the page fallback.
 
 use std::path::{Path, PathBuf};
 
 /// Files allowed to name a scroll area, relative to `src`.
-const ALLOWED: [&str; 14] = [
+const ALLOWED: [&str; 15] = [
     "widgets_fit.rs",
     "widgets_fixed.rs",
     "inspect/body.rs",
@@ -15,6 +16,7 @@ const ALLOWED: [&str; 14] = [
     "screens/session_members.rs",
     "watch/ui_detail.rs",
     "watch/ui_list.rs",
+    "watch/ui_origin.rs",
     "watch/ui_rules_table.rs",
     "cleanup_jobs.rs",
     "disk_dialog.rs",

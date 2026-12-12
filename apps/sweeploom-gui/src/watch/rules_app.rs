@@ -2,9 +2,11 @@
 
 use super::allow::{Identity, entries_named, group};
 use super::finding::Finding;
+use super::memory::ms;
 use super::procs::Proc;
 use super::rules::Ctx;
 use super::rules_net::RUNDLL_BENIGN;
+use super::sigs::Sig;
 use super::types::Severity;
 
 const OFFICE: &[&str] = &[
@@ -86,12 +88,27 @@ pub(crate) fn masquerade(ctx: &Ctx, out: &mut Vec<Finding>) {
         // OS names count anywhere outside the OS folders. Other distinctive
         // names count outside install folders, where apps bundle their own copies.
         let os = |id: &str| matches!(id, "windows" | "defender" | "macos");
-        let installed = ctx.places.install_root(exe);
-        let exact = !matches!(proc.ident, Identity::Verified(_))
+        // Per-user install folders (OneDrive, Programs) are user-writable: they
+        // are the app's own place only with a valid signature.
+        let per_user = ctx.places.per_user_install(exe);
+        let sig = per_user.then(|| ctx.mem.sigs.get(exe, ms(ctx.now)));
+        if sig == Some(Sig::Pending) {
+            continue;
+        }
+        let signed = sig.as_ref().is_some_and(Sig::ok);
+        let installed = (ctx.places.install_root(exe) && !per_user) || signed;
+        let verified = matches!(proc.ident, Identity::Verified(_));
+        let unsigned = verified && per_user && !signed;
+        let exact = (!verified || unsigned)
             && entries_named(&proc.norm)
                 .iter()
                 .any(|entry| entry.is(group::MASQ) && (os(entry.id) || !installed));
-        let (severity, title) = if exact {
+        let (severity, title) = if exact && unsigned {
+            (
+                Severity::High,
+                format!("{} runs without a valid signature", proc.name),
+            )
+        } else if exact {
             (
                 Severity::High,
                 format!("{} runs from an unusual folder", proc.name),

@@ -25,6 +25,8 @@ pub(super) struct Counts {
     pub medium: usize,
     /// See `high`.
     pub low: usize,
+    /// Open Info alerts: a trusted agent session's own activity.
+    pub info: usize,
     /// New alerts of any severity.
     pub new: usize,
     /// Dismissed alerts.
@@ -37,6 +39,7 @@ impl Counts {
             Severity::High => self.high,
             Severity::Medium => self.medium,
             Severity::Low => self.low,
+            Severity::Info => self.info,
         }
     }
 }

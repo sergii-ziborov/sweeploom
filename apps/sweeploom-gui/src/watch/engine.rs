@@ -11,7 +11,7 @@ use sweeploom_platform::UserLocations;
 use sweeploom_process::ProcessSnapshotSet;
 
 use super::book::Book;
-use super::connlog::{ConnectLog, RETAIN};
+use super::connlog::ConnectLog;
 use super::files_job::{Files, Runner};
 use super::finding::Finding;
 use super::memory::Memory;
@@ -21,11 +21,13 @@ use super::procs::Procs;
 use super::rules::{Ctx, public_remote};
 use super::rules_file::DocWrites;
 use super::store::Store;
-use super::types::{AlertId, Family};
+use super::types::AlertId;
 use super::ui_state::UiState;
 use super::{SampleInfo, WatchView};
 use crate::netview::FlowHistory;
 
+#[path = "engine_sample.rs"]
+mod sample;
 #[path = "engine_store.rs"]
 mod store_io;
 #[path = "engine_tick.rs"]
@@ -170,26 +172,6 @@ impl Watch {
         }
     }
 
-    /// Observed gap since the last sample, and the largest in 30 minutes.
-    fn gaps(&mut self, now: SystemTime, info: SampleInfo) -> (f32, f32) {
-        let nominal = info.cadence.as_secs_f32().max(1.0);
-        let gap = self
-            .last_at
-            .and_then(|last| now.duration_since(last).ok())
-            .map_or(nominal, |gap| gap.as_secs_f32());
-        self.gaps.push_back((now, gap));
-        let window = |at: &SystemTime| now.duration_since(*at).is_ok_and(|age| age > RETAIN);
-        while self.gaps.front().is_some_and(|(at, _)| window(at)) {
-            self.gaps.pop_front();
-        }
-        let max = self
-            .gaps
-            .iter()
-            .map(|(_, gap)| *gap)
-            .fold(nominal, f32::max);
-        (gap, max)
-    }
-
     /// Feed one sample to the rules. No file-system calls.
     pub(crate) fn on_sample(
         &mut self,
@@ -209,6 +191,7 @@ impl Watch {
             self.self_pid,
             now,
         );
+        self.track(&snapshot.processes, &procs, now);
         if info.kind == super::SampleKind::Background {
             self.mem.pause_cpu();
         } else {
@@ -228,7 +211,7 @@ impl Watch {
             .filter(|record| public_remote(record).is_some() && recent(record.last_seen))
             .map(|record| record.key.owner)
             .collect();
-        let findings = super::rules::run(&Ctx {
+        let mut findings = super::rules::run(&Ctx {
             now,
             info,
             gap,
@@ -243,6 +226,8 @@ impl Watch {
             book: &self.book,
             off: &self.book.disabled,
         });
+        let now_ms = super::memory::ms(now);
+        super::origin::attribute(&mut findings, &self.places, &self.mem, now_ms);
         for finding in findings {
             self.fold(finding, now);
         }
@@ -282,15 +267,5 @@ impl Watch {
     /// Follow the Watch setting: when off, nothing is evaluated or sampled.
     pub(crate) fn sync_prefs(&mut self, prefs: &crate::prefs::Prefs) {
         self.enabled = prefs.watch_live;
-    }
-
-    /// Actor keys with an open file alert, for the rotation pick order.
-    fn alerted(&self) -> Vec<String> {
-        self.book
-            .alerts
-            .iter()
-            .filter(|alert| alert.rule.family == Family::Files && !alert.state.is_dismissed())
-            .map(|alert| self.book.actor_key(alert.id).to_owned())
-            .collect()
     }
 }

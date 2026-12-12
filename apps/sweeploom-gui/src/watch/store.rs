@@ -5,19 +5,20 @@ use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use sweeploom_core::ProcessSafetyClass;
 
-use super::allow::label_of;
 use super::book::Book;
 use super::catalog::by_id;
 use super::finding::BLIND;
 use super::memory::{from_ms, ms};
 use super::persist::Baselines;
-use super::types::{Actor, Alert, AlertId, AlertState, Evidence, Mute, ProcessCard, Severity};
+use super::types::{Actor, Alert, AlertId, AlertState, Evidence, Mute, Origin, Severity};
 
+#[path = "store_card.rs"]
+mod card;
 #[path = "store_io.rs"]
 mod io;
 
+use card::{StoredCard, card_in, card_out};
 pub(crate) use io::{LOCKED_NOTE, Store, load};
 
 /// File format version.
@@ -55,20 +56,6 @@ pub(crate) struct StoredMute {
     pub label: String,
 }
 
-/// A process card.
-#[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct StoredCard {
-    name: String,
-    pid: u32,
-    exe: Option<PathBuf>,
-    command: String,
-    parent: Option<(String, Option<PathBuf>, String)>,
-    grandparent: Option<String>,
-    started_ms: Option<u64>,
-    class: String,
-    identity: String,
-}
-
 /// One alert.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct StoredAlert {
@@ -93,55 +80,10 @@ pub(crate) struct StoredAlert {
     state: String,
     dismissed: Option<(Severity, u64)>,
     refired: bool,
-}
-
-const CLASSES: &[(ProcessSafetyClass, &str)] = &[
-    (ProcessSafetyClass::SystemCritical, "system-critical"),
-    (ProcessSafetyClass::SystemService, "system-service"),
-    (ProcessSafetyClass::UserApp, "user-app"),
-    (ProcessSafetyClass::DeveloperTool, "developer-tool"),
-    (ProcessSafetyClass::DevServer, "dev-server"),
-    (ProcessSafetyClass::Agent, "agent"),
-    (ProcessSafetyClass::Helper, "helper"),
-    (ProcessSafetyClass::OrphanCandidate, "orphan-candidate"),
-    (ProcessSafetyClass::Unknown, "unknown"),
-];
-
-fn card_out(card: &ProcessCard) -> StoredCard {
-    StoredCard {
-        name: card.name.clone(),
-        pid: card.pid,
-        exe: card.exe.clone(),
-        command: super::redact::command(&card.command),
-        parent: card.parent.as_ref().map(|(name, exe, command)| {
-            (name.clone(), exe.clone(), super::redact::command(command))
-        }),
-        grandparent: card.grandparent.clone(),
-        started_ms: card.started.map(ms),
-        class: CLASSES
-            .iter()
-            .find(|(class, _)| *class == card.class)
-            .map_or("unknown", |(_, n)| n)
-            .to_owned(),
-        identity: card.identity.to_owned(),
-    }
-}
-
-fn card_in(card: StoredCard) -> ProcessCard {
-    ProcessCard {
-        name: card.name,
-        pid: card.pid,
-        exe: card.exe,
-        command: card.command,
-        parent: card.parent,
-        grandparent: card.grandparent,
-        started: card.started_ms.map(from_ms),
-        class: CLASSES
-            .iter()
-            .find(|(_, n)| *n == card.class)
-            .map_or(ProcessSafetyClass::Unknown, |(c, _)| *c),
-        identity: label_of(&card.identity),
-    }
+    #[serde(default)]
+    origin: Option<Origin>,
+    #[serde(default)]
+    poll: bool,
 }
 
 fn alert_out(alert: &Alert, actor_key: &str) -> StoredAlert {
@@ -175,6 +117,8 @@ fn alert_out(alert: &Alert, actor_key: &str) -> StoredAlert {
         state: state.to_owned(),
         dismissed,
         refired: alert.refired,
+        origin: alert.origin.clone(),
+        poll: alert.poll,
     }
 }
 
@@ -224,6 +168,8 @@ fn alert_in(stored: StoredAlert) -> Option<(Alert, String)> {
         path: stored.path,
         state,
         refired: stored.refired,
+        origin: stored.origin,
+        poll: stored.poll,
     };
     Some((alert, stored.actor_key))
 }

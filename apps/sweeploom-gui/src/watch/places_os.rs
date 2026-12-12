@@ -23,6 +23,18 @@ const OS_DIRS: &[&str] = &[
     "diagnostics",
 ];
 
+/// Per-user install folders below `%LOCALAPPDATA%`, written with `/`.
+const PER_USER: &[&str] = &[
+    "programs",
+    "microsoft/onedrive",
+    "microsoft/teams",
+    "githubdesktop",
+    "slack",
+    "discord",
+    "google/chrome",
+    "microsoft/edge sxs",
+];
+
 /// Folders anywhere below `%SystemRoot%` that a standard user can write to.
 const USER_WRITABLE: &[&str] = &[
     "tasks",
@@ -70,6 +82,30 @@ impl Places {
     /// neither trusted nor odd.
     pub(crate) fn system_root_odd(&self, exe: &str) -> bool {
         self.windows && self.below_system_root(exe).is_some_and(user_writable)
+    }
+
+    /// A per-user install folder below a profile's `AppData\Local`: OneDrive,
+    /// Teams, GitHub Desktop and everything in `Programs` install there without
+    /// admin rights. Matched for this user's known folder and for the profile
+    /// layout itself, so another spelling of the profile (or another user's
+    /// profile) is recognised too. Being here is expected only with a valid
+    /// signature; the callers check that.
+    pub(crate) fn per_user_install(&self, exe: &str) -> bool {
+        if !self.windows {
+            return false;
+        }
+        let known = self
+            .local
+            .as_ref()
+            .is_some_and(|local| (PER_USER.iter()).any(|dir| self.at(exe, &self.join(local, dir))));
+        let parts: Vec<&str> = exe.split('\\').collect();
+        let layout = (2..parts.len().saturating_sub(2)).any(|at| {
+            parts[at - 2] == "users" && parts[at] == "appdata" && parts[at + 1] == "local" && {
+                let rest = parts[at + 2..].join("/");
+                (PER_USER.iter()).any(|dir| rest.starts_with(&format!("{dir}/")))
+            }
+        });
+        known || layout
     }
 
     /// The part of `exe` below `%SystemRoot%`.

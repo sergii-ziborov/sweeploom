@@ -1,4 +1,5 @@
-//! The alert list: severity groups, one painted row per alert.
+//! The alert list: severity groups, one painted row per alert, and
+//! collapsible rows for agent sessions and known-app polls.
 
 use std::path::Path;
 use std::time::SystemTime;
@@ -7,8 +8,10 @@ use eframe::egui::{
     self, Align, Align2, FontId, Layout, Rect, RichText, Sense, UiBuilder, pos2, vec2,
 };
 
-use super::types::{Alert, AlertId, AlertState, Severity};
-use super::ui_parts::{age, dot, sev_label};
+use super::types::{Alert, AlertId, AlertState};
+pub(super) use super::ui_groups::Item;
+use super::ui_groups::{Group, POLL};
+use super::ui_parts::{age, dot};
 use super::ui_state::Act;
 use crate::theme::{self, Tone};
 
@@ -18,54 +21,14 @@ pub(super) const HEAD_H: f32 = 28.0;
 pub(super) const ROW_H: f32 = 46.0;
 /// Below this list width the rule-id chip is dropped (it stays in the tooltip).
 const CHIP_MIN_W: f32 = 540.0;
+/// How far an alert under an open group is indented.
+const INDENT: f32 = 22.0;
 
-/// One line of the list.
-#[derive(Clone, Debug, PartialEq)]
-pub(super) enum Item {
-    /// A group title: "HIGH \u{b7} 2".
-    Head(String, Tone),
-    /// An alert, by position in the book.
-    Row(usize),
-}
-
-impl Item {
-    fn height(&self) -> f32 {
-        match self {
-            Self::Head(..) => HEAD_H,
-            Self::Row(_) => ROW_H,
-        }
+fn height(item: &Item) -> f32 {
+    match item {
+        Item::Head(..) => HEAD_H,
+        Item::Row(_) | Item::Child(_) | Item::Group(_) => ROW_H,
     }
-}
-
-/// Group `order` (indexes into `alerts`, sorted) under severity headers;
-/// dismissed alerts come last under their own header.
-pub(super) fn items(alerts: &[Alert], order: &[usize]) -> Vec<Item> {
-    let mut out = Vec::new();
-    let mut group = |label: String, tone: Tone, picks: Vec<usize>| {
-        if picks.is_empty() {
-            return;
-        }
-        out.push(Item::Head(format!("{label} \u{b7} {}", picks.len()), tone));
-        out.extend(picks.into_iter().map(Item::Row));
-    };
-    for severity in [Severity::High, Severity::Medium, Severity::Low] {
-        let picks = order
-            .iter()
-            .copied()
-            .filter(|at| {
-                let alert = &alerts[*at];
-                !alert.state.is_dismissed() && alert.severity == severity
-            })
-            .collect();
-        group(sev_label(severity).to_uppercase(), severity.tone(), picks);
-    }
-    let gone = order
-        .iter()
-        .copied()
-        .filter(|at| alerts[*at].state.is_dismissed())
-        .collect();
-    group("DISMISSED".to_owned(), Tone::Muted, gone);
-    out
 }
 
 fn text_in(ui: &mut egui::Ui, rect: Rect, text: RichText) {
@@ -102,36 +65,77 @@ fn right_text(ui: &egui::Ui, right: f32, y: f32, text: String, width: f32) -> f3
     right - width
 }
 
-struct Row<'a> {
-    alert: &'a Alert,
-    selected: bool,
-    now: SystemTime,
-    home: &'a Path,
-    chip: bool,
-}
-
-fn row(ui: &mut egui::Ui, rect: Rect, ctx: &Row) -> egui::Response {
-    let alert = ctx.alert;
-    let response = ui.interact(rect, ui.id().with(("row", alert.id.0)), Sense::click());
+/// Hover and selection fill of a row.
+fn fill(ui: &egui::Ui, rect: Rect, selected: bool, hovered: bool) {
     let inset = theme::inset(ui);
-    let fill = if ctx.selected {
+    let fill = if selected {
         inset
-    } else if response.hovered() {
+    } else if hovered {
         theme::lerp(egui::Color32::TRANSPARENT, inset, 0.6)
     } else {
         egui::Color32::TRANSPARENT
     };
     ui.painter()
         .rect_filled(rect.shrink2(vec2(2.0, 1.0)), 6.0, fill);
+}
+
+/// Title and subtitle between `left` and `right`.
+fn two_lines(ui: &mut egui::Ui, rect: Rect, left: f32, right: f32, title: RichText, sub: String) {
+    let right = right.max(left + 80.0);
+    let top = Rect::from_min_max(pos2(left, rect.top() + 6.0), pos2(right, rect.top() + 25.0));
+    text_in(ui, top, title);
+    let low = Rect::from_min_max(
+        pos2(left, rect.top() + 25.0),
+        pos2(right, rect.top() + 42.0),
+    );
+    text_in(
+        ui,
+        low,
+        RichText::new(sub).size(12.0).color(theme::muted(ui)),
+    );
+}
+
+struct Row<'a> {
+    alert: &'a Alert,
+    selected: bool,
+    now: SystemTime,
+    home: &'a Path,
+    chip: bool,
+    /// Listed under an open group: indented, and the group names the session.
+    child: bool,
+}
+
+fn rule_chip(ui: &egui::Ui, id: &str, right: f32, y: f32, selected: bool) -> f32 {
+    let color = theme::muted(ui);
+    let galley = (ui.painter()).layout_no_wrap(id.to_owned(), FontId::proportional(12.0), color);
+    let width = galley.size().x + 16.0;
+    let chip = Rect::from_center_size(pos2(right - 12.0 - width / 2.0, y), vec2(width, 20.0));
+    let fill = if selected {
+        theme::card_fill(ui)
+    } else {
+        theme::inset(ui)
+    };
+    ui.painter().rect_filled(chip, theme::RADIUS as f32, fill);
+    let at = pos2(chip.left() + 8.0, y - galley.size().y / 2.0);
+    ui.painter().galley(at, galley, color);
+    chip.left()
+}
+
+fn row(ui: &mut egui::Ui, rect: Rect, ctx: &Row) -> egui::Response {
+    let alert = ctx.alert;
+    let response = ui.interact(rect, ui.id().with(("row", alert.id.0)), Sense::click());
+    fill(ui, rect, ctx.selected, response.hovered());
     let dismissed = alert.state.is_dismissed();
     let tone = if dismissed {
         Tone::Muted
     } else {
         alert.severity.tone()
     };
+    let indent = if ctx.child { INDENT } else { 0.0 };
+    let dot_at = pos2(rect.left() + 20.0 + indent, rect.top() + 17.0);
     dot(
         ui.painter(),
-        pos2(rect.left() + 20.0, rect.top() + 17.0),
+        dot_at,
         theme::tone(ui, tone),
         alert.state == AlertState::New,
     );
@@ -143,39 +147,11 @@ fn row(ui: &mut egui::Ui, rect: Rect, ctx: &Row) -> egui::Response {
         age(ctx.now, alert.last_seen),
         34.0,
     );
-    left_edge = right_text(
-        ui,
-        left_edge - 4.0,
-        y,
-        format!("\u{d7}{}", alert.count),
-        28.0,
-    );
+    let times = format!("\u{d7}{}", alert.count);
+    left_edge = right_text(ui, left_edge - 4.0, y, times, 28.0);
     if ctx.chip {
-        let color = theme::muted(ui);
-        let galley = ui.painter().layout_no_wrap(
-            alert.rule.id.to_owned(),
-            FontId::proportional(12.0),
-            color,
-        );
-        let chip = Rect::from_center_size(
-            pos2(left_edge - 12.0 - (galley.size().x + 16.0) / 2.0, y),
-            vec2(galley.size().x + 16.0, 20.0),
-        );
-        let chip_fill = if ctx.selected {
-            theme::card_fill(ui)
-        } else {
-            inset
-        };
-        ui.painter()
-            .rect_filled(chip, theme::RADIUS as f32, chip_fill);
-        ui.painter().galley(
-            pos2(chip.left() + 8.0, y - galley.size().y / 2.0),
-            galley,
-            color,
-        );
-        left_edge = chip.left();
+        left_edge = rule_chip(ui, alert.rule.id, left_edge, y, ctx.selected);
     }
-    let right = (left_edge - 12.0).max(rect.left() + 120.0);
     let title_color = if dismissed {
         theme::muted(ui)
     } else {
@@ -185,30 +161,79 @@ fn row(ui: &mut egui::Ui, rect: Rect, ctx: &Row) -> egui::Response {
         .size(13.5)
         .strong()
         .color(title_color);
-    text_in(
-        ui,
-        Rect::from_min_max(
-            pos2(rect.left() + 38.0, rect.top() + 6.0),
-            pos2(right, rect.top() + 25.0),
-        ),
-        title,
-    );
-    let sub = alert.actor.exe.as_deref().map_or_else(
+    let exe = alert.actor.exe.as_deref().map_or_else(
         || alert.actor.name.clone(),
         |exe| crate::format::tilde(exe, ctx.home),
     );
-    text_in(
-        ui,
-        Rect::from_min_max(
-            pos2(rect.left() + 38.0, rect.top() + 25.0),
-            pos2(right, rect.top() + 42.0),
-        ),
-        RichText::new(sub).size(12.0).color(theme::muted(ui)),
-    );
+    // Outside a group the session that started it is the most useful line.
+    let origin = (alert.origin.as_ref())
+        .filter(|origin| !ctx.child && !origin.tool.is_empty())
+        .map(|origin| origin.chip(ctx.home));
+    let sub = origin.unwrap_or(exe);
+    let left = rect.left() + 38.0 + indent;
+    two_lines(ui, rect, left, left_edge - 12.0, title, sub);
     crate::widgets::pointer(response)
 }
 
-/// Draw the list. Returns the alert the user clicked.
+fn group_row(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    group: &Group,
+    alerts: &[Alert],
+    now: SystemTime,
+) -> egui::Response {
+    let response = ui.interact(rect, ui.id().with(("group", &group.key)), Sense::click());
+    fill(ui, rect, false, response.hovered());
+    let color = theme::muted(ui);
+    // A painted disclosure triangle: the UI font has no arrow glyphs.
+    let c = pos2(rect.left() + 20.0, rect.top() + 17.0);
+    let points = if group.open {
+        vec![
+            pos2(c.x - 5.0, c.y - 3.0),
+            pos2(c.x + 5.0, c.y - 3.0),
+            pos2(c.x, c.y + 4.0),
+        ]
+    } else {
+        vec![
+            pos2(c.x - 3.0, c.y - 5.0),
+            pos2(c.x + 4.0, c.y),
+            pos2(c.x - 3.0, c.y + 5.0),
+        ]
+    };
+    let stroke = egui::Stroke::NONE;
+    ui.painter()
+        .add(egui::Shape::convex_polygon(points, color, stroke));
+    let members = group.members.iter().map(|at| &alerts[*at]);
+    let latest = members.clone().map(|alert| alert.last_seen).max();
+    let events: u32 = members.map(|alert| alert.count).sum();
+    let y = rect.center().y;
+    let mut left_edge = rect.right() - 14.0;
+    if let Some(latest) = latest {
+        left_edge = right_text(ui, left_edge, y, age(now, latest), 34.0);
+    }
+    left_edge = right_text(ui, left_edge - 4.0, y, format!("\u{d7}{events}"), 34.0);
+    let tone = if group.key == POLL {
+        Tone::Info
+    } else {
+        Tone::Muted
+    };
+    let title = RichText::new(&group.title)
+        .size(13.5)
+        .strong()
+        .color(theme::tone(ui, tone));
+    two_lines(
+        ui,
+        rect,
+        rect.left() + 38.0,
+        left_edge - 12.0,
+        title,
+        group.sub.clone(),
+    );
+    let verb = if group.open { "Hide" } else { "Show" };
+    crate::widgets::pointer(response).on_hover_text(format!("{verb} the alerts of this group"))
+}
+
+/// Draw the list. Returns what the user clicked.
 pub(super) fn draw(
     ui: &mut egui::Ui,
     alerts: &[Alert],
@@ -218,7 +243,7 @@ pub(super) fn draw(
     now: SystemTime,
     home: &Path,
 ) -> Option<Act> {
-    let total: f32 = items.iter().map(Item::height).sum::<f32>() + 8.0;
+    let total: f32 = items.iter().map(height).sum::<f32>() + 8.0;
     let mut act = None;
     egui::ScrollArea::vertical()
         .id_salt("watch-list")
@@ -229,11 +254,11 @@ pub(super) fn draw(
             let chip = width >= CHIP_MIN_W;
             let mut y = 0.0;
             for item in items {
-                let h = item.height();
+                let h = height(item);
                 let rect = Rect::from_min_size(pos2(area.left(), area.top() + y), vec2(width, h));
                 y += h;
-                if let (true, Item::Row(at)) = (reveal, item)
-                    && Some(alerts[*at].id) == selected
+                if let (true, Some(at)) = (reveal, item.alert())
+                    && Some(alerts[at].id) == selected
                 {
                     ui.scroll_to_rect(rect, None);
                 }
@@ -242,7 +267,12 @@ pub(super) fn draw(
                 }
                 match item {
                     Item::Head(label, tone) => head(ui, rect, label, *tone),
-                    Item::Row(at) => {
+                    Item::Group(group) => {
+                        if group_row(ui, rect, group, alerts, now).clicked() {
+                            act = Some(Act::Toggle(group.key.clone()));
+                        }
+                    }
+                    Item::Row(at) | Item::Child(at) => {
                         let alert = &alerts[*at];
                         let ctx = Row {
                             alert,
@@ -250,6 +280,7 @@ pub(super) fn draw(
                             now,
                             home,
                             chip,
+                            child: matches!(item, Item::Child(_)),
                         };
                         let response = row(ui, rect, &ctx)
                             .on_hover_text(format!("{}\n{}", alert.title, alert.rule.id));

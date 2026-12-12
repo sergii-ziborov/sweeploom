@@ -40,6 +40,15 @@ pub(super) fn apply(app: &mut SweepLoomApp, ctx: &egui::Context, act: Act) {
         }
         Act::Reveal(path) => app.reveal_paths(&[path]),
         Act::Copy(text) => ctx.copy_text(text),
+        Act::Session(id) => app
+            .inspect
+            .open(Subject::Session(id), InspectTab::Overview, None),
+        Act::Toggle(key) => {
+            let open = &mut app.watch.ui.open_groups;
+            if !open.remove(&key) {
+                open.insert(key);
+            }
+        }
     }
 }
 

@@ -178,3 +178,23 @@ fn upload_stays_quiet_for_sync_balanced_traffic_and_no_byte_counts() {
     );
     assert_eq!(blind.fired("net.upload"), None);
 }
+
+#[test]
+fn a_signed_known_app_poll_is_low_grouped_and_explained() {
+    let steady: Vec<u64> = (0..8).map(beat).collect();
+    let desktop = r"%L%\GitHubDesktop\app-3.4.9\GitHubDesktop.exe";
+    let bench = beacons(desktop, "GitHubDesktop.exe", &steady);
+    let alerts = bench.alerts("net.beacon");
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].severity, Severity::Low);
+    assert!(alerts[0].poll);
+    assert!(
+        alerts[0].title.contains("known app update/poll"),
+        "{}",
+        alerts[0].title
+    );
+    // The same app without a valid signature is no known poller.
+    let fake = r"%L%\GitHubDesktop\unsigned\GitHubDesktop.exe";
+    let bench = beacons(fake, "GitHubDesktop.exe", &steady);
+    assert!(bench.alerts("net.beacon").iter().all(|alert| !alert.poll));
+}

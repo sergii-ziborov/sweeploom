@@ -8,11 +8,14 @@ use serde::{Deserialize, Serialize};
 use sweeploom_core::{ProcessKey, ProcessSafetyClass};
 
 use super::catalog::Rule;
+pub(crate) use super::origin::Origin;
 use crate::theme::Tone;
 
 /// How worrying an alert is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub(crate) enum Severity {
+    /// Expected activity of a trusted agent session or a known app, kept for the record.
+    Info,
     /// Worth a look.
     Low,
     /// Unusual.
@@ -28,12 +31,14 @@ impl Severity {
             Self::High => Tone::Warn,
             Self::Medium => Tone::Caution,
             Self::Low => Tone::Info,
+            Self::Info => Tone::Muted,
         }
     }
 
     /// One more step, capped at High. Escalators use it.
     pub(crate) fn raised(self) -> Self {
         match self {
+            Self::Info => Self::Low,
             Self::Low => Self::Medium,
             Self::Medium | Self::High => Self::High,
         }
@@ -110,6 +115,8 @@ pub(crate) struct ProcessCard {
     pub class: ProcessSafetyClass,
     /// "verified: chrome", "plain" or "unverified".
     pub identity: &'static str,
+    /// A PowerShell `-EncodedCommand` decoded to text (never run), redacted.
+    pub decoded: Option<String>,
 }
 
 /// Where an alert is in its life.
@@ -187,6 +194,10 @@ pub(crate) struct Alert {
     pub state: AlertState,
     /// Fired again after the user dismissed it.
     pub refired: bool,
+    /// The agent session or tool that started the process, when one did.
+    pub origin: Option<Origin>,
+    /// A signed known app's update or poll rhythm (`net.beacon`).
+    pub poll: bool,
 }
 
 /// A mute. The string is the actor key.

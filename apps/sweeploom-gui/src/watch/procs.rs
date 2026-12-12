@@ -171,6 +171,8 @@ impl Procs {
             started: proc.started,
             class: proc.class,
             identity: proc.ident.label(),
+            decoded: super::decode::powershell(&proc.name, &proc.command)
+                .map(|decoded| super::decode::shown(&decoded)),
         }
     }
 }

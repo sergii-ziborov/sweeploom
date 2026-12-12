@@ -9,7 +9,7 @@ use sweeploom_core::ProcessKey;
 use super::allow::Identity;
 use super::memory::Memory;
 use super::procs::{Proc, Procs};
-use super::types::{Actor, ProcessCard, Severity};
+use super::types::{Actor, Origin, ProcessCard, Severity};
 
 /// What Watch could not see. Stored by text, mapped back on load.
 pub(crate) const BLIND: &[&str] = &[
@@ -68,6 +68,10 @@ pub(crate) struct Finding {
     pub service: Option<String>,
     /// File target.
     pub path: Option<PathBuf>,
+    /// The agent session or tool behind it.
+    pub origin: Option<Origin>,
+    /// A signed known app's update or poll rhythm.
+    pub poll: bool,
 }
 
 impl Finding {
@@ -102,6 +106,8 @@ impl Finding {
             dest: None,
             service: None,
             path: None,
+            origin: None,
+            poll: false,
         }
     }
 
@@ -131,6 +137,8 @@ impl Finding {
             dest: None,
             service: None,
             path: None,
+            origin: None,
+            poll: false,
         }
     }
 
