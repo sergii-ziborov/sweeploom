@@ -39,7 +39,7 @@ pub(super) fn body(
         let cards = stat_tiles(app, session, &index, &memory_hold);
         stat_row(ui, &cards, tier);
         ui.add_space(theme::XS);
-        let note = egui::RichText::new(&memory_tip)
+        let note = egui::RichText::new(super::session_memory::caption(session.processes.len()))
             .size(12.5)
             .color(theme::muted(ui));
         ui.add(egui::Label::new(note).truncate())
@@ -53,6 +53,7 @@ pub(super) fn body(
         ui.spacing_mut().item_spacing.y = 0.0;
         match part {
             Part::Members => opened = session_members::draw(app, ui, session),
+            Part::Tabs => super::session_tabs::draw(app, ui, session),
             Part::Activity => session_observe::compact(app, ui, session),
             Part::Details => {
                 let processes = super::overview::processes_of(app);
@@ -77,6 +78,7 @@ pub(super) fn body(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
     Members,
+    Tabs,
     Activity,
     Details,
 }
@@ -85,16 +87,25 @@ fn part_switch(app: &SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) -> 
     let key = egui::Id::new("session-part");
     let mut part = ui.data(|data| data.get_temp::<usize>(key)).unwrap_or(0);
     let label = format!("Members {}", session.processes.len());
-    let _ = app;
+    let tabs = super::session_tabs::applies(app, session);
+    if part == 3 && !tabs {
+        part = 0;
+    }
     widgets::row(ui, 28.0, |ui| {
-        widgets::segmented(
-            ui,
-            &mut part,
-            &[(0, label.as_str()), (1, "Activity"), (2, "Details")],
-        );
+        let mut options = vec![(0, label.as_str())];
+        if tabs {
+            options.push((3, super::session_tabs::label(session)));
+        }
+        options.extend([(1, "Activity"), (2, "Details")]);
+        widgets::segmented(ui, &mut part, &options);
     });
     ui.data_mut(|data| data.insert_temp(key, part));
-    [Part::Members, Part::Activity, Part::Details][part.min(2)]
+    match part {
+        3 => Part::Tabs,
+        1 => Part::Activity,
+        2 => Part::Details,
+        _ => Part::Members,
+    }
 }
 
 /// Room the terminate controls under the part need: the button, and what a

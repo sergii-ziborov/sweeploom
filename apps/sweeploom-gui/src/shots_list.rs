@@ -9,10 +9,16 @@ mod dialog;
 mod inspect;
 #[path = "shots_layout.rs"]
 mod layout;
+#[path = "shots_multi.rs"]
+mod multi;
 #[path = "shots_node.rs"]
 mod node;
+#[path = "shots_sessions.rs"]
+mod sessions;
 #[path = "shots_setup.rs"]
 mod setup;
+#[path = "shots_titles.rs"]
+mod titles;
 #[path = "shots_watch.rs"]
 mod watch;
 
@@ -47,6 +53,14 @@ pub(super) fn seed_net(app: &mut SweepLoomApp, picks: &mut TourPicks, bytes: boo
         return;
     }
     app.net.inject_fake(&owners, bytes);
+}
+
+/// Keep the made-up Inspector sessions in the live sample when the tour asked
+/// for `inspector`. Called every frame.
+pub(super) fn overlay_fake(app: &mut SweepLoomApp, picks: &TourPicks) {
+    if picks.fake.inspector {
+        sessions::overlay(app);
+    }
 }
 
 /// One screenshot of the tour.
@@ -89,6 +103,7 @@ pub(super) fn none(_: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
 pub(super) fn table() -> Vec<ShotSpec> {
     let mut all = setup::shots();
     all.extend(inspect::shots());
+    all.extend(multi::shots());
     all.extend(dialog::list());
     all.extend(layout::list());
     all.extend(node::list());

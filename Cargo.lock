@@ -3781,6 +3781,7 @@ dependencies = [
  "sweeploom-procio",
  "sweeploom-session",
  "sweeploom-storage",
+ "sweeploom-tabs",
  "sweeploom-vault",
  "sweeploom-workstation",
  "tray-icon",

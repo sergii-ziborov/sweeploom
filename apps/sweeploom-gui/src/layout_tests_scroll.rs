@@ -12,7 +12,7 @@ const ALLOWED: [&str; 14] = [
     "inspect/disk_rows.rs",
     "netview/flows_view.rs",
     "netview/node_modal.rs",
-    "screens/session_members.rs",
+    "screens/session_tabs.rs",
     "watch/ui_detail.rs",
     "watch/ui_list.rs",
     "watch/ui_rules_table.rs",

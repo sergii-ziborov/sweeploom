@@ -1,0 +1,69 @@
+//! Made-up window and tab titles for the Inspector shots. Invented, not read from
+//! the machine.
+
+use sweeploom_tabs::{OpenTab, OpenWindow, Titles};
+
+fn tab(window: usize, title: &str, active: bool) -> OpenTab {
+    OpenTab {
+        pid: 14_984,
+        window,
+        title: title.to_owned(),
+        active,
+    }
+}
+
+fn window(title: &str, private: bool) -> OpenWindow {
+    OpenWindow {
+        pid: 14_984,
+        title: title.to_owned(),
+        private,
+    }
+}
+
+/// Titles for the fake Edge session: two windows and a private one.
+pub(super) fn edge_titles() -> Titles {
+    let tabs = [
+        (0, "Pull requests \u{b7} acme/storefront", true),
+        (
+            0,
+            "Issue 412: slow checkout on mobile \u{b7} acme/storefront",
+            false,
+        ),
+        (0, "Rust documentation: std::sync::mpsc", false),
+        (0, "Build 2291 passed \u{b7} CI dashboard", false),
+        (0, "Release notes 4.2 - Acme Docs", false),
+        (0, "New tab", false),
+        (1, "Inbox (3) - Mail", true),
+        (1, "Calendar - Week of 7 December", false),
+        (1, "Team wiki: on-call handbook", false),
+        (1, "Quarterly planning - Spreadsheet", false),
+        (1, "Design review - Slides", false),
+    ];
+    Titles {
+        windows: vec![
+            window(
+                "Pull requests \u{b7} acme/storefront and 5 more pages - Work - Microsoft Edge",
+                false,
+            ),
+            window(
+                "Inbox (3) - Mail and 4 more pages - Personal - Microsoft Edge",
+                false,
+            ),
+            window("Private window", true),
+        ],
+        tabs: tabs
+            .iter()
+            .map(|(number, title, active)| tab(*number, title, *active))
+            .collect(),
+        timed_out: false,
+        unreadable: 0,
+    }
+}
+
+/// Titles for an app that only has windows: the fake Claude or VS Code.
+pub(super) fn app_titles(title: &str) -> Titles {
+    Titles {
+        windows: vec![window(title, false)],
+        ..Titles::default()
+    }
+}
