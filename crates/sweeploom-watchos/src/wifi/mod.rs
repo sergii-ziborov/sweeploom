@@ -2,22 +2,48 @@
 //! (W2-0). Owner: package W2 for the backends.
 //!
 //! The listeners are event-driven and read-only: no polling loop, no scan, no change of the link.
-//! P0 stubs: `start` answers `Unsupported` on every OS until W2 lands.
+//! Other OSes answer `Unsupported`.
 
 use std::fmt;
 use std::io;
 
+// The parsers are pure and cfg-free so every OS tests them; each is used by one or two backends.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod evt_xml;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 mod handle;
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+mod ieee;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod linux_mon;
+#[cfg(target_os = "linux")]
+mod linux_sock;
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod mac_log;
+#[cfg(target_os = "macos")]
+mod mac_stream;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod nl;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod nl80211;
+#[cfg(test)]
+#[path = "../tests_fixtures.rs"]
+mod tests_fixtures;
 mod text;
 mod types;
 #[cfg(windows)]
 mod win;
+#[cfg(windows)]
+mod win_log;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod win_map;
+#[cfg(windows)]
+mod win_query;
 
 pub use handle::Handle;
 pub use text::reason_text;
@@ -59,6 +85,10 @@ impl fmt::Display for Ssid {
 /// Where events go. Called from OS or listener threads: it must not block.
 pub type Sink = Box<dyn Fn(Stamped) + Send + Sync>;
 
+#[cfg_attr(
+    any(windows, target_os = "linux", target_os = "macos"),
+    allow(dead_code)
+)]
 pub(crate) fn unsupported() -> io::Error {
     io::Error::new(
         io::ErrorKind::Unsupported,
