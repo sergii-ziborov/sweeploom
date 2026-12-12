@@ -2,7 +2,7 @@
 //! last block of the Overview. It takes the rest of the page height and scrolls
 //! inside itself.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 
 use eframe::egui::{self, RichText};
 use egui_extras::Column;
@@ -20,10 +20,12 @@ use crate::widgets::{self, TABLE_ROW_TALL, fit};
 const SWITCH: &str = "overview-list";
 
 /// Where a row leads.
-#[derive(Clone, Copy)]
-enum Go {
+#[derive(Clone)]
+pub(super) enum Go {
     Session(SessionId),
     Dest(Dest),
+    /// Disk modal › Reclaim with this candidate selected.
+    Reclaim(std::path::PathBuf),
 }
 
 struct Item {
@@ -42,7 +44,7 @@ pub(super) fn worth_a_look(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let heavy = heaviest(hogs);
     let other = opportunities(app);
     let wide = ui.available_width() >= 900.0;
-    let go = Cell::new(None);
+    let go = RefCell::new(None);
     fit::trailing(ui, 0.0, |ui, body| {
         let height = body + fit::TABLE_HEAD;
         if wide {
@@ -50,22 +52,47 @@ pub(super) fn worth_a_look(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 ui,
                 "overview-list",
                 height,
-                |ui| go.set(card(ui, "Heaviest sessions", &note, &heavy, "list-heavy")),
-                |ui| go.set(card(ui, "Opportunities", "", &other, "list-other").or(go.get())),
+                |ui| *go.borrow_mut() = card(ui, "Heaviest sessions", &note, &heavy, "list-heavy"),
+                |ui| {
+                    let picked = card(ui, "Opportunities", "", &other, "list-other");
+                    if picked.is_some() {
+                        *go.borrow_mut() = picked;
+                    }
+                },
             );
         } else {
             let id = ui.id().with(SWITCH);
             let size = egui::vec2(ui.available_width(), height);
-            fit::card_fixed(ui, id, size, |ui| go.set(switched(ui, &heavy, &other)));
+            fit::card_fixed(ui, id, size, |ui| {
+                *go.borrow_mut() = switched(ui, &heavy, &other)
+            });
         }
     });
-    match go.get() {
-        Some(Go::Session(id)) => {
+    if let Some(go) = go.into_inner() {
+        follow(app, go);
+    }
+}
+
+/// Open what a row leads to: the Inspector for a session, the Disk modal for a Cleanup row, a
+/// screen for the rows that name one. `app.nav` changes only for the last.
+pub(super) fn follow(app: &mut SweepLoomApp, go: Go) {
+    match go {
+        Go::Session(id) => {
             app.selected_session = Some(id);
-            app.nav = Nav::Sessions;
+            app.inspect.open(
+                crate::inspect::Subject::Session(id),
+                crate::inspect::InspectTab::Overview,
+                None,
+            );
         }
-        Some(Go::Dest(dest)) => app.go(dest),
-        None => {}
+        Go::Dest(dest) => app.go(dest),
+        Go::Reclaim(path) => app.vitals.open(
+            crate::vitals::Vital::Disk,
+            Some(crate::vitals::Tab::Reclaim),
+            crate::vitals::Focus::Path(path),
+            None,
+            Nav::Overview,
+        ),
     }
 }
 
@@ -141,7 +168,7 @@ fn table(ui: &mut egui::Ui, items: &[Item], id: &str) -> Option<Go> {
                 });
             });
             if row.response().clicked() {
-                picked = Some(item.go);
+                picked = Some(item.go.clone());
             }
         });
     });
@@ -199,7 +226,7 @@ fn opportunities(app: &SweepLoomApp) -> Vec<Item> {
         sub: "open Cleanup".to_owned(),
         size: format_bytes(row.candidate.logical_bytes),
         share: None,
-        go: Go::Dest(Dest::ProjectOutput),
+        go: Go::Reclaim(row.candidate.path.clone()),
     }));
     items
 }

@@ -4,8 +4,8 @@
 //! the CPU load split and clock, memory composition and commit, interface counters and adapter
 //! details, and GPU engines. Everything is read without admin rights and without a subprocess.
 //!
-//! **Contract status (Add-on M0):** the types, the trait and [`fake`] are final. The platform
-//! sources are stubs that answer with an empty [`Reading`] until package O lands them.
+//! **Contract status (Add-on M0):** the types, the trait and [`fake`] are final. Package O landed
+//! the platform sources.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -141,20 +141,24 @@ pub fn source() -> Box<dyn HostSource> {
 mod tests {
     use super::*;
 
+    /// Package O landed the readers: the platform source reads this machine, read-only. The
+    /// adapter details are left out because they also ask the Wi-Fi API.
     #[test]
-    fn the_platform_source_is_a_stub_that_answers_empty_without_touching_the_machine() {
+    fn the_platform_source_reads_this_machine_and_stamps_the_reading() {
         let mut source = source();
-        let reading = source.read(Want {
-            gpu: true,
+        let want = Want {
+            gpu: false,
             mem_detail: true,
             cpu_detail: true,
-        });
+        };
+        let reading = source.read(want);
         assert!(reading.at_ms > 1_700_000_000_000);
-        assert_eq!(reading.cpu, CpuExtra::default());
-        assert!(reading.net.is_empty() && reading.gpu.is_none());
-        assert!(!source.gpu_present());
-        assert_eq!(source.static_info(), HostStatic::default());
-        assert!(source.net_detail().is_empty() && source.process_memory(&[1]).is_empty());
+        assert!(reading.gpu.is_none(), "the GPU was not asked for");
+        if cfg!(any(windows, target_os = "linux")) {
+            assert!(reading.mem.total > 0 && reading.mem.available <= reading.mem.total);
+            assert!(source.static_info().cpu.logical_cores >= 1);
+        }
+        let _ = source.process_memory(&[std::process::id()]);
     }
 
     #[test]

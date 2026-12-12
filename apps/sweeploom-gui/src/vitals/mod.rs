@@ -12,8 +12,8 @@
 //! | GPU | Overview, Engines (per engine type and adapter), Apps (engines and memory per process) |
 //! | Idle sessions | none |
 //!
-//! P0 stub: the frame draws the title and the tab bar over fake data; nothing samples.
-#![allow(dead_code)]
+//! The sampler thread starts on the first `tick` of a real app (never in tests or shots); every row
+//! opens the Inspector over the modal; only the trailing table of a tab scrolls.
 
 use eframe::egui;
 use sweeploom_hostperf::{HostStatic, IfDetail, ProcMem, Reading};
@@ -22,12 +22,43 @@ use sweeploom_process::ProcessSnapshotSet;
 use crate::app::SweepLoomApp;
 use crate::nav::Nav;
 
-#[allow(unused_imports)] // Range is first used by the modal bodies (package O).
+#[cfg(debug_assertions)]
+pub(crate) use fake::inject_fake;
 pub(crate) use kinds::{Focus, Range, Tab, Vital};
 
+mod bodies;
+mod cpu;
+mod cpu_apps;
+mod cpu_cores;
+mod cpu_details;
+pub(crate) mod disk;
+mod disk_activity;
+#[cfg(any(test, debug_assertions))]
 mod fake;
 mod frame;
+mod gpu;
+mod gpu_apps;
+mod history;
+mod idle;
+// Frozen (M0): Vital::ALL and Focus::Process serve tests and callers outside package O.
+#[allow(dead_code)]
 mod kinds;
+mod kit;
+mod memory;
+mod memory_apps;
+mod memory_hw;
+mod memory_parts;
+mod names;
+pub(crate) mod network;
+mod network_adapters;
+mod network_apps;
+pub(crate) mod places;
+mod reclaim;
+mod rows;
+mod sampler;
+mod state;
+mod store;
+pub(crate) mod workload;
 
 /// The open modal.
 #[derive(Clone, Debug)]
@@ -64,11 +95,22 @@ pub(crate) struct HostNow {
     pub proc_mem: Vec<ProcMem>,
 }
 
-/// State of the metric modals. Nothing starts until the first `tick` of an open modal.
+/// State of the metric modals. Nothing starts until the first `tick` of a real app.
 pub(crate) struct Vitals {
     open: Option<Open>,
     latest: Option<HostNow>,
     gpu_present: bool,
+    /// Tests and shots: never start a thread.
+    inert: bool,
+    sampler: Option<sampler::Handle>,
+    seen: u64,
+    rings: history::Rings,
+    extra: sampler::Extra,
+    view: state::View,
+    pids: Vec<u32>,
+    compressed: Option<u64>,
+    /// Disk › Activity asked the disk recorder for fast samples.
+    fast: bool,
 }
 
 impl Vitals {
@@ -78,6 +120,15 @@ impl Vitals {
             open: None,
             latest: None,
             gpu_present: false,
+            inert: false,
+            sampler: None,
+            seen: 0,
+            rings: history::Rings::default(),
+            extra: sampler::Extra::default(),
+            view: state::View::default(),
+            pids: Vec::new(),
+            compressed: None,
+            fast: false,
         }
     }
 
@@ -94,6 +145,7 @@ impl Vitals {
         let tab = tab
             .filter(|tab| vital.tabs().contains(tab))
             .unwrap_or(vital.first_tab());
+        self.view = state::View::opened(&focus, self.view.range);
         self.open = Some(Open {
             vital,
             tab,
@@ -119,7 +171,9 @@ impl Vitals {
     }
 
     /// Feed one process sample (the Apps tabs and the per-session loads read it).
-    pub(crate) fn on_sample(&mut self, _snapshot: &ProcessSnapshotSet) {}
+    pub(crate) fn on_sample(&mut self, snapshot: &ProcessSnapshotSet) {
+        self.take_sample(snapshot);
+    }
 
     /// The latest host reading, for tiles.
     pub(crate) fn latest(&self) -> Option<&HostNow> {
@@ -140,8 +194,10 @@ impl Vitals {
     pub(crate) fn set_tab(&mut self, tab: Tab) {
         if let Some(open) = &mut self.open
             && open.vital.tabs().contains(&tab)
+            && open.tab != tab
         {
             open.tab = tab;
+            state::tab_changed(&mut self.view, tab);
         }
     }
 
@@ -150,17 +206,22 @@ impl Vitals {
         self.open.as_ref().map(|open| &open.focus)
     }
 
-    /// Save history to disk. Nothing to save in P0.
-    pub(crate) fn flush(&mut self) {}
+    /// Save history to disk and end the sampler (exit).
+    pub(crate) fn flush(&mut self) {
+        if let Some(handle) = &mut self.sampler {
+            handle.flush();
+        }
+    }
 
-    /// True while a sampler thread exists. P0 never starts one.
+    /// True while a sampler thread exists (the layout tests assert none started).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn is_sampling(&self) -> bool {
-        false
+        self.sampler.as_ref().is_some_and(sampler::Handle::alive)
     }
 }
 
 /// Once a frame: drain the sampler, set gate levels, close the modal when the screen moved.
-pub(crate) fn tick(app: &mut SweepLoomApp, _ctx: &egui::Context) {
+pub(crate) fn tick(app: &mut SweepLoomApp, ctx: &egui::Context) {
     if app
         .vitals
         .open
@@ -168,6 +229,10 @@ pub(crate) fn tick(app: &mut SweepLoomApp, _ctx: &egui::Context) {
         .is_some_and(|open| open.on != app.nav)
     {
         app.vitals.close();
+    }
+    state::exchange(app, ctx);
+    if app.vitals.is_open() {
+        state::keys(app, ctx);
     }
 }
 
@@ -181,5 +246,11 @@ pub(crate) fn is_open(app: &SweepLoomApp) -> bool {
     app.vitals.is_open()
 }
 
+#[cfg(test)]
+mod calc_tests;
+#[cfg(test)]
+mod click_tests;
+#[cfg(test)]
+mod fit_tests;
 #[cfg(test)]
 mod tests;
