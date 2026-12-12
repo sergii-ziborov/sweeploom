@@ -55,6 +55,8 @@ mod ui_toolbar;
 
 #[cfg(debug_assertions)]
 pub(crate) mod demo;
+#[cfg(debug_assertions)]
+pub(crate) mod demo_agents;
 #[cfg(test)]
 mod fixtures;
 #[cfg(test)]

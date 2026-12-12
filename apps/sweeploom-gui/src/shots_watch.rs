@@ -22,6 +22,79 @@ fn seed(app: &mut SweepLoomApp, picks: &mut TourPicks) {
     app.watch.inject_fake(demo::alerts(&owners, &dests));
 }
 
+/// The fixtures plus agent activity and known-app polls (F1). The Claude Code
+/// chips point at a real running session when there is one, so they open it.
+fn seed_agents(app: &mut SweepLoomApp, picks: &mut TourPicks) {
+    seed(app, picks);
+    if !picks.fake.watch || crate::edition::STORE {
+        return;
+    }
+    let claude = (app.sessions.iter())
+        .find(|s| s.kind == sweeploom_core::SessionKind::ClaudeCode)
+        .or_else(|| app.sessions.first())
+        .and_then(|session| session.processes.first().copied());
+    let owners = net_owners(app, picks);
+    let dests = demo::public_dests(&app.net.flows, owners.first().map(|(key, _)| *key));
+    let mut alerts = demo::alerts(&owners, &dests);
+    alerts.extend(crate::watch::demo_agents::alerts(claude));
+    app.watch.inject_fake(alerts);
+}
+
+fn agents(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    pick(app, TabKey::Watch(WatchView::Alerts));
+    seed_agents(app, picks);
+    let id = (app.watch.alerts().iter())
+        .find(|alert| alert.poll)
+        .map(|alert| alert.id);
+    if let Some(id) = id {
+        app.watch.select(id);
+    }
+}
+
+fn agent_detail(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    pick(app, TabKey::Watch(WatchView::Alerts));
+    seed_agents(app, picks);
+    let id = (app.watch.alerts().iter())
+        .find(|alert| {
+            alert
+                .card
+                .as_ref()
+                .is_some_and(|c| c.command.contains("Bypass"))
+        })
+        .filter(|alert| alert.origin.as_ref().is_some_and(|o| o.trusted))
+        .map(|alert| alert.id);
+    if let Some(id) = id {
+        app.watch.select(id);
+    }
+}
+
+fn agent_decoded(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    pick(app, TabKey::Watch(WatchView::Alerts));
+    seed_agents(app, picks);
+    let id = (app.watch.alerts().iter())
+        .find(|alert| alert.card.as_ref().is_some_and(|c| c.decoded.is_some()))
+        .map(|alert| alert.id);
+    if let Some(id) = id {
+        app.watch.select(id);
+    }
+}
+
+fn agent_fake(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    pick(app, TabKey::Watch(WatchView::Alerts));
+    seed_agents(app, picks);
+    let id = (app.watch.alerts().iter())
+        .find(|alert| {
+            alert
+                .origin
+                .as_ref()
+                .is_some_and(|o| !o.trusted && !o.tool.is_empty())
+        })
+        .map(|alert| alert.id);
+    if let Some(id) = id {
+        app.watch.select(id);
+    }
+}
+
 fn view(app: &mut SweepLoomApp, picks: &mut TourPicks, view: WatchView) {
     pick(app, TabKey::Watch(view));
     seed(app, picks);
@@ -117,6 +190,20 @@ pub(super) fn list() -> Vec<ShotSpec> {
             880.0,
             600.0,
         ),
+        shot("watch-agents", watch, agents, 3, false),
+        sized(
+            shot("watch-agents-880", watch, agents, 3, false),
+            880.0,
+            600.0,
+        ),
+        shot("watch-agent-detail", watch, agent_detail, 3, false),
+        sized(
+            shot("watch-agent-detail-880", watch, agent_detail, 3, false),
+            880.0,
+            600.0,
+        ),
+        shot("watch-agent-decoded", watch, agent_decoded, 3, false),
+        shot("watch-agent-fake", watch, agent_fake, 3, false),
         shot("watch-rules", watch, rules, 1, false),
         sized(
             shot("watch-rules-880", watch, rules, 1, false),

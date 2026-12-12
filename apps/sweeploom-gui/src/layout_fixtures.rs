@@ -194,7 +194,8 @@ pub(crate) fn busy_app(cores: usize) -> SweepLoomApp {
         .map(|process| (process.key, process.name.clone()))
         .collect();
     let dests = vec!["203.0.113.5".to_owned(), "198.51.100.9".to_owned()];
-    app.watch
-        .inject_fake(crate::watch::demo::alerts(&owners, &dests));
+    let mut alerts = crate::watch::demo::alerts(&owners, &dests);
+    alerts.extend(crate::watch::demo_agents::alerts(None));
+    app.watch.inject_fake(alerts);
     app
 }
