@@ -117,7 +117,7 @@ fn the_empty_table_names_the_listener_the_filter_found() {
     let text = window.frame(Vec::new(), Modifiers::NONE);
     assert!(text.contains("1 listening socket matches"), "{text}");
     assert!(text.contains("Show listeners"), "{text}");
-    assert!(text.contains("Listening tab"), "{text}");
+    assert!(text.contains("Ports tab"), "{text}");
     assert!(!text.contains("No flows match"), "{text}");
 }
 
@@ -133,7 +133,7 @@ fn press(key: Key) -> Event {
 
 #[test]
 fn a_listening_row_with_no_connections_opens_a_table_that_contains_it() {
-    let mut window = Window::on(NetView::Listening);
+    let mut window = Window::on(NetView::Ports);
     window.frame(vec![press(Key::ArrowDown)], Modifiers::NONE);
     window.frame(vec![press(Key::ArrowDown)], Modifiers::NONE);
     window.frame(vec![press(Key::Enter)], Modifiers::NONE);

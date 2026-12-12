@@ -32,6 +32,7 @@ mod node_modal;
 mod node_rows;
 mod node_showcase;
 mod node_text;
+mod ports;
 mod sankey_assemble;
 mod sankey_click;
 mod sankey_draw;
@@ -43,7 +44,6 @@ mod sankey_paths;
 mod sankey_tip;
 mod sankey_view;
 mod screen_flows;
-mod screen_listen;
 mod screen_map;
 mod service_names;
 mod toolbar;
@@ -96,8 +96,10 @@ pub(crate) use node_showcase::Showcase;
 // The Watch contract (W.6) names `NodeRef`; nothing outside netview needs it yet.
 #[allow(unused_imports)]
 pub(crate) use node::{NodeOpen, NodeRef, NodeTab, node_open, show_node};
+pub(crate) use ports::ui as ui_ports;
+#[cfg(debug_assertions)]
+pub(crate) use ports::{Filter as PortsFilter, fixtures::fake as fake_ports};
 pub(crate) use screen_flows::ui as ui_flows;
-pub(crate) use screen_listen::ui as ui_listening;
 pub(crate) use screen_map::ui as ui_map;
 #[allow(unused_imports)]
 pub(crate) use {
@@ -172,6 +174,8 @@ pub(crate) struct NetScreen {
     pub flows: FlowHistory,
     /// Table and map settings of the Flows and Map tabs.
     pub ui: ModalNet,
+    /// The Ports tab.
+    pub ports: ports::PortsState,
     /// Seeded by the shot tour: live samples no longer replace the history.
     fake: bool,
 }
@@ -185,6 +189,7 @@ impl Default for NetScreen {
                 map_loopback: false,
                 ..ModalNet::default()
             },
+            ports: ports::PortsState::default(),
             fake: false,
         }
     }

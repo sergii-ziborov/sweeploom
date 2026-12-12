@@ -123,7 +123,7 @@ fn controls(ui: &mut Ui, ctx: &NetCtx, state: &mut ModalNet, bar: Bar, narrow: b
             }
             Control::Listeners => {
                 widgets::check_label(ui, &mut state.listeners, "Show listeners")
-                    .on_hover_text("Sockets that only wait for connections have no remote peer. They are on the Listening tab.");
+                    .on_hover_text("Sockets that only wait for connections have no remote peer. They are on the Ports tab.");
             }
             Control::Pause => pause_button(ui, ctx, state),
             Control::Legend => legend_button(ui),
