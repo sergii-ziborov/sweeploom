@@ -130,6 +130,15 @@ fn kpi_row(ui: &mut egui::Ui, g: &GpuNow) {
 
 /// The Recent range: one line per engine type with any load over the last 60 readings.
 fn live_chart(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32) {
+    // The engine lines hold one value per reading, a second apart while the modal is open.
+    let end = f64::from(
+        app.vitals
+            .rings
+            .fast
+            .iter()
+            .next_back()
+            .map_or_else(kit::now_s, |p| p.at),
+    );
     let live: Vec<(String, Points)> = app
         .vitals
         .extra
@@ -137,10 +146,11 @@ fn live_chart(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32) {
         .iter()
         .filter(|(_, v)| v.iter().any(|p| *p > 0.5))
         .map(|(k, v)| {
+            let first = end - v.len().saturating_sub(1) as f64;
             let points = v
                 .iter()
                 .enumerate()
-                .map(|(i, p)| (i as f64, Some(*p)))
+                .map(|(i, p)| (first + i as f64, Some(*p)))
                 .collect();
             (k.clone(), points)
         })
@@ -174,8 +184,8 @@ fn live_chart(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32) {
     app.vitals.view.range = range;
     let chart = TimeChart {
         lines: &lines,
-        t0: 0.0,
-        t1: 59.0,
+        t0: end - 59.0,
+        t1: end,
         step_s: 2.0,
         y_max: Some(100.0),
         unit: Unit::Percent,

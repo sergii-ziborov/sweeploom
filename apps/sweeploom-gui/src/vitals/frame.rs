@@ -93,10 +93,7 @@ fn header(ui: &mut egui::Ui, app: &SweepLoomApp, width: f32, vital: Vital) -> bo
             .max_rect(right)
             .layout(Layout::right_to_left(Align::Center)),
     );
-    let closed = aside
-        .add(egui::Button::new(RichText::new("✕").size(15.0)).frame(false))
-        .on_hover_text("Close (Esc)")
-        .clicked();
+    let closed = close_button(&mut aside).clicked();
     aside.add_space(theme::MD);
     let color = if tone == theme::Tone::Neutral {
         ui.visuals().strong_text_color()
@@ -105,6 +102,22 @@ fn header(ui: &mut egui::Ui, app: &SweepLoomApp, width: f32, vital: Vital) -> bo
     };
     aside.label(RichText::new(value).size(22.0).strong().color(color));
     closed
+}
+
+/// A painted cross (the font has no close glyph), as the Inspector draws it.
+fn close_button(ui: &mut egui::Ui) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
+    if response.hovered() {
+        ui.painter().rect_filled(rect, 6.0, theme::inset(ui));
+    }
+    let color = if response.hovered() {
+        ui.visuals().strong_text_color()
+    } else {
+        theme::muted(ui)
+    };
+    let cross = egui::Rect::from_center_size(rect.center(), vec2(14.0, 14.0));
+    icons::paint(ui.painter(), Glyph::Tab(TabGlyph::Close), cross, color);
+    widgets::pointer(response).on_hover_text("Close (Esc)")
 }
 
 fn glyph(tab: Tab) -> Glyph {

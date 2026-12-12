@@ -17,8 +17,8 @@ use crate::widgets;
 const COLS: &[Col] = &[
     ("Open", 56.0),
     ("Remotes", 66.0),
-    ("Moved", 150.0),
-    ("Now", 96.0),
+    ("Moved", 180.0),
+    ("Down now", 96.0),
 ];
 
 #[derive(Default)]
@@ -63,12 +63,12 @@ fn rows(per: HashMap<ProcessKey, PerApp>, bytes: bool) -> Vec<AppRow> {
                 p.open.to_string(),
                 p.remotes.len().to_string(),
                 if bytes {
-                    format!("↓ {} ↑ {}", format_bytes(p.rx), format_bytes(p.tx))
+                    format!("{} down · {} up", format_bytes(p.rx), format_bytes(p.tx))
                 } else {
                     "—".into()
                 },
                 if bytes {
-                    format!("↓ {}", kit::rate(p.rate.0))
+                    kit::rate(p.rate.0)
                 } else {
                     "—".into()
                 },

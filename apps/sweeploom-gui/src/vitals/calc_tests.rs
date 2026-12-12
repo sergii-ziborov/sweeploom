@@ -47,7 +47,7 @@ fn the_disk_forecast_needs_a_day_and_growth() {
 #[test]
 fn growth_marks_leak_suspects_and_stays_quiet_on_noise() {
     let (text, tone) = super::memory_apps::growth(Some(super::memory_apps::LEAK_BPS));
-    assert!(text.starts_with('↑'), "{text}");
+    assert!(text.starts_with('+'), "{text}");
     assert_eq!(tone, Tone::Warn);
     assert_eq!(super::memory_apps::growth(Some(10_000.0)).1, Tone::Caution);
     assert_eq!(super::memory_apps::growth(Some(-10_000.0)).1, Tone::Ok);

@@ -48,9 +48,9 @@ const SORTS: [(usize, &str); 4] = [
 /// Text and tone of a growth rate.
 pub(super) fn growth(bps: Option<f64>) -> (String, Tone) {
     match bps {
-        Some(b) if b >= LEAK_BPS => (format!("↑ {}/s", format_bytes(b as u64)), Tone::Warn),
-        Some(b) if b > 1024.0 => (format!("↑ {}/s", format_bytes(b as u64)), Tone::Caution),
-        Some(b) if b < -1024.0 => (format!("↓ {}/s", format_bytes((-b) as u64)), Tone::Ok),
+        Some(b) if b >= LEAK_BPS => (format!("+{}/s", format_bytes(b as u64)), Tone::Warn),
+        Some(b) if b > 1024.0 => (format!("+{}/s", format_bytes(b as u64)), Tone::Caution),
+        Some(b) if b < -1024.0 => (format!("-{}/s", format_bytes((-b) as u64)), Tone::Ok),
         Some(_) => ("steady".into(), Tone::Neutral),
         None => ("—".into(), Tone::Neutral),
     }

@@ -54,8 +54,8 @@ pub(super) fn head(app: &SweepLoomApp) -> Head {
     };
     Head {
         glyph: Glyph::Network,
-        subtitle: format!("↑ {} · {names}", kit::rate(tx)),
-        value: format!("↓ {}", kit::rate(rx)),
+        subtitle: format!("{} up · {names}", kit::rate(tx)),
+        value: format!("{} down", kit::rate(rx)),
         tone: Tone::Neutral,
     }
 }
@@ -94,14 +94,14 @@ fn kpi_row(app: &SweepLoomApp, ui: &mut egui::Ui, now: &HostNow) {
             ),
             kpi(
                 "Today",
-                format!("↓ {}", format_bytes(rx_today)),
-                format!("↑ {}", format_bytes(tx_today)),
+                format!("{} down", format_bytes(rx_today)),
+                format!("{} up", format_bytes(tx_today)),
                 "Bytes moved since midnight (UTC), from the per-minute history.",
             ),
             kpi(
                 "Peak",
-                format!("↓ {}", kit::rate(peak.0)),
-                format!("↑ {}", kit::rate(peak.1)),
+                format!("{} down", kit::rate(peak.0)),
+                format!("{} up", kit::rate(peak.1)),
                 "Fastest one-second rates since the sampler started.",
             ),
         ],
@@ -150,8 +150,8 @@ fn interface_rows(app: &SweepLoomApp, now: &HostNow) -> Vec<AppRow> {
                 cells: vec![
                     kind_word(i.kind).into(),
                     link(i.speed_bps),
-                    format!("↓ {}", kit::rate(rx)),
-                    format!("↑ {}", kit::rate(tx)),
+                    kit::rate(rx),
+                    kit::rate(tx),
                     format_bytes(i.rx + i.tx),
                 ],
                 tone: Tone::Neutral,

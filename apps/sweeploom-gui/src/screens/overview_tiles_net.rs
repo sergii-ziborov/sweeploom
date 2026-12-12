@@ -17,15 +17,15 @@ pub(super) fn network_card(app: &SweepLoomApp) -> Metric {
                 .max_by_key(|i| i.rx + i.tx)
                 .map_or("no link", |i| crate::vitals::network::kind_word(i.kind));
             (
-                format!("↓ {}/s", format_bytes(n.rx_bps as u64)),
-                format!("↑ {}/s · {kind}", format_bytes(n.tx_bps as u64)),
+                format!("{}/s", format_bytes(n.rx_bps as u64)),
+                format!("up {}/s · {kind}", format_bytes(n.tx_bps as u64)),
                 n.net_spark.clone(),
             )
         },
     );
     metric(tile(
         Glyph::Network,
-        "Network",
+        "Network down",
         value,
         sub,
         Tone::Neutral,

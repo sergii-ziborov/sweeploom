@@ -24,13 +24,17 @@ fn link_facts(rows: &mut Vec<Fact>, a: &IfDetail, rate: (f64, f64)) {
     ));
     rows.push(fact(
         "Now",
-        format!("↓ {} · ↑ {}", kit::rate(rate.0), kit::rate(rate.1)),
+        format!("{} down · {} up", kit::rate(rate.0), kit::rate(rate.1)),
         "Current traffic over this adapter.",
     ));
     let speed = if a.rx_speed_bps == a.tx_speed_bps {
         link(a.rx_speed_bps)
     } else {
-        format!("↓ {} · ↑ {}", link(a.rx_speed_bps), link(a.tx_speed_bps))
+        format!(
+            "{} down · {} up",
+            link(a.rx_speed_bps),
+            link(a.tx_speed_bps)
+        )
     };
     rows.push(fact(
         "Link speed",
@@ -109,7 +113,7 @@ fn wifi_facts(rows: &mut Vec<Fact>, w: &WifiInfo) {
         ..fact(
             "Signal",
             signal,
-            "Above −60 dBm is strong, below −75 dBm drops speed.",
+            "Above -60 dBm is strong, below -75 dBm drops speed.",
         )
     });
     rows.push(fact(
