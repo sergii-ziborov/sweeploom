@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 use std::time::SystemTime;
 
 use eframe::egui::{self, RichText, Ui};
+use sweeploom_core::NetProto;
 
 use super::actions::{Action, HELPER_TIP, Refusal};
 use super::row::Row;
@@ -26,6 +27,8 @@ pub(super) enum WatchState {
     RuleOff,
     /// The rule looks only at ports open to other computers.
     LocalPort,
+    /// The rule looks only at TCP listeners.
+    UdpPort,
     /// The rule is on and has found nothing.
     Quiet,
 }
@@ -36,7 +39,9 @@ pub(super) fn watch_state(row: &Row, alert: Option<AlertBrief>, rule_on: bool) -
     if let Some(alert) = alert {
         return WatchState::Alert(alert.id, alert.title);
     }
-    if !rule_on {
+    if row.proto() != NetProto::Tcp {
+        WatchState::UdpPort
+    } else if !rule_on {
         WatchState::RuleOff
     } else if row.scope() == sweeploom_network::Scope::Localhost {
         WatchState::LocalPort
@@ -54,6 +59,9 @@ impl WatchState {
             ),
             Self::LocalPort => {
                 format!("Not watched: {RULE} only looks at ports open to other computers.")
+            }
+            Self::UdpPort => {
+                format!("Not watched: {RULE} only looks at TCP listeners.")
             }
             Self::Quiet => format!("Watched by {RULE}. No alert for this port."),
         }

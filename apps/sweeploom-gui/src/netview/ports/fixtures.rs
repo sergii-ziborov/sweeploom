@@ -1,6 +1,7 @@
 //! A believable set of listeners and firewall rules for the shot tour and the
 //! tests. Nothing here touches a real process or the real firewall.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -15,9 +16,30 @@ struct Demo {
     pid: u32,
     name: &'static str,
     class: ProcessSafetyClass,
+    /// Program image, when the demo reads it.
+    exe: Option<String>,
     services: &'static [&'static str],
 }
 
+fn demo(
+    pid: u32,
+    name: &'static str,
+    class: ProcessSafetyClass,
+    services: &'static [&'static str],
+) -> Demo {
+    let dir = if name == "svchost.exe" {
+        r"C:\Windows\System32"
+    } else {
+        r"C:\Program Files\Demo"
+    };
+    Demo {
+        pid,
+        name,
+        class,
+        exe: Some(format!(r"{dir}\{name}")),
+        services,
+    }
+}
 fn socket(demo: &Demo, proto: NetProto, addr: &str, port: u16, minutes: u64, pre: bool) -> Input {
     let now = SystemTime::now();
     Input {
@@ -27,7 +49,7 @@ fn socket(demo: &Demo, proto: NetProto, addr: &str, port: u16, minutes: u64, pre
         ),
         pid: demo.pid,
         process: demo.name.to_owned(),
-        exe: None,
+        exe: demo.exe.as_ref().map(PathBuf::from),
         class: demo.class,
         services: demo.services.iter().map(|s| (*s).to_owned()).collect(),
         proto,
@@ -43,81 +65,54 @@ const RULES: &[&str] = &[
     "v2.31|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=5173|Name=Node.js JavaScript Runtime|",
     "v2.31|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=135|Name=COM+ Network Access (DCOM-In)|",
     "v2.31|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=3389|Name=Remote Desktop - User Mode (TCP-In)|",
-    "v2.31|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=445|RA4=LocalSubnet|RA6=LocalSubnet|Name=File and Printer Sharing (SMB-In)|",
+    "v2.31|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=445|App=System|RA4=LocalSubnet|RA6=LocalSubnet|Name=File and Printer Sharing (SMB-In)|",
     "v2.31|Action=Allow|Active=TRUE|Dir=In|Protocol=17|LPort=5353|RA4=LocalSubnet|Name=mDNS (UDP-In)|",
-    "v2.31|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=8000|Name=Python (TCP-In)|",
+    r"v2.31|Action=Allow|Active=TRUE|Dir=In|Protocol=6|Profile=Private|App=C:\Python312\python.exe|Name=Python (private networks)|",
+    r"v2.31|Action=Block|Active=TRUE|Dir=In|Protocol=6|Profile=Public|App=C:\Python312\python.exe|Name=Python (public networks)|",
     "v2.31|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=7070|Name=AnyDesk|",
     "v2.31|Action=Block|Active=TRUE|Dir=In|Protocol=6|LPort=8888|Name=Block Jupyter inbound|",
 ];
 
 /// A development machine with a mix of local, LAN and open ports.
 pub(crate) fn fake() -> Fake {
-    let node = Demo {
-        pid: 4242,
-        name: "node.exe",
-        class: ProcessSafetyClass::DevServer,
-        services: &[],
-    };
+    let node = demo(4242, "node.exe", ProcessSafetyClass::DevServer, &[]);
+    // The kernel has no image path: rules name it App=System.
     let system = Demo {
-        pid: 4,
-        name: "System",
-        class: ProcessSafetyClass::SystemCritical,
-        services: &[],
+        exe: None,
+        ..demo(4, "System", ProcessSafetyClass::SystemCritical, &[])
     };
-    let rpc = Demo {
-        pid: 1180,
-        name: "svchost.exe",
-        class: ProcessSafetyClass::SystemService,
-        services: &["RpcSs"],
-    };
-    let rdp = Demo {
-        pid: 1760,
-        name: "svchost.exe",
-        class: ProcessSafetyClass::SystemService,
-        services: &["TermService", "UmRdpService"],
-    };
-    let dns = Demo {
-        pid: 1420,
-        name: "svchost.exe",
-        class: ProcessSafetyClass::SystemService,
-        services: &["Dnscache"],
-    };
-    let postgres = Demo {
-        pid: 5120,
-        name: "postgres.exe",
-        class: ProcessSafetyClass::UserApp,
-        services: &[],
-    };
+    let rpc = demo(
+        1180,
+        "svchost.exe",
+        ProcessSafetyClass::SystemService,
+        &["RpcSs"],
+    );
+    let rdp = demo(
+        1760,
+        "svchost.exe",
+        ProcessSafetyClass::SystemService,
+        &["TermService", "UmRdpService"],
+    );
+    let dns = demo(
+        1420,
+        "svchost.exe",
+        ProcessSafetyClass::SystemService,
+        &["Dnscache"],
+    );
+    let postgres = demo(5120, "postgres.exe", ProcessSafetyClass::UserApp, &[]);
     let python = Demo {
-        pid: 7788,
-        name: "python.exe",
-        class: ProcessSafetyClass::DeveloperTool,
-        services: &[],
+        exe: Some(r"C:\Python312\python.exe".to_owned()),
+        ..demo(7788, "python.exe", ProcessSafetyClass::DeveloperTool, &[])
     };
-    let jupyter = Demo {
-        pid: 7790,
-        name: "jupyter-lab.exe",
-        class: ProcessSafetyClass::DeveloperTool,
-        services: &[],
-    };
-    let any = Demo {
-        pid: 3300,
-        name: "AnyDesk.exe",
-        class: ProcessSafetyClass::UserApp,
-        services: &[],
-    };
-    let spotify = Demo {
-        pid: 6310,
-        name: "Spotify.exe",
-        class: ProcessSafetyClass::UserApp,
-        services: &[],
-    };
-    let ollama = Demo {
-        pid: 9012,
-        name: "ollama.exe",
-        class: ProcessSafetyClass::UserApp,
-        services: &[],
-    };
+    let jupyter = demo(
+        7790,
+        "jupyter-lab.exe",
+        ProcessSafetyClass::DeveloperTool,
+        &[],
+    );
+    let any = demo(3300, "AnyDesk.exe", ProcessSafetyClass::UserApp, &[]);
+    let spotify = demo(6310, "Spotify.exe", ProcessSafetyClass::UserApp, &[]);
+    let ollama = demo(9012, "ollama.exe", ProcessSafetyClass::UserApp, &[]);
     use NetProto::{Tcp, Udp};
     let inputs = vec![
         socket(&node, Tcp, "0.0.0.0", 5173, 12, false),

@@ -13,7 +13,7 @@ use sweeploom_core::NetProto;
 use super::linux_fw::LinuxFirewall;
 use super::mac_fw::MacFirewall;
 use super::verdict::FirewallVerdict;
-use super::winrule::WinPolicy;
+use super::winpolicy::WinPolicy;
 
 /// How long one read is reused. Rules change rarely; a read costs a few
 /// hundred registry values.
@@ -26,6 +26,10 @@ pub struct Listener<'a> {
     pub proto: NetProto,
     /// Local port.
     pub port: u16,
+    /// Owner pid.
+    pub pid: u32,
+    /// Owner image name, as the process list shows it.
+    pub process: &'a str,
     /// Program image, when known.
     pub exe: Option<&'a Path>,
     /// Windows services the process hosts (`svchost` only).
@@ -186,6 +190,8 @@ mod tests {
         let listener = Listener {
             proto: NetProto::Tcp,
             port: 80,
+            pid: 100,
+            process: "app.exe",
             exe: None,
             services: &[],
         };

@@ -1,17 +1,14 @@
 //! Windows Firewall rules as the policy store keeps them (the text the
 //! firewall API serialises: `v2.31|Action=Allow|Dir=In|Protocol=6|LPort=80|...`)
-//! and the inbound decision they make for one listening socket. Pure logic:
-//! the registry reader that feeds it is Windows only, the parser is not.
-
-use std::path::Path;
+//! and whether one rule covers one listening socket. Pure logic: the registry
+//! reader that feeds it is Windows only, the parser is not.
 
 use sweeploom_core::NetProto;
 
 use super::Listener;
-use super::verdict::FirewallVerdict;
 pub(crate) use super::winpath::{expand, normal};
 
-/// Profile bits of [`WinRule::profiles`] and [`WinPolicy`].
+/// Profile bits of [`WinRule::profiles`].
 pub(crate) const DOMAIN: u8 = 1;
 pub(crate) const PRIVATE: u8 = 2;
 pub(crate) const PUBLIC: u8 = 4;
@@ -144,7 +141,7 @@ fn profile_bit(name: &str) -> u8 {
 impl WinRule {
     /// The name a person can read: resource references such as
     /// `@{Microsoft.Foo...}` or `@FirewallAPI.dll,-28502` become the program name.
-    fn shown(&self) -> String {
+    pub(super) fn shown(&self) -> String {
         if !self.name.is_empty() && !self.name.starts_with('@') {
             return self.name.clone();
         }
@@ -159,11 +156,13 @@ impl WinRule {
         }
     }
 
-    fn applies(&self, enabled: u8) -> bool {
-        self.inbound && self.active && (self.profiles == 0 || self.profiles & enabled != 0)
+    /// Does the rule cover `bit`, one profile? Inbound, active rules only.
+    pub(super) fn applies(&self, bit: u8) -> bool {
+        self.inbound && self.active && (self.profiles == 0 || self.profiles & bit != 0)
     }
 
-    fn matches(&self, listener: &Listener) -> bool {
+    /// Whether the rule covers `listener`.
+    pub(super) fn matches(&self, listener: &Listener) -> Match {
         let proto = match self.proto {
             None => true,
             Some(6) => listener.proto == NetProto::Tcp,
@@ -175,10 +174,6 @@ impl WinRule {
                 .ports
                 .iter()
                 .any(|(from, to)| (*from..=*to).contains(&listener.port));
-        let app = self
-            .app
-            .as_ref()
-            .is_none_or(|app| listener.exe.is_some_and(|exe| same_path(app, exe)));
         let service = match self.service.as_deref() {
             None => true,
             Some("*") => !listener.services.is_empty(),
@@ -187,90 +182,46 @@ impl WinRule {
                 .iter()
                 .any(|hosted| hosted.eq_ignore_ascii_case(name)),
         };
-        proto && port && app && service
+        if !(proto && port && service) {
+            return Match::No;
+        }
+        self.app
+            .as_deref()
+            .map_or(Match::Yes, |app| app_match(app, listener))
     }
 }
 
-fn same_path(rule_app: &str, exe: &Path) -> bool {
-    normal(&exe.to_string_lossy()) == rule_app
-}
-
-/// Default of one network profile.
+/// Whether a rule covers a listener.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Profile {
-    pub enabled: bool,
-    pub block_inbound: bool,
+pub(crate) enum Match {
+    Yes,
+    No,
+    /// Everything but the program fits, and the listener's program is not
+    /// known, so the rule may or may not cover it.
+    NeedsProgram,
 }
 
-/// The rules and profile switches of the local policy.
-#[derive(Clone, Debug, Default)]
-pub struct WinPolicy {
-    rules: Vec<WinRule>,
-    /// Domain, private, public.
-    profiles: [Option<Profile>; 3],
+/// The rule's program name for the kernel and `http.sys` listeners.
+const SYSTEM: &str = "system";
+
+/// The System process, pid 4: it owns the kernel and `http.sys` sockets, such
+/// as file sharing and WinRM. Rules name it `App=System`, not by a path.
+fn is_system(listener: &Listener) -> bool {
+    listener.pid == 4 || listener.process.eq_ignore_ascii_case("system")
 }
 
-impl WinPolicy {
-    pub(crate) fn new(rules: Vec<WinRule>, profiles: [Profile; 3]) -> Self {
-        Self {
-            rules,
-            profiles: profiles.map(Some),
-        }
+fn app_match(app: &str, listener: &Listener) -> Match {
+    let system = is_system(listener);
+    if app == SYSTEM || system {
+        return if app == SYSTEM && system {
+            Match::Yes
+        } else {
+            Match::No
+        };
     }
-
-    /// Number of rules read, for the "N rules" caption.
-    #[must_use]
-    pub fn rule_count(&self) -> usize {
-        self.rules.len()
-    }
-
-    /// The inbound decision for `listener`. Profiles that are switched off do
-    /// not count; with every profile off the firewall is off. Which profile
-    /// is active is not asked, so a rule counts when it applies to any
-    /// enabled profile. A block rule wins over an allow rule, as in Windows.
-    #[must_use]
-    pub fn verdict(&self, listener: &Listener) -> FirewallVerdict {
-        let mut enabled = 0;
-        let mut block_default = false;
-        for (bit, profile) in [DOMAIN, PRIVATE, PUBLIC].into_iter().zip(&self.profiles) {
-            let profile = profile.unwrap_or(Profile {
-                enabled: true,
-                block_inbound: true,
-            });
-            if profile.enabled {
-                enabled |= bit;
-                block_default |= profile.block_inbound;
-            }
-        }
-        if enabled == 0 {
-            return FirewallVerdict::Off;
-        }
-        let hits: Vec<&WinRule> = self
-            .rules
-            .iter()
-            .filter(|rule| rule.applies(enabled) && rule.matches(listener))
-            .collect();
-        if let Some(block) = hits.iter().find(|rule| !rule.allow) {
-            return FirewallVerdict::Blocked {
-                rule: block.shown(),
-            };
-        }
-        let allows = || hits.iter().filter(|rule| rule.allow);
-        let best = allows()
-            .find(|rule| rule.remote == Remote::Any)
-            .or_else(|| allows().find(|rule| rule.remote == Remote::Custom))
-            .or_else(|| allows().next());
-        match best {
-            Some(rule) => FirewallVerdict::Allowed {
-                rule: rule.shown(),
-                subnet_only: rule.remote == Remote::Local,
-            },
-            None if block_default => FirewallVerdict::NoAllowRule,
-            None => FirewallVerdict::DefaultAllow,
-        }
+    match listener.exe {
+        Some(exe) if normal(&exe.to_string_lossy()) == app => Match::Yes,
+        Some(_) => Match::No,
+        None => Match::NeedsProgram,
     }
 }
-
-#[cfg(test)]
-#[path = "winrule_tests.rs"]
-mod tests;

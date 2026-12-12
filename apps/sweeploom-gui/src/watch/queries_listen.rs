@@ -1,14 +1,23 @@
 //! The Ports screen's question to Watch: is there an alert about this listener?
 
-use sweeploom_core::ProcessKey;
+use sweeploom_core::{NetProto, ProcessKey};
 
 use super::types::AlertState;
 use super::{AlertBrief, Watch};
 
 impl Watch {
     /// The open `net.listen_any` alert for this process and port, the most
-    /// severe and newest. The Ports screen links to it.
-    pub(crate) fn listen_alert(&self, owner: ProcessKey, port: u16) -> Option<AlertBrief> {
+    /// severe and newest. The Ports screen links to it. The rule looks at TCP
+    /// listeners only, so a UDP port never has one.
+    pub(crate) fn listen_alert(
+        &self,
+        owner: ProcessKey,
+        proto: NetProto,
+        port: u16,
+    ) -> Option<AlertBrief> {
+        if proto != NetProto::Tcp {
+            return None;
+        }
         let target = format!("tcp/{port}");
         self.book
             .alerts

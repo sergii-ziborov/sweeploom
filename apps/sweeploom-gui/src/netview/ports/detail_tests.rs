@@ -59,9 +59,18 @@ fn without_an_alert_the_state_follows_the_rule_and_the_scope() {
         WatchState::RuleOff,
         WatchState::Quiet,
         WatchState::LocalPort,
+        WatchState::UdpPort,
     ] {
         assert!(state.text().contains(RULE), "{state:?}");
     }
+}
+
+#[test]
+fn a_udp_port_is_never_watched_by_a_tcp_only_rule() {
+    let mut udp = row("0.0.0.0", 3389);
+    udp.id.proto = NetProto::Udp;
+    assert_eq!(watch_state(&udp, None, true), WatchState::UdpPort);
+    assert_eq!(watch_state(&udp, None, false), WatchState::UdpPort);
 }
 
 #[test]

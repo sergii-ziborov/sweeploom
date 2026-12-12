@@ -44,6 +44,22 @@ fn blocked(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
     open(app, picks, Some(8888));
 }
 
+/// Allow rule on Private networks plus block rule on Public networks: the
+/// most exposed profile is reported.
+fn profiles(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    open(app, picks, Some(8000));
+}
+
+/// File sharing is owned by the System process, which rules name `App=System`.
+fn kernel(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    open(app, picks, Some(445));
+}
+
+/// A UDP port: the Watch rule looks at TCP listeners only.
+fn udp(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    open(app, picks, Some(5353));
+}
+
 fn confirm(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
     open(app, picks, Some(5173));
     app.net.ports.ask_stop();
@@ -65,6 +81,9 @@ pub(super) fn list() -> Vec<ShotSpec> {
         shot("network-ports-blocked", network, blocked, 4, true),
         shot("network-ports-internet", network, internet, 4, true),
         shot("network-ports-confirm", network, confirm, 4, true),
+        shot("network-ports-profiles", network, profiles, 4, true),
+        shot("network-ports-kernel", network, kernel, 4, true),
+        shot("network-ports-udp", network, udp, 4, true),
         // Wide enough for the details to dock beside the table.
         sized(
             shot("network-ports-wide", network, stoppable, 4, true),

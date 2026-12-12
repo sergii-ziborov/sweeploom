@@ -10,7 +10,7 @@ use sweeploom_network::Firewall;
 use super::actions::{ElevatedActions, NoHelper};
 use super::detail::{self, Facts};
 use super::row::{self, Filter, Row, RowId, counts};
-use super::{PortsState, act, inputs, table};
+use super::{Fake, PortsState, act, inputs, table};
 use crate::app::SweepLoomApp;
 use crate::inspect::Subject;
 use crate::netview::ctx::NetCtx;
@@ -27,10 +27,25 @@ pub(super) enum Act {
     Rule,
 }
 
+/// Rows with what they were built from. The sources are held, not their
+/// addresses: a dropped `Arc` frees its address for the next read.
 #[derive(Clone)]
 struct Cached {
-    key: (u32, usize, usize),
+    epoch: u32,
+    firewall: Arc<Firewall>,
+    fake: Option<Arc<Fake>>,
     rows: Arc<Vec<Row>>,
+}
+
+impl Cached {
+    fn is_for(&self, epoch: u32, firewall: &Arc<Firewall>, fake: &Option<Arc<Fake>>) -> bool {
+        let same_fake = match (&self.fake, fake) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        self.epoch == epoch && Arc::ptr_eq(&self.firewall, firewall) && same_fake
+    }
 }
 
 /// Draw the tab.
@@ -51,17 +66,10 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut Ui) {
 
 /// The rows for this sample and firewall, rebuilt only when either changes.
 fn rows(ui: &Ui, ctx: &NetCtx, state: &PortsState, firewall: &Arc<Firewall>) -> Arc<Vec<Row>> {
-    let key = (
-        ctx.history.epoch,
-        Arc::as_ptr(firewall) as usize,
-        state
-            .fake
-            .as_ref()
-            .map_or(0, |fake| Arc::as_ptr(fake) as usize),
-    );
+    let epoch = ctx.history.epoch;
     let slot = ui.id().with("ports-rows");
     if let Some(hit) = ui.data(|data| data.get_temp::<Cached>(slot))
-        && hit.key == key
+        && hit.is_for(epoch, firewall, &state.fake)
     {
         return hit.rows;
     }
@@ -74,7 +82,9 @@ fn rows(ui: &Ui, ctx: &NetCtx, state: &PortsState, firewall: &Arc<Firewall>) -> 
         data.insert_temp(
             slot,
             Cached {
-                key,
+                epoch,
+                firewall: Arc::clone(firewall),
+                fake: state.fake.clone(),
                 rows: Arc::clone(&fresh),
             },
         );
@@ -262,7 +272,9 @@ fn watch_of(app: &SweepLoomApp, row: &Row) -> Option<detail::WatchState> {
     if crate::edition::STORE {
         return None;
     }
-    let alert = app.watch.listen_alert(row.id.owner, row.port());
+    let alert = app
+        .watch
+        .listen_alert(row.id.owner, row.proto(), row.port());
     Some(detail::watch_state(
         row,
         alert,

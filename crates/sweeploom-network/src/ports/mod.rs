@@ -12,6 +12,7 @@ mod mac_fw;
 mod scope;
 mod verdict;
 mod winpath;
+mod winpolicy;
 #[cfg(windows)]
 mod winreg;
 mod winrule;
@@ -22,7 +23,7 @@ pub use linux_fw::LinuxFirewall;
 pub use mac_fw::{MacFirewall, MacState};
 pub use scope::{Scope, scope_of};
 pub use verdict::{Assessment, Exposure, FirewallVerdict, assess};
-pub use winrule::WinPolicy;
+pub use winpolicy::WinPolicy;
 
 impl WinPolicy {
     /// A policy from rule texts such as
@@ -31,7 +32,7 @@ impl WinPolicy {
     /// the screen shot tour.
     #[must_use]
     pub fn from_rules(texts: &[&str]) -> Self {
-        let on = winrule::Profile {
+        let on = winpolicy::Profile {
             enabled: true,
             block_inbound: true,
         };

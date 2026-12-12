@@ -14,7 +14,8 @@ use windows_sys::Win32::System::Registry::{
 };
 
 use super::Firewall;
-use super::winrule::{Profile, WinPolicy, WinRule, parse_rule};
+use super::winpolicy::{Profile, WinPolicy};
+use super::winrule::{WinRule, parse_rule};
 
 const LOCAL: &str = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy";
 const POLICY: &str = r"SOFTWARE\Policies\Microsoft\WindowsFirewall";

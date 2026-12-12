@@ -172,6 +172,8 @@ fn judge(row: &mut Row, firewall: &Firewall) {
     let listener = Listener {
         proto: row.id.proto,
         port: row.id.port,
+        pid: row.pid,
+        process: &row.process,
         exe: row.exe.as_deref(),
         services: &row.services,
     };

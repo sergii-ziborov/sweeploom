@@ -139,6 +139,8 @@ mod tests {
         Listener {
             proto,
             port,
+            pid: 100,
+            process: "app",
             exe: None,
             services: &[],
         }
