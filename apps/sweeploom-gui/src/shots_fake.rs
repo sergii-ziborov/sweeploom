@@ -19,6 +19,8 @@ pub(super) struct Fake {
     pub trash: bool,
     /// Fixture Watch alerts.
     pub watch: bool,
+    /// A demo machine for the Ports tab: listeners and a Windows Firewall policy.
+    pub ports: bool,
 }
 
 impl Fake {
@@ -34,6 +36,7 @@ impl Fake {
             disk: has("disk"),
             trash: has("trash"),
             watch: has("watch"),
+            ports: has("ports"),
         }
     }
 }
@@ -100,6 +103,7 @@ mod tests {
                 disk: false,
                 trash: false,
                 watch: false,
+                ports: false,
             }
         );
         assert_eq!(
@@ -109,10 +113,12 @@ mod tests {
                 disk: true,
                 trash: false,
                 watch: false,
+                ports: false,
             }
         );
         assert!(Fake::parse("trash").trash && !Fake::parse("trash").net);
         assert!(Fake::parse("watch").watch && !Fake::parse("watch").net);
+        assert!(Fake::parse("ports").ports && !Fake::parse("ports").net);
         assert_eq!(Fake::parse("network"), Fake::default());
     }
 }
