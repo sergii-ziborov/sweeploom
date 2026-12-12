@@ -2,6 +2,10 @@
 //! vault logins against it and either types at once or opens the picker.
 //! The picker never holds a password. Secrets live only in worker threads.
 
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
 use crossbeam_channel::Receiver;
 use eframe::egui;
 use sweeploom_autofill::{Target, Window, elevated_mismatch};
@@ -12,6 +16,29 @@ use crate::quick_fill_hotkey::Hotkey;
 use crate::quick_fill_job::Finished;
 use crate::quick_fill_match::{Ranked, Resolved, rank, remember_rule};
 use crate::screens::ClipHold;
+
+/// The rule of the last window the picker captured, and when.
+static LAST_CAPTURE: Mutex<Option<(Instant, String)>> = Mutex::new(None);
+/// 0 unknown, 1 Windows Hello can be used, 2 it cannot (set by the Vault screen).
+static HELLO: AtomicU8 = AtomicU8::new(0);
+
+/// The rule for the window captured at most `max_age` ago, for "Use last window" in the Vault.
+#[must_use]
+pub(crate) fn last_rule(max_age: Duration) -> Option<String> {
+    let last = LAST_CAPTURE.lock().unwrap_or_else(PoisonError::into_inner);
+    last.as_ref()
+        .filter(|(at, _)| at.elapsed() <= max_age)
+        .map(|(_, rule)| rule.clone())
+}
+
+/// The Vault screen tells Quick fill whether Windows Hello works on this PC.
+pub(crate) fn set_hello_supported(yes: bool) {
+    HELLO.store(if yes { 1 } else { 2 }, Ordering::Relaxed);
+}
+
+fn hello_supported() -> bool {
+    HELLO.load(Ordering::Relaxed) == 1
+}
 
 /// Whether this build and OS can offer Quick fill at all.
 #[must_use]
@@ -44,6 +71,8 @@ pub(crate) struct Picker {
     /// The user's own choice of the remember box, for one login.
     pub remember: Option<(String, bool)>,
     pub passphrase: String,
+    /// Windows Hello can open the vault: it works here and this PC has a slot.
+    pub hello: bool,
     pub error: Option<String>,
     pub working: bool,
     /// False while a fill job types, so focus can return to the target.
@@ -62,8 +91,13 @@ impl Picker {
         let elevated = window
             .as_ref()
             .is_some_and(|window| elevated_mismatch(window.pid));
+        let rule = target.as_ref().and_then(remember_rule);
+        if let Some(rule) = &rule {
+            *LAST_CAPTURE.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some((Instant::now(), rule.clone()));
+        }
         Self {
-            rule: target.as_ref().and_then(remember_rule),
+            rule,
             window,
             target,
             trusted,
@@ -74,6 +108,7 @@ impl Picker {
             selected: 0,
             remember: None,
             passphrase: String::new(),
+            hello: false,
             error: None,
             working: false,
             open: true,
@@ -113,16 +148,21 @@ impl Picker {
     /// Read the session and rank the logins. A locked vault asks for the passphrase.
     pub(crate) fn load(&mut self) {
         self.error = None;
-        match Layout::current().load_session() {
+        let layout = Layout::current();
+        match layout.load_session_with(crate::quick_fill_job::seal().as_ref()) {
             Ok(Some((folder, dek))) => match sweeploom_vault::logins(&folder, &dek) {
                 Ok(views) => {
                     self.items = rank(views, self.target.as_ref());
                     self.mode = Mode::List;
                     self.selected = 0;
+                    let _ = layout.touch();
                 }
                 Err(error) => self.error = Some(error.to_string()),
             },
-            Ok(None) => self.mode = Mode::Unlock,
+            Ok(None) => {
+                self.mode = Mode::Unlock;
+                self.hello = hello_supported() && crate::quick_fill_job::hello_slot_here(&layout);
+            }
             Err(error) => self.error = Some(error.to_string()),
         }
     }

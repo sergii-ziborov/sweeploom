@@ -1,151 +1,187 @@
-//! Logins on the Vault screen. Names, usernames and rules are listed. A
-//! password is only typed in, or copied for 30 seconds. Never drawn.
+//! Quick Fill rules of a Login item: what a rule means, the typing recipe as three checkboxes, and
+//! how a rule is added. Pure helpers; the chips and boxes are drawn by the detail and edit panes.
+//! (The module name is kept because `screens/mod.rs` declares it.)
 
-use eframe::egui::{self, RichText, TextEdit};
-use sweeploom_vault::LoginView;
+use sweeploom_autofill::DEFAULT_SEQUENCE;
 
-use super::vault::list::table;
-use crate::app::SweepLoomApp;
-use crate::widgets;
+/// A login can have this many rules.
+pub(crate) const MAX_TARGETS: usize = 16;
 
-/// Width of the Copy, Edit and Delete buttons.
-pub(super) const ACTIONS: f32 = 292.0;
+/// The typing recipe, as the three boxes of A.9.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Recipe {
+    /// Type the username first.
+    pub username: bool,
+    /// Press Tab between the username and the password.
+    pub tab: bool,
+    /// Press Enter after the password.
+    pub enter: bool,
+}
 
-/// Stored logins: name, username and rules, with the three actions.
-pub(super) fn rows(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32, filter: &str) {
-    let busy = app.vault.busy();
-    let views: Vec<LoginView> = app
-        .vault
-        .logins
-        .views
-        .iter()
-        .filter(|view| {
-            let text = format!("{} {} {}", view.name, view.username, view.targets.join(" "));
-            text.to_lowercase().contains(filter)
-        })
-        .cloned()
-        .collect();
-    let mut act = None;
-    table(
-        ui,
-        "vault-logins",
-        (height, views.len()),
-        ("No logins yet.", &[ACTIONS]),
-        |mut row| {
-            let Some(view) = views.get(row.index()) else {
-                return;
-            };
-            row.col(|ui| identity(ui, view));
-            row.col(|ui| act = act.take().or(actions(app, ui, view, busy)));
-        },
-    );
-    match act {
-        Some(Act::Copy(name)) => app.vault.copy_login(&name),
-        Some(Act::Edit(view)) => app.vault.edit_login(&view),
-        Some(Act::Delete(name)) => {
-            app.vault.logins.confirm = None;
-            app.vault.remove_item(&name);
+impl Default for Recipe {
+    fn default() -> Self {
+        Self {
+            username: true,
+            tab: true,
+            enter: false,
         }
-        None => {}
     }
 }
 
-enum Act {
-    Copy(String),
-    Edit(LoginView),
-    Delete(String),
-}
-
-fn identity(ui: &mut egui::Ui, view: &LoginView) {
-    let muted = crate::theme::muted(ui);
-    ui.spacing_mut().item_spacing.x = 10.0;
-    ui.label(RichText::new(&view.name).strong());
-    if !view.username.is_empty() {
-        ui.label(RichText::new(&view.username).color(muted));
+impl Recipe {
+    /// The recipe text for these boxes. `None` means the default one, which is stored as nothing.
+    #[must_use]
+    pub(crate) fn build(self) -> Option<String> {
+        let text = self.text();
+        (text != DEFAULT_SEQUENCE).then_some(text)
     }
-    if !view.targets.is_empty() {
-        ui.add(
-            egui::Label::new(RichText::new(view.targets.join("  ")).color(muted).small())
-                .truncate(),
-        );
-    }
-}
 
-/// Delete needs a second click on the confirming button.
-fn actions(app: &mut SweepLoomApp, ui: &mut egui::Ui, view: &LoginView, busy: bool) -> Option<Act> {
-    let mut act = None;
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        if app.vault.logins.confirm.as_deref() == Some(view.name.as_str()) {
-            if widgets::button(ui, "Keep", true).clicked() {
-                app.vault.logins.confirm = None;
+    fn text(self) -> String {
+        let mut text = String::new();
+        if self.username {
+            text.push_str("{USERNAME}");
+            if self.tab {
+                text.push_str("{TAB}");
             }
-            if widgets::danger_button(ui, "Confirm delete", !busy).clicked() {
-                act = Some(Act::Delete(view.name.clone()));
-            }
-            return;
         }
-        if widgets::button(ui, "Delete", !busy).clicked() {
-            app.vault.logins.confirm = Some(view.name.clone());
+        text.push_str("{PASSWORD}");
+        if self.enter {
+            text.push_str("{ENTER}");
         }
-        if widgets::button(ui, "Edit", !busy).clicked() {
-            act = Some(Act::Edit(view.clone()));
-        }
-        if widgets::button(ui, "Copy password", !busy).clicked() {
-            act = Some(Act::Copy(view.name.clone()));
-        }
-    });
-    act
-}
+        text
+    }
 
-/// The add and edit form: three lines.
-pub(super) fn form(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let busy = app.vault.busy();
-    let editing = app.vault.logins.form.editing.clone();
-    let form = &mut app.vault.logins.form;
-    ui.horizontal(|ui| {
-        ui.add_enabled(
-            editing.is_none(),
-            TextEdit::singleline(&mut form.name)
-                .desired_width(140.0)
-                .hint_text(match &editing {
-                    Some(name) => format!("Edit {name}"),
-                    None => "New login: name".to_owned(),
-                }),
-        );
-        ui.add(
-            TextEdit::singleline(&mut form.username)
-                .desired_width(150.0)
-                .hint_text("Username"),
-        );
-        let hint = if editing.is_some() {
-            "New password (empty keeps it)"
-        } else {
-            "Password"
+    /// The boxes for a stored recipe. `None` when it is a custom recipe the boxes cannot show.
+    #[must_use]
+    pub(crate) fn parse(sequence: Option<&str>) -> Option<Self> {
+        let Some(text) = sequence else {
+            return Some(Self::default());
         };
-        ui.add(
-            TextEdit::singleline(&mut form.password)
-                .password(true)
-                .desired_width(ui.available_width())
-                .hint_text(hint),
-        );
-    });
-    ui.add(
-        TextEdit::singleline(&mut form.used_in)
-            .desired_width(ui.available_width())
-            .hint_text("Used in: app:FortiClient.exe site:github.com"),
-    );
-    let (mut save, mut cancel) = (false, false);
-    ui.horizontal(|ui| {
-        widgets::check_label(ui, &mut form.press_enter, "Press Enter after the password");
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            save = widgets::button(ui, "Save login", !busy).clicked();
-            cancel = editing.is_some() && widgets::button(ui, "Cancel", true).clicked();
-        });
-    });
-    if save {
-        app.vault.save_login();
+        let mut all = Vec::new();
+        for username in [true, false] {
+            for tab in [true, false] {
+                for enter in [false, true] {
+                    if username || !tab {
+                        all.push(Self {
+                            username,
+                            tab,
+                            enter,
+                        });
+                    }
+                }
+            }
+        }
+        all.into_iter().find(|recipe| recipe.text() == text)
     }
-    if cancel {
-        app.vault.cancel_login_edit();
+
+    /// "username, Tab, password" style summary for the detail pane.
+    #[must_use]
+    pub(crate) fn summary(self) -> String {
+        let mut parts = Vec::new();
+        if self.username {
+            parts.push("username");
+            if self.tab {
+                parts.push("Tab");
+            }
+        }
+        parts.push("password");
+        if self.enter {
+            parts.push("Enter");
+        }
+        parts.join(" \u{2192} ")
+    }
+}
+
+/// What a rule means, for its tooltip.
+#[must_use]
+pub(crate) fn explain(rule: &str) -> String {
+    let rule = rule.trim();
+    if let Some(site) = rule.strip_prefix("site:") {
+        format!("{rule}: fills when a browser shows {}", site.trim())
+    } else if let Some(app) = rule.strip_prefix("app:") {
+        format!("{rule}: fills into the program {}", app.trim())
+    } else if let Some(text) = rule.strip_prefix("title:") {
+        format!(
+            "{rule}: fills when the window title contains \"{}\"",
+            text.trim()
+        )
+    } else {
+        format!("{rule}: fills when the window or site matches")
+    }
+}
+
+/// A rule the person typed, or why it is not one.
+pub(crate) fn clean_rule(text: &str, existing: &[String]) -> Result<String, &'static str> {
+    let rule = text.trim();
+    if rule.is_empty() {
+        return Err("Type a rule such as site:example.com.");
+    }
+    if rule.chars().count() > 200 || rule.chars().any(char::is_control) {
+        return Err("That rule is not valid.");
+    }
+    if existing.iter().any(|have| have.eq_ignore_ascii_case(rule)) {
+        return Err("That rule is already there.");
+    }
+    if existing.len() >= MAX_TARGETS {
+        return Err("A login can have 16 rules.");
+    }
+    Ok(rule.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_default_recipe_is_stored_as_nothing() {
+        assert_eq!(Recipe::default().build(), None);
+        assert_eq!(Recipe::parse(None), Some(Recipe::default()));
+    }
+
+    #[test]
+    fn every_box_combination_round_trips() {
+        for username in [true, false] {
+            for tab in [true, false] {
+                for enter in [true, false] {
+                    if !username && tab {
+                        continue;
+                    }
+                    let recipe = Recipe {
+                        username,
+                        tab,
+                        enter,
+                    };
+                    assert_eq!(
+                        Recipe::parse(recipe.build().as_deref()),
+                        Some(recipe),
+                        "{recipe:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_custom_recipe_cannot_be_shown_as_boxes() {
+        assert_eq!(Recipe::parse(Some("{PASSWORD}{TAB}{TAB}")), None);
+        assert_eq!(
+            Recipe::parse(Some("{USERNAME}{TAB}{PASSWORD}{ENTER}")),
+            Some(Recipe {
+                username: true,
+                tab: true,
+                enter: true
+            })
+        );
+    }
+
+    #[test]
+    fn rules_are_explained_and_cleaned() {
+        assert!(explain("site:github.com").contains("browser shows github.com"));
+        assert!(explain("app:FortiClient.exe").contains("FortiClient.exe"));
+        assert!(explain("title:Sign in").contains("Sign in"));
+        let have = vec!["site:github.com".to_owned()];
+        assert!(clean_rule("  ", &have).is_err());
+        assert!(clean_rule("SITE:github.com", &have).is_err());
+        assert_eq!(clean_rule(" app:A.exe ", &have).unwrap(), "app:A.exe");
     }
 }

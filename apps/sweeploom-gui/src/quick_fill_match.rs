@@ -18,7 +18,14 @@ pub(crate) struct Ranked {
     pub score: u32,
 }
 
-/// Best match first, then by name. Without a target every score is `0`.
+/// What the picker calls a login. Vault 2 items have a free-text title; until the vault crate's
+/// `LoginView` carries it, the item's name stands in (one line to change, nothing else reads it).
+#[must_use]
+pub(crate) fn title_of(login: &LoginView) -> &str {
+    &login.name
+}
+
+/// Best match first, then by title. Without a target every score is `0`.
 pub(crate) fn rank(views: Vec<LoginView>, target: Option<&Target>) -> Vec<Ranked> {
     let mut ranked: Vec<Ranked> = views
         .into_iter()
@@ -31,10 +38,9 @@ pub(crate) fn rank(views: Vec<LoginView>, target: Option<&Target>) -> Vec<Ranked
         b.score
             .cmp(&a.score)
             .then_with(|| {
-                a.login
-                    .name
+                title_of(&a.login)
                     .to_lowercase()
-                    .cmp(&b.login.name.to_lowercase())
+                    .cmp(&title_of(&b.login).to_lowercase())
             })
             .then_with(|| a.login.name.cmp(&b.login.name))
     });
@@ -56,7 +62,8 @@ pub(crate) fn visible(items: &[Ranked], query: &str) -> Vec<usize> {
         .enumerate()
         .filter(|(_, item)| {
             let hay = format!(
-                "{} {} {}",
+                "{} {} {} {}",
+                title_of(&item.login),
                 item.login.name,
                 item.login.username,
                 item.login.targets.join(" ")

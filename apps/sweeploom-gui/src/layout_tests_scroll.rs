@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 /// Files allowed to name a scroll area, relative to `src`.
-const ALLOWED: [&str; 18] = [
+const ALLOWED: [&str; 19] = [
     "widgets_fit.rs",
     "widgets_fixed.rs",
     "inspect/body.rs",
@@ -23,6 +23,7 @@ const ALLOWED: [&str; 18] = [
     "disk_dialog.rs",
     "drives/scroll.rs",
     "quick_fill_ui.rs",
+    "screens/vault_scroll.rs",
     "layout_tests_scroll.rs",
 ];
 
