@@ -5,6 +5,34 @@
 //! inert and this module never calls `lock_workstation`.
 #![allow(dead_code)]
 
+// Package B2: the thread side (no egui types). B3 wires `hub::Hub` into `Drives` below.
+mod autostart_rule;
+mod backend;
+mod fs_win;
+mod guard;
+mod guard_config;
+mod guard_ident;
+mod guard_lock;
+mod guard_run;
+#[cfg(test)]
+mod guard_tests;
+#[cfg(test)]
+mod guard_tests_hub;
+#[cfg(test)]
+mod guard_tests_lock;
+#[cfg(test)]
+mod guard_tests_run;
+mod hub;
+mod lock_rule;
+mod locker;
+#[cfg(test)]
+mod locker_tests;
+#[cfg(test)]
+mod never_lock_tests;
+mod state;
+#[cfg(test)]
+mod state_tests;
+
 use eframe::egui;
 use sweeploom_platform::UserLocations;
 
