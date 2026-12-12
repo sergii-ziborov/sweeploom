@@ -22,7 +22,7 @@ const fn card_height(tier: Tier) -> f32 {
     match tier {
         Tier::Roomy => 172.0,
         Tier::Compact => 148.0,
-        Tier::Tight => 124.0,
+        Tier::Tight => 136.0,
     }
 }
 

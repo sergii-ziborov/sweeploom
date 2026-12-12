@@ -15,6 +15,22 @@ const LEFT: f32 = 46.0;
 const BOTTOM: f32 = 18.0;
 const RIBBON: f32 = 8.0;
 
+/// Room left of the plot for the y-axis labels: at least 46 px, more when a label is wider (such as
+/// "200.0 MB/s"), so no label is cut off.
+pub fn plot_left(ui: &Ui, chart: &TimeChart<'_>) -> f32 {
+    let font = FontId::proportional(10.5);
+    let widest = y_ticks(y_max_of(chart), chart.unit)
+        .into_iter()
+        .map(|(_, label)| {
+            ui.painter()
+                .layout_no_wrap(label, font.clone(), Color32::WHITE)
+                .size()
+                .x
+        })
+        .fold(0.0_f32, f32::max);
+    (widest + 8.0).max(LEFT)
+}
+
 /// Draw `chart` in `size`. Returns the hover or click time, if any.
 pub fn time_chart(ui: &mut Ui, id: Id, chart: &TimeChart<'_>, size: Vec2) -> Option<ChartEvent> {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -24,7 +40,7 @@ pub fn time_chart(ui: &mut Ui, id: Id, chart: &TimeChart<'_>, size: Vec2) -> Opt
         0.0
     };
     let plot = Rect::from_min_max(
-        pos2(rect.left() + LEFT, rect.top() + 6.0),
+        pos2(rect.left() + plot_left(ui, chart), rect.top() + 6.0),
         pos2(rect.right() - 8.0, rect.bottom() - BOTTOM - ribbon),
     );
     if plot.width() < 20.0 || plot.height() < 10.0 {

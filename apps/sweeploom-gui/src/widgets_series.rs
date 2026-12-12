@@ -18,7 +18,7 @@ mod paint;
 mod tests;
 
 #[allow(unused_imports)] // The painter's first callers are Activity (D4) and the modals (O).
-pub use paint::time_chart;
+pub use paint::{plot_left, time_chart};
 
 /// What the y axis measures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

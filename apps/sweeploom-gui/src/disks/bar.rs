@@ -222,17 +222,30 @@ fn paint_label(ui: &egui::Ui, cell: Rect, part: &BarPart, ink: Color32) {
         left += 15.0;
     }
     let at = pos2(left, cell.center().y);
-    let clip = Rect::from_min_max(
-        pos2(cell.left() + 2.0, cell.top()),
-        pos2(cell.right() - 4.0, cell.bottom()),
-    );
-    ui.painter().with_clip_rect(clip).text(
-        at,
-        Align2::LEFT_CENTER,
-        text,
-        FontId::proportional(size),
-        ink,
-    );
+    let font = FontId::proportional(size);
+    let text = fit(ui, text, &font, cell.right() - 6.0 - left);
+    ui.painter().text(at, Align2::LEFT_CENTER, text, font, ink);
+}
+
+/// `text`, shortened with an ellipsis when it is wider than `room`.
+fn fit(ui: &egui::Ui, text: &str, font: &FontId, room: f32) -> String {
+    let width = |text: &str| {
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE)
+            .size()
+            .x
+    };
+    if width(text) <= room {
+        return text.to_owned();
+    }
+    let mut kept: Vec<char> = text.chars().collect();
+    while kept.pop().is_some() {
+        let shorter: String = kept.iter().collect::<String>().trim_end().to_owned() + "\u{2026}";
+        if width(&shorter) <= room {
+            return shorter;
+        }
+    }
+    String::new()
 }
 
 /// Hover text: title, size, kind and usage.

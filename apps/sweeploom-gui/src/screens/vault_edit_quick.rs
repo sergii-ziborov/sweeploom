@@ -16,6 +16,7 @@ pub(super) fn tags(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     };
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Tags").size(12.0));
+        ui.add_space(6.0);
         let mut gone = None;
         for (index, tag) in form.tags.iter().enumerate() {
             if ui.small_button(format!("{tag} \u{00d7}")).clicked() {

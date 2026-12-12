@@ -164,6 +164,8 @@ fn table(ui: &mut egui::Ui, items: &[Item], id: &str) -> Option<Go> {
             }
             row.col(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // Keeps the figure clear of the floating scrollbar.
+                    ui.add_space(8.0);
                     ui.label(RichText::new(&item.size).strong());
                 });
             });

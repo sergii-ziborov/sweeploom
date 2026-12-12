@@ -89,6 +89,7 @@ pub(super) fn pane(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32) {
     }
     ui.horizontal(|ui| {
         parts::muted(ui, category_name(form.category));
+        ui.add_space(10.0);
         if widgets::check_label(ui, &mut form.favorite, "Favorite").changed() {
             form.touched = true;
         }

@@ -19,8 +19,8 @@ use crate::widgets::{self, TABLE_ROW};
 const TOP: usize = 20;
 /// Look back this far.
 const WINDOW_MS: u64 = 60_000;
-/// Height of the caption under the list.
-const CAPTION_H: f32 = 32.0;
+/// Size of the caption text.
+const CAPTION_SIZE: f32 = 11.5;
 
 /// One process of the list.
 #[derive(Clone, Debug, PartialEq)]
@@ -109,7 +109,21 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let act = &app.disks.activity;
     let (now_ms, range) = (u64::from(act.clock()) * 1000, act.ui.range);
     let list = rows(app, now_ms);
-    let height = (ui.available_height() - CAPTION_H).max(TABLE_ROW);
+    // The caption wraps to two or three lines on a narrow card: measure it, so the list never runs
+    // into it.
+    let caption_text = caption(CURRENT, range);
+    let caption_h = ui
+        .painter()
+        .layout(
+            caption_text.clone(),
+            egui::FontId::proportional(CAPTION_SIZE),
+            egui::Color32::WHITE,
+            ui.available_width(),
+        )
+        .size()
+        .y
+        + ui.spacing().item_spacing.y;
+    let height = (ui.available_height() - caption_h).max(TABLE_ROW);
     let mut open = None;
     if list.is_empty() {
         ui.add_sized(
@@ -161,8 +175,8 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     }
     ui.add(
         egui::Label::new(
-            RichText::new(caption(CURRENT, range))
-                .size(11.5)
+            RichText::new(caption_text)
+                .size(CAPTION_SIZE)
                 .color(theme::muted(ui)),
         )
         .wrap(),

@@ -11,13 +11,12 @@ use super::timefmt::{clock, long_day};
 use super::view::Frame;
 use crate::app::SweepLoomApp;
 use crate::theme::{self, Tone};
-use crate::widgets::series::{ChartEvent, Line, Style, TimeChart, Unit, time_chart};
+use crate::widgets::series::{ChartEvent, Line, Style, TimeChart, Unit, plot_left, time_chart};
 
 /// Height of the title row.
 const TITLE_H: f32 = 20.0;
-// The chart widget's plot margins (widgets_series_paint.rs): left, right, top, and the strip under
-// the plot (axis labels, plus the ribbon and its gap).
-const PLOT_LEFT: f32 = 46.0;
+// The chart widget's plot margins (widgets_series_paint.rs): right, top, and the strip under the
+// plot (axis labels, plus the ribbon and its gap). The left margin follows the labels (plot_left).
 const PLOT_RIGHT: f32 = 8.0;
 const PLOT_TOP: f32 = 6.0;
 const PLOT_BELOW: f32 = 18.0;
@@ -144,7 +143,7 @@ fn chart_rect_and_event(
     let event = time_chart(ui, Id::new("disks-activity-chart-plot"), chart, size);
     let below = PLOT_BELOW + if ribbon { RIBBON_BELOW } else { 0.0 };
     let plot = Rect::from_min_max(
-        top_left + vec2(PLOT_LEFT, PLOT_TOP),
+        top_left + vec2(plot_left(ui, chart), PLOT_TOP),
         top_left + vec2(size.x - PLOT_RIGHT, size.y - below),
     );
     (plot, event)
