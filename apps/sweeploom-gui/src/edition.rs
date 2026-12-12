@@ -276,16 +276,11 @@ pub(crate) mod bridge {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(not(any(windows, target_os = "macos")))]
     use super::*;
 
-    #[cfg(windows)]
-    #[test]
-    fn the_folder_picker_answers_through_a_receiver_without_blocking() {
-        // The oskit picker is a stub until package A2: it answers at once with Unsupported.
-        let rx = pick_folder_async("Choose", None).expect("Windows has a picker");
-        let answer = rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap();
-        assert_eq!(answer.unwrap_err().kind(), std::io::ErrorKind::Unsupported);
-    }
+    // No test calls `pick_folder_async` on Windows: the oskit picker is real now and would open a
+    // dialog on the desktop of whoever runs the gates (vault-spec I.2).
 
     #[cfg(not(any(windows, target_os = "macos")))]
     #[test]
