@@ -3,7 +3,9 @@
 
 use eframe::egui::{self, Rect, RichText, Sense, vec2};
 
+use super::Pick;
 use crate::theme;
+use crate::vitals::{Focus, Tab, Vital};
 use crate::widgets::fit::Tier;
 use crate::widgets::{self, cpu_cores::CoreHistory};
 
@@ -20,10 +22,19 @@ fn area(tier: Tier) -> f32 {
     }
 }
 
-/// Title, summary and the bars.
-pub(super) fn card(ui: &mut egui::Ui, cores: &CoreHistory, tier: Tier) {
+/// Title, summary and the bars. A click on a bar opens CPU › Cores on that core; anywhere else on
+/// the card opens CPU › Overview.
+pub(super) fn card(ui: &mut egui::Ui, cores: &CoreHistory, tier: Tier) -> Option<Pick> {
     let summary = format!("{} · last {} s", cores.summary(), cores.total.len());
+    let mut picked = None;
     widgets::card(ui, |ui| {
+        let whole = ui.interact(ui.max_rect(), ui.id().with("cpu-card"), Sense::click());
+        if widgets::pointer(whole)
+            .on_hover_text("Open CPU details")
+            .clicked()
+        {
+            picked = Some(Pick::Vital(Vital::Cpu, None, Focus::None));
+        }
         ui.spacing_mut().item_spacing.y = 0.0;
         if tier == Tier::Tight {
             widgets::row(ui, 28.0, |ui| {
@@ -31,7 +42,9 @@ pub(super) fn card(ui: &mut egui::Ui, cores: &CoreHistory, tier: Tier) {
                 let title = RichText::new("CPU cores").size(15.5).strong();
                 ui.add_sized([LABEL_W, 28.0], egui::Label::new(title).truncate())
                     .on_hover_text(&summary);
-                bars(ui, cores, area(tier), 0.0);
+                if let Some(core) = bars(ui, cores, area(tier), 0.0) {
+                    picked = Some(Pick::Vital(Vital::Cpu, Some(Tab::Cores), Focus::Core(core)));
+                }
             });
             return;
         }
@@ -42,17 +55,21 @@ pub(super) fn card(ui: &mut egui::Ui, cores: &CoreHistory, tier: Tier) {
             });
         });
         ui.add_space(theme::SM);
-        bars(ui, cores, area(tier), LABEL_W);
+        if let Some(core) = bars(ui, cores, area(tier), LABEL_W) {
+            picked = Some(Pick::Vital(Vital::Cpu, Some(Tab::Cores), Focus::Core(core)));
+        }
     });
+    picked
 }
 
 /// Bars for every core in `height`. `label` is the width of the group labels
-/// on the left; 0 hides them.
-fn bars(ui: &mut egui::Ui, cores: &CoreHistory, height: f32, label: f32) {
+/// on the left; 0 hides them. Returns the core whose bar was clicked.
+fn bars(ui: &mut egui::Ui, cores: &CoreHistory, height: f32, label: f32) -> Option<usize> {
     if cores.cores.is_empty() {
         widgets::caption(ui, "Per-core load appears after the second sample.");
-        return;
+        return None;
     }
+    let mut clicked = None;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let groups = cores.groups();
     let band = (height - GROUP_GAP * (groups.len() - 1) as f32) / groups.len() as f32;
@@ -82,9 +99,12 @@ fn bars(ui: &mut egui::Ui, cores: &CoreHistory, height: f32, label: f32) {
         for (slot, chunk) in items.chunks(bucket).enumerate() {
             let x = left + slot as f32 * (bar_w + gap);
             let at = Rect::from_min_size(egui::pos2(x, top), vec2(bar_w, band));
-            bar(ui, at, chunk, cores);
+            if let Some(core) = bar(ui, at, chunk, cores) {
+                clicked = Some(core);
+            }
         }
     }
+    clicked
 }
 
 fn group_label(
@@ -118,18 +138,29 @@ fn group_label(
     );
 }
 
-/// One bar for a bucket of cores: the busiest one decides the fill.
-fn bar(ui: &mut egui::Ui, at: Rect, chunk: &[(String, usize)], cores: &CoreHistory) {
-    let now = chunk
+/// One bar for a bucket of cores: the busiest one decides the fill. Returns it when clicked.
+fn bar(
+    ui: &mut egui::Ui,
+    at: Rect,
+    chunk: &[(String, usize)],
+    cores: &CoreHistory,
+) -> Option<usize> {
+    let busiest = chunk
         .iter()
-        .map(|(_, i)| cores.now(*i))
-        .fold(0.0_f32, f32::max);
-    let response = ui.interact(at, ui.id().with(("core-bar", chunk[0].1)), Sense::hover());
+        .map(|(_, i)| *i)
+        .max_by(|a, b| cores.now(*a).total_cmp(&cores.now(*b)))
+        .unwrap_or(chunk[0].1);
+    let now = cores.now(busiest);
+    let response =
+        widgets::pointer(ui.interact(at, ui.id().with(("core-bar", chunk[0].1)), Sense::click()));
     ui.painter().rect_filled(at, 3.0, theme::inset(ui));
     let filled = (at.height() * (now / 100.0).clamp(0.0, 1.0)).max(2.0);
     let fill = Rect::from_min_max(egui::pos2(at.left(), at.bottom() - filled), at.max);
     ui.painter().rect_filled(fill, 3.0, theme::load(ui, now));
-    response.on_hover_text(tip(chunk, cores));
+    response
+        .on_hover_text(tip(chunk, cores))
+        .clicked()
+        .then_some(busiest)
 }
 
 fn tip(chunk: &[(String, usize)], cores: &CoreHistory) -> String {
