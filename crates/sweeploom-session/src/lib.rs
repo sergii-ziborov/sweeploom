@@ -27,7 +27,7 @@ mod with_without_bench;
 pub use attribution::{AttributionRoots, attribute_projects};
 pub use detectors::{SessionDetector, SessionEvidence, builtin_detectors, classify_process};
 pub use forgotten::{ForgottenInput, mark_orphan_mcp, score_session};
-pub use group::group_sessions;
+pub use group::{build_session, group_sessions};
 pub use idle_agent::{IDLE_BENCH_KINDS, idle_2gb_agent, idle_agent_survive, naive_idle_reclaim};
 pub use node::{NodeIdentity, is_node, is_tool_installation, node_identity, version_from_path};
 pub use plan::{is_reclaim_candidate, plan_free_ram, plan_quiet_workstation, plan_reduce_cpu};

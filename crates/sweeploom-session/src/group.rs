@@ -203,7 +203,11 @@ fn walk_tree(
     members
 }
 
-fn build_session(
+/// Sum the members of one session into a `LiveSession`, before scoring.
+///
+/// The timeline rebuilds past sessions from stored members with this.
+#[must_use]
+pub fn build_session(
     id: SessionId,
     kind: SessionKind,
     members: &[ProcessKey],
