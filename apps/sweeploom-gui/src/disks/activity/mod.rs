@@ -1,38 +1,94 @@
 //! Disks › Activity: throughput, busy time, response time and temperature over time. Frozen API
-//! (Add-on M0). Package D4 fills in the bodies; the signatures do not change.
-//!
-//! **Stub.** `ui` draws one caption, `spark` draws nothing, and `now` and the series answer from the
-//! fake history when the screen was built with `for_tests` or `fake`. No recorder thread exists.
+//! (Add-on M0), filled in by package D4; the signatures did not change. A recorder thread (`recorder`) reads the disks' counters and keeps a fast ring (2 minutes), a
+//! minute ring (24 h) and an hour ring (28 days) per disk, saved in `app_data/metrics/` (`store`).
+//! The screen copies them once a frame (`lifecycle`) and draws toolbar, KPIs, chart, heatmap and
+//! panes (`view`). Pure parts: `series`, `heat_model`, `forecast`. `for_tests` and `fake` use
+//! `fake_history` with no thread.
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 use sweeploom_disks::DiskId;
-use sweeploom_disks::activity::DiskPoint;
 use sweeploom_disks::activity::fake::fake_history;
-use sweeploom_history::tiered::Tiered;
 
 use super::DisksView;
 use crate::app::SweepLoomApp;
 use crate::nav::Nav;
-use crate::widgets;
 
-/// State of the Activity tab: the recorder handle and the view state (package D4).
+mod api;
+mod apps;
+mod chart;
+mod forecast;
+mod heat;
+mod heat_model;
+mod kpis;
+mod lifecycle;
+mod recorder;
+mod series;
+mod slot;
+mod space;
+mod spark;
+mod state;
+mod store;
+mod temp;
+mod thread;
+mod timefmt;
+mod toolbar;
+mod view;
+mod volumes;
+
+#[cfg(debug_assertions)]
+pub(crate) use heat_model::{Metric, Mode};
+#[cfg(debug_assertions)]
+pub(crate) use series::Range;
+pub(crate) use state::{Tab, UiState};
+
+#[cfg(test)]
+mod fit_tests;
+#[cfg(test)]
+mod tests;
+
+/// State of the Activity tab: the recorder handle, the copy of its rings and the view state.
 pub(crate) struct Activity {
-    /// Fake series for shots and tests; empty for the real screen until the recorder lands.
-    history: Vec<(String, Tiered<DiskPoint>)>,
-    fast: bool,
-    focus: Option<(Option<DiskId>, Option<Pane>)>,
+    /// Every disk's rings, copied from the recorder (or the fake history).
+    series: Vec<series::Rings>,
+    seen: u64,
+    status: recorder::State,
+    memory_only: bool,
+    handle: Option<thread::Handle>,
+    store: Option<store::Store>,
+    volumes: Vec<volumes::VolSeries>,
+    volumes_saved: Option<Instant>,
+    inert: bool,
+    started: bool,
+    /// A fixed "now" in unix seconds: the end of the fake history. `None` reads the clock.
+    now_s: Option<u32>,
+    fast_at: Option<Instant>,
+    /// Fake scans of C: (mount, unix ms, bytes) for shots, where the real archive is empty.
+    fake_scans: Vec<(String, u64, u64)>,
+    pub(crate) ui: UiState,
 }
 
 impl Activity {
-    /// Nothing started; the recorder starts on the first `tick` (package D4).
+    /// Nothing started; the recorder starts on the first `tick`.
     pub(crate) fn new() -> Self {
         Self {
-            history: Vec::new(),
-            fast: false,
-            focus: None,
+            series: Vec::new(),
+            seen: 0,
+            status: recorder::State::Running,
+            memory_only: false,
+            handle: None,
+            store: None,
+            volumes: Vec::new(),
+            volumes_saved: None,
+            inert: false,
+            started: false,
+            now_s: None,
+            fast_at: None,
+            fake_scans: Vec::new(),
+            ui: UiState::default(),
         }
     }
 
@@ -41,17 +97,65 @@ impl Activity {
         Self::fake()
     }
 
-    /// Fake history for shots: 28 days of hours, 24 hours of minutes, 120 live seconds.
+    /// Fake history for shots: 28 days of hours, 24 hours of minutes, 120 live seconds, and 90
+    /// days of used space for C:, D: and E:.
     pub(crate) fn fake() -> Self {
+        let now = u32::try_from(sweeploom_disks::fake_data::NOW_MS / 1000).unwrap_or(0);
+        let disks = sweeploom_disks::fake_data::disks();
+        let series = fake_history()
+            .into_iter()
+            .zip(disks)
+            .map(|((key, tiered), disk)| {
+                let health = sweeploom_disks::fake_data::health(&disk.id);
+                let info = series::Info {
+                    local: format!("disk{}", disk.id.number),
+                    name: disk.model.clone(),
+                    number: Some(disk.id.number),
+                    warn_c: health.as_ref().and_then(|h| h.temperature_warn_c),
+                    crit_c: health.as_ref().and_then(|h| h.temperature_crit_c),
+                    member: false,
+                };
+                series::Rings::from_tiered(key, info, &tiered)
+            })
+            .collect();
         Self {
-            history: fake_history(),
+            series,
+            inert: true,
+            now_s: Some(now),
+            volumes: volumes::fake(now),
+            fake_scans: vec![(
+                "C:\\".into(),
+                (u64::from(now) - 9 * 86_400) * 1000,
+                612 << 30,
+            )],
             ..Self::new()
         }
     }
 
-    /// True while a recorder thread exists. The stub never starts one.
+    /// The series keys in recorder order (shots and tests).
+    pub(crate) fn series_keys(&self) -> Vec<String> {
+        self.series.iter().map(|r| r.key.clone()).collect()
+    }
+
+    /// Forget every point, as in the first second of a recording (a shot).
+    pub(crate) fn clear_for_shot(&mut self) {
+        self.series.clear();
+    }
+
+    /// True while a recorder thread exists. Never for `for_tests` and `fake`.
     pub(crate) fn is_recording(&self) -> bool {
-        false
+        self.handle.is_some()
+    }
+
+    /// Unix seconds now, or the fixed time of the fake history.
+    fn clock(&self) -> u32 {
+        self.now_s.unwrap_or_else(recorder::unix_now)
+    }
+
+    /// A caller asked for one-second reads in the last two seconds.
+    fn fast_wanted(&self) -> bool {
+        self.fast_at
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(2))
     }
 }
 
@@ -83,7 +187,7 @@ pub(crate) struct DiskNow {
     pub resp_ms: Option<f32>,
     /// Temperature in Celsius.
     pub temp_c: Option<i16>,
-    /// Last 60 points of read + write.
+    /// Last 60 points of read + write, oldest first.
     pub spark: Vec<f32>,
 }
 
@@ -100,17 +204,26 @@ pub(crate) struct ActivityNow {
     pub stale: bool,
 }
 
-/// Once a frame: gate levels, the recorder and the repaint while live.
-pub(crate) fn tick(_app: &mut SweepLoomApp, _ctx: &egui::Context) {}
-
-/// The Activity tab.
-pub(crate) fn ui(_app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    widgets::caption(ui, "How hard your disks work, now and over time.");
+/// Once a frame: start the recorder, copy its rings, ask the gate for the one-second cadence.
+pub(crate) fn tick(app: &mut SweepLoomApp, ctx: &egui::Context) {
+    lifecycle::tick(app, ctx);
 }
 
-/// The platform has disk counters (the Mac App Store edition hides the tab when sysinfo gives none).
-pub(crate) fn available(_app: &SweepLoomApp) -> bool {
-    true
+/// The Activity tab.
+pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    view::ui(app, ui);
+}
+
+/// The platform has disk counters. The Mac App Store edition shows the tab once sysinfo has
+/// reported I/O; everywhere else it is always there and says so when there is nothing to read.
+pub(crate) fn available(app: &SweepLoomApp) -> bool {
+    !crate::edition::STORE
+        || app
+            .disks
+            .activity
+            .series
+            .iter()
+            .any(|rings| !rings.fast.is_empty() || !rings.minute.is_empty())
 }
 
 /// The Activity tab is on screen: full process samples and the one-second cadence.
@@ -118,127 +231,69 @@ pub(crate) fn wants_live(app: &SweepLoomApp) -> bool {
     app.nav == Nav::Disks && app.disks.view == DisksView::Activity
 }
 
-/// The Disk modal's Activity tab wants one-second reads (or no longer does).
+/// The Disk modal's Activity tab wants one-second reads. Call it every frame the tab is visible: the
+/// want lapses two seconds after the last call.
 pub(crate) fn want_fast(app: &mut SweepLoomApp, on: bool) {
-    app.disks.activity.fast = on;
+    app.disks.activity.fast_at = on.then(Instant::now);
 }
 
-/// Open the tab on a disk and a pane (the Health link, a spark click).
+/// Open the tab on a disk and a pane (the Health link, a spark click). Switching the tab itself is
+/// the caller's job (`pick_tab`).
 pub(crate) fn focus(app: &mut SweepLoomApp, disk: Option<&DiskId>, pane: Option<Pane>) {
-    app.disks.activity.focus = Some((disk.cloned(), pane));
+    let act = &mut app.disks.activity;
+    if let Some(id) = disk {
+        let key = act
+            .series
+            .iter()
+            .find(|r| r.key == id.unique || r.info.number == Some(id.number))
+            .map_or_else(|| id.unique.clone(), |r| r.key.clone());
+        act.ui.disk = Some(key);
+    }
+    if let Some(pane) = pane {
+        act.ui.pane = pane;
+        act.ui.tight = Tab::Pane(pane);
+    }
 }
 
-/// A 64 x 18 spark of the last ten minutes in `rect`. The stub draws nothing and only reserves the
-/// space, so a card can already call it.
+/// A 64 x 18 spark of the last ten minutes in `rect`; a click opens the tab on that disk.
 pub(crate) fn spark(
     ui: &mut egui::Ui,
     rect: egui::Rect,
-    _app: &SweepLoomApp,
+    app: &SweepLoomApp,
     disk: &DiskId,
 ) -> egui::Response {
-    ui.interact(
-        rect,
-        egui::Id::new(("disk-spark", &disk.unique)),
-        egui::Sense::click(),
-    )
-}
-
-fn secs_of(point: &DiskPoint) -> f64 {
-    f64::from(point.secs.max(1))
+    spark::draw(ui, rect, app, disk)
 }
 
 /// Every disk now, from the newest live point.
 pub(crate) fn now(app: &SweepLoomApp) -> ActivityNow {
-    let history = &app.disks.activity.history;
-    let disks: Vec<DiskNow> = history
-        .iter()
-        .filter_map(|(key, tiered)| {
-            let last = tiered.fast.iter().last()?;
-            let label = app
-                .disks
-                .data
-                .snapshot()
-                .and_then(|s| s.disks.iter().find(|d| &d.id.unique == key))
-                .map_or_else(|| key.clone(), |d| d.model.clone());
-            let spark = tiered
-                .fast
-                .iter()
-                .rev()
-                .take(60)
-                .map(|p| (p.read + p.write) as f32)
-                .collect();
-            Some(DiskNow {
-                key: key.clone(),
-                label,
-                read_bps: last.read as f64 / secs_of(last),
-                write_bps: last.write as f64 / secs_of(last),
-                busy_pct: Some(f32::from(last.busy_permille) / 10.0),
-                resp_ms: Some(last.resp_us as f32 / 1000.0),
-                temp_c: (last.temp_c != sweeploom_disks::activity::NO_TEMP)
-                    .then_some(i16::from(last.temp_c)),
-                spark,
-            })
-        })
-        .collect();
-    ActivityNow {
-        read_bps: disks.iter().map(|d| d.read_bps).sum(),
-        write_bps: disks.iter().map(|d| d.write_bps).sum(),
-        stale: disks.is_empty(),
-        disks,
-    }
+    api::now(app)
 }
 
 /// `(unix seconds, read bytes/s, write bytes/s)` over the last `secs` seconds of one disk, or the sum
-/// of all disks when `disk` is `None`. Live points up to two minutes, minute points beyond.
+/// of all disks when `disk` is `None`. Live points up to two minutes, minute points up to two days,
+/// hour points beyond.
 pub(crate) fn disk_series(
     app: &SweepLoomApp,
     disk: Option<&str>,
     secs: u32,
 ) -> Vec<(f64, Option<f32>, Option<f32>)> {
-    let mut out: Vec<(f64, f32, f32)> = Vec::new();
-    for (key, tiered) in &app.disks.activity.history {
-        if disk.is_some_and(|wanted| wanted != key) {
-            continue;
-        }
-        let ring = if secs <= 120 {
-            &tiered.fast
-        } else {
-            &tiered.minute
-        };
-        let newest = ring.iter().last().map_or(0, |p| p.at);
-        for (index, point) in ring.since(newest.saturating_sub(secs)).enumerate() {
-            let (read, write) = (
-                point.read as f32 / secs_of(point) as f32,
-                point.write as f32 / secs_of(point) as f32,
-            );
-            match out.get_mut(index) {
-                Some(slot) => {
-                    slot.1 += read;
-                    slot.2 += write;
-                }
-                None => out.push((f64::from(point.at), read, write)),
-            }
-        }
-    }
-    out.into_iter()
-        .map(|(t, r, w)| (t, Some(r), Some(w)))
-        .collect()
+    api::disk_series(app, disk, secs)
 }
 
-/// Used and total bytes of the volume mounted at `mount` over `days` days, hourly. The stub has none.
-pub(crate) fn volume_series(
-    _app: &SweepLoomApp,
-    _mount: &Path,
-    _days: u32,
-) -> Vec<(f64, u64, u64)> {
-    Vec::new()
+/// Used and total bytes of the volume mounted at `mount` over `days` days, hourly.
+pub(crate) fn volume_series(app: &SweepLoomApp, mount: &Path, days: u32) -> Vec<(f64, u64, u64)> {
+    api::volume_series(app, mount, days)
 }
 
-/// Volumes were read: record at most one point per volume per hour (package D4).
-pub(crate) fn on_volumes(_act: &mut Activity, _volumes: &[(PathBuf, u64, u64)], _now_ms: u64) {}
+/// Volumes were read: record at most one point per volume per hour, and one at once when a
+/// volume's used bytes moved by more than 1 % of its size.
+pub(crate) fn on_volumes(act: &mut Activity, found: &[(PathBuf, u64, u64)], now_ms: u64) {
+    volumes::record(&mut act.volumes, act.store.as_ref(), found, now_ms);
+}
 
-/// Window closing: save the rings (package D4).
-pub(crate) fn on_exit(_app: &mut SweepLoomApp) {}
-
-#[cfg(test)]
-mod tests;
+/// Window closing: stop the recorder (it saves its rings), write the volumes, release the lock.
+pub(crate) fn on_exit(app: &mut SweepLoomApp) {
+    app.gate.stop();
+    lifecycle::stop(&mut app.disks.activity);
+}
