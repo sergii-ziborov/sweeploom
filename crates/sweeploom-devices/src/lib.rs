@@ -4,15 +4,43 @@
 //! identifies one volume at a time for matching and arming drives, watches device and
 //! session events from a hidden window, and holds the one call that locks the PC.
 //!
-//! **Contract status (Vault P0):** the API below is frozen. Every function is a stub that
-//! answers `Unsupported` or "nothing" until package B2 lands, and [`fake`] is complete.
-//! No stub touches a device, a volume or the lock.
+//! Windows implements everything. macOS and Linux have no event window (the caller polls
+//! [`poll_mounts`]); `identify`, `guid_of`, `present_volumes` and `Watcher` answer
+//! `Unsupported` there. No call here writes to a volume, ejects it or locks it, except the
+//! feature-gated lock call in `lock.rs`.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
+mod attrs;
+mod lock;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod parse;
+mod poll;
+mod replace;
+#[cfg(windows)]
+mod win_list;
+#[cfg(windows)]
+mod win_notify;
+#[cfg(windows)]
+mod win_state;
+#[cfg(windows)]
+mod win_volume;
+#[cfg(windows)]
+mod win_window;
+
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
+#[cfg(test)]
+mod parse_tests;
+#[cfg(test)]
+mod tests;
+
+pub use attrs::{BackgroundIo, background_io, set_hidden};
+#[cfg(all(feature = "real-lock", not(test)))]
+pub use lock::lock_workstation;
+pub use poll::poll_mounts;
+pub use replace::replace_file;
 
 /// What `identify` learns about one volume.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,7 +57,8 @@ pub struct Ident {
     pub size: u64,
     /// Drive letters and folder mount points.
     pub mounts: Vec<PathBuf>,
-    /// The medium can be removed (USB stick, SD card).
+    /// The medium can be removed while the drive stays (card reader slot). A USB stick, which
+    /// is removed together with its device, reports false.
     pub removable_media: bool,
     /// BitLocker-locked, or no media in the drive.
     pub locked: bool,
@@ -66,114 +95,109 @@ pub enum DeviceEvent {
     DisplayOff,
 }
 
+/// Which notification registrations of the window Windows accepted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Registrations {
+    /// Volume interface arrival and removal.
+    pub interface: bool,
+    /// Session lock and unlock.
+    pub session: bool,
+    /// Suspend and resume.
+    pub suspend: bool,
+    /// Console display on and off.
+    pub display: bool,
+}
+
+#[cfg(not(windows))]
 fn unsupported(what: &str) -> io::Error {
     io::Error::new(
         io::ErrorKind::Unsupported,
-        format!("{what} is not built yet"),
+        format!("{what} is only built for Windows"),
     )
 }
 
-/// Read one volume. `GetVolumeInformationW`, `GetVolumePathNamesForVolumeNameW`,
-/// `GetDiskFreeSpaceExW` and `IOCTL_STORAGE_GET_HOTPLUG_INFO`. Stub.
-pub fn identify(_guid_path: &str) -> io::Result<Ident> {
-    Err(unsupported("identify"))
+/// Read one volume: `GetVolumeInformationW`, `GetVolumePathNamesForVolumeNameW`,
+/// `GetDiskFreeSpaceExW` and `IOCTL_STORAGE_GET_HOTPLUG_INFO`. Reads only; no scan.
+pub fn identify(guid_path: &str) -> io::Result<Ident> {
+    #[cfg(windows)]
+    {
+        win_volume::identify(guid_path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = guid_path;
+        Err(unsupported("identify"))
+    }
 }
 
-/// The GUID path of the volume that holds `path`. Stub.
-pub fn guid_of(_path: &Path) -> io::Result<String> {
-    Err(unsupported("guid_of"))
+/// The GUID path of the volume that holds `path`.
+pub fn guid_of(path: &Path) -> io::Result<String> {
+    #[cfg(windows)]
+    {
+        win_volume::guid_of(path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err(unsupported("guid_of"))
+    }
 }
 
-/// GUID paths of every volume present (`CM_Get_Device_Interface_ListW`). Stub.
+/// GUID paths of every volume present (`CM_Get_Device_Interface_ListW`).
 pub fn present_volumes() -> io::Result<Vec<String>> {
-    Err(unsupported("present_volumes"))
+    #[cfg(windows)]
+    {
+        win_list::present_volumes()
+    }
+    #[cfg(not(windows))]
+    {
+        Err(unsupported("present_volumes"))
+    }
 }
 
 /// The thread with the hidden top-level window that receives device and session messages.
 pub struct Watcher {
+    #[cfg(windows)]
+    window: win_window::Window,
+    #[cfg(not(windows))]
     _private: (),
 }
 
 impl Watcher {
-    /// Start the thread. `sink` is called from it for every event. Unsupported off Windows;
-    /// the stub is unsupported everywhere.
-    pub fn start(_sink: Box<dyn Fn(DeviceEvent) + Send + Sync>) -> io::Result<Self> {
-        Err(unsupported("Watcher"))
+    /// Start the thread. `sink` is called from it for every event, so it must be quick (send
+    /// on a channel). Unsupported off Windows.
+    pub fn start(sink: Box<dyn Fn(DeviceEvent) + Send + Sync>) -> io::Result<Self> {
+        #[cfg(windows)]
+        {
+            Ok(Self {
+                window: win_window::Window::start(sink)?,
+            })
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = sink;
+            Err(unsupported("Watcher"))
+        }
     }
 
     /// Replace the set of volumes that get their own handle registration.
-    pub fn watch_handles(&self, _guids: Vec<String>) {}
-}
-
-impl Drop for Watcher {
-    fn drop(&mut self) {
-        // B2: WM_CLOSE, unregister the notifications, join the thread.
+    pub fn watch_handles(&self, guids: Vec<String>) {
+        #[cfg(windows)]
+        self.window.watch_handles(guids);
+        #[cfg(not(windows))]
+        let _ = guids;
     }
-}
 
-/// Lock the Windows session. Stub until package B2: it never calls `LockWorkStation`.
-///
-/// Compiled only with the `real-lock` feature and never in this crate's own tests, so no
-/// test can lock the PC.
-#[cfg(all(feature = "real-lock", not(test)))]
-pub fn lock_workstation() -> io::Result<()> {
-    Err(unsupported("lock_workstation"))
-}
-
-/// `ReplaceFileW(final, part, backup)`: put `part` in place of `final_` and keep the old one at
-/// `backup`, as one step. Stub.
-pub fn replace_file(_final_: &Path, _part: &Path, _backup: Option<&Path>) -> io::Result<()> {
-    Err(unsupported("replace_file"))
-}
-
-/// Low-priority background disk I/O for the current thread while alive. A no-op until B2.
-#[must_use]
-pub struct BackgroundIo {
-    _private: (),
-}
-
-/// Start background I/O mode for this thread; it ends when the value drops.
-pub fn background_io() -> BackgroundIo {
-    BackgroundIo { _private: () }
-}
-
-/// Set the hidden and system attributes on Windows; nothing elsewhere. A no-op until B2.
-pub fn set_hidden(_path: &Path) -> io::Result<()> {
-    Ok(())
-}
-
-/// Mounted volumes on macOS (`/Volumes`) and Linux (`mountinfo`). Empty until B2.
-pub fn poll_mounts() -> io::Result<Vec<Ident>> {
-    Ok(Vec::new())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_stub_answers_unsupported_or_nothing_and_touches_no_device() {
-        assert_eq!(
-            identify("x").unwrap_err().kind(),
-            io::ErrorKind::Unsupported
-        );
-        assert_eq!(
-            guid_of(Path::new("C:\\")).unwrap_err().kind(),
-            io::ErrorKind::Unsupported
-        );
-        assert_eq!(
-            present_volumes().unwrap_err().kind(),
-            io::ErrorKind::Unsupported
-        );
-        assert!(Watcher::start(Box::new(|_| {})).is_err());
-        assert_eq!(
-            replace_file(Path::new("a"), Path::new("b"), None)
-                .unwrap_err()
-                .kind(),
-            io::ErrorKind::Unsupported
-        );
-        assert!(set_hidden(Path::new("a")).is_ok());
-        assert!(poll_mounts().unwrap().is_empty());
-        drop(background_io());
+    /// Which notifications Windows accepted (all false off Windows).
+    #[must_use]
+    pub fn registrations(&self) -> Registrations {
+        #[cfg(windows)]
+        {
+            self.window.registrations()
+        }
+        #[cfg(not(windows))]
+        {
+            Registrations::default()
+        }
     }
 }
