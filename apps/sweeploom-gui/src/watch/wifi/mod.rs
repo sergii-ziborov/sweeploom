@@ -15,6 +15,9 @@ use sweeploom_watchos::wifi::{Backend, Options, Pmf, Security, Status};
 
 use super::finding::Finding;
 
+pub(crate) mod facts;
+pub(crate) mod nets;
+
 /// Where Wi-Fi events come from.
 pub(crate) enum Source {
     /// The OS listener of `sweeploom-watchos`.

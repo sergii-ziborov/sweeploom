@@ -108,3 +108,62 @@ impl Settings {
         }
     }
 }
+
+/// What is measured per app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Metric {
+    /// CPU, percent of one core.
+    Cpu,
+    /// Disk read, MB/s (on Windows this counts all I/O of the process).
+    Read,
+    /// Disk write, MB/s.
+    Write,
+    /// Upload, MB/s (needs byte counts).
+    Up,
+    /// Download, MB/s (needs byte counts).
+    Down,
+    /// New connections per minute.
+    Conns,
+    /// New child processes per minute.
+    Kids,
+}
+
+impl Metric {
+    /// All seven, in table order.
+    pub(crate) const ALL: [Self; 7] = [
+        Self::Cpu,
+        Self::Read,
+        Self::Write,
+        Self::Up,
+        Self::Down,
+        Self::Conns,
+        Self::Kids,
+    ];
+
+    /// The id used in the store and in alert targets.
+    pub(crate) const fn id(self) -> &'static str {
+        match self {
+            Self::Cpu => "cpu",
+            Self::Read => "read",
+            Self::Write => "write",
+            Self::Up => "up",
+            Self::Down => "down",
+            Self::Conns => "conns",
+            Self::Kids => "kids",
+        }
+    }
+
+    /// Word for titles: "write jumped to ...".
+    pub(crate) const fn word(self) -> &'static str {
+        match self {
+            Self::Cpu => "CPU",
+            Self::Read => "disk read",
+            Self::Write => "write",
+            Self::Up => "upload",
+            Self::Down => "download",
+            Self::Conns => "new connections",
+            Self::Kids => "new child processes",
+        }
+    }
+}

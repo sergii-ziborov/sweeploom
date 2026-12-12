@@ -1,7 +1,7 @@
-//! Code signatures of executables (read-only). Owner: package W2. **Stub.**
+//! Code signatures of executables (read-only). Owner: package W2.
 //!
-//! Windows will use `WinVerifyTrust` with no revocation check and no UI; macOS `SecStaticCode`;
-//! Linux has no app signatures and answers `Unknown`.
+//! Windows uses `WinVerifyTrust` with no revocation check, cached URLs only and no UI; macOS
+//! `SecStaticCode`; Linux has no app signatures and answers `Unknown`.
 
 use std::path::Path;
 
@@ -18,9 +18,23 @@ pub enum Signature {
     Unknown,
 }
 
-/// Check `path`. The P0 stub always answers [`Signature::Unknown`].
+#[cfg(target_os = "macos")]
+#[path = "sign_mac.rs"]
+mod mac;
+#[cfg(windows)]
+#[path = "sign_win.rs"]
+mod win;
+
+/// Check `path`. Slow (tens of ms): call it off the UI thread, and not for system files.
 #[must_use]
 pub fn check(path: &Path) -> Signature {
-    let _ = path;
-    Signature::Unknown
+    #[cfg(windows)]
+    return win::check(path);
+    #[cfg(target_os = "macos")]
+    return mac::check(path);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = path;
+        Signature::Unknown
+    }
 }

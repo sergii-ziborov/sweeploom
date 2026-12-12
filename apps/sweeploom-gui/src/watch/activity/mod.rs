@@ -1,19 +1,20 @@
-//! Activity spikes, early warning and removable drives (Watch 2). Frozen contract (W2-0). Package
-//! W2 fills in the bodies; the signatures below do not change.
+//! Activity spikes, early warning and removable drives (Watch 2). Frozen contract (W2-0); package
+//! W2 filled in the bodies.
 //!
-//! **Stub.** Nothing is judged, nothing is stored and no thread starts until W2 lands. Points are
-//! built only from `Full` and `WatchOnly` samples, and the per-sample work does no file-system calls.
-#![allow(dead_code)]
+//! Points are built only from `Full` and `WatchOnly` samples, and the per-sample work does no
+//! file-system calls: drive facts and signatures come from their own thread, and the state file
+//! is written off the UI thread (except `flush` at exit).
+// TEMP until the W2 UI lands.
+#![allow(dead_code, unused_imports)]
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
-use serde::{Deserialize, Serialize};
 use sweeploom_core::ProcessKey;
 use sweeploom_process::ProcessSnapshotSet;
 
-use super::SampleInfo;
 use super::book::Book;
 use super::connlog::{ConnectLog, LogKey};
 use super::finding::Finding;
@@ -22,70 +23,26 @@ use super::places::Places;
 use super::procs::Procs;
 use super::types::AlertId;
 use super::wifi::WifiFacts;
+use super::{SampleInfo, SampleKind};
 
+mod acc;
+mod baseline;
+#[cfg(test)]
+#[path = "bench.rs"]
+mod bench;
+mod detect;
+mod drives;
+mod files;
+mod judge;
+mod series;
 mod settings;
+mod shapes;
+mod store;
+mod usb;
+mod words;
 
-#[allow(unused_imports)] // Floors and Sensitivity are used by the Rules settings (package W2).
-pub(crate) use settings::{Floors, Sensitivity, Settings};
-
-/// What is measured per app.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Metric {
-    /// CPU, percent of one core.
-    Cpu,
-    /// Disk read, MB/s (on Windows this counts all I/O of the process).
-    Read,
-    /// Disk write, MB/s.
-    Write,
-    /// Upload, MB/s (needs byte counts).
-    Up,
-    /// Download, MB/s (needs byte counts).
-    Down,
-    /// New connections per minute.
-    Conns,
-    /// New child processes per minute.
-    Kids,
-}
-
-impl Metric {
-    /// All seven, in table order.
-    pub(crate) const ALL: [Self; 7] = [
-        Self::Cpu,
-        Self::Read,
-        Self::Write,
-        Self::Up,
-        Self::Down,
-        Self::Conns,
-        Self::Kids,
-    ];
-
-    /// The id used in the store and in alert targets.
-    pub(crate) const fn id(self) -> &'static str {
-        match self {
-            Self::Cpu => "cpu",
-            Self::Read => "read",
-            Self::Write => "write",
-            Self::Up => "up",
-            Self::Down => "down",
-            Self::Conns => "conns",
-            Self::Kids => "kids",
-        }
-    }
-
-    /// Word for titles: "write jumped to ...".
-    pub(crate) const fn word(self) -> &'static str {
-        match self {
-            Self::Cpu => "CPU",
-            Self::Read => "disk read",
-            Self::Write => "write",
-            Self::Up => "upload",
-            Self::Down => "download",
-            Self::Conns => "new connections",
-            Self::Kids => "new child processes",
-        }
-    }
-}
+pub(crate) use series::{Cmd, Shown, shown, value};
+pub(crate) use settings::{Floors, Metric, Sensitivity, Settings};
 
 /// One sample, as the activity rules see it.
 pub(crate) struct SampleView<'a> {
@@ -137,40 +94,146 @@ pub(crate) struct Series {
     pub line: f32,
 }
 
-/// The activity engine. State is private; W2 fills it.
+/// The activity engine.
 pub(crate) struct Activity {
     settings: Settings,
     app_data: Option<PathBuf>,
     nudged: Vec<ProcessKey>,
     facts: HashMap<AlertId, WifiFacts>,
+    charts: HashMap<AlertId, (String, Metric)>,
+    acc: acc::Acc,
+    net: acc::NetDeltas,
+    brain: judge::Brain,
+    seen: files::Seen,
+    usb: usb::Usb,
+    drives: drives::Drives,
+    snoozes: HashMap<String, u64>,
+    saver: store::Saver,
+    note: Option<&'static str>,
+    offset: fn(SystemTime) -> i64,
+    actors: HashMap<ProcessKey, String>,
+    last_now: SystemTime,
+}
+
+const fn utc(_: SystemTime) -> i64 {
+    0
 }
 
 impl Activity {
     /// `None`: tests and the inert engine (no file is read or written).
     pub(crate) fn new(app_data: Option<&Path>) -> Self {
-        Self {
+        let real = app_data.is_some();
+        let probe: Arc<dyn drives::Probe> = if real {
+            Arc::new(drives::OsProbe)
+        } else {
+            Arc::new(drives::NoProbe)
+        };
+        let mut activity = Self {
             settings: Settings::default(),
             app_data: app_data.map(Path::to_path_buf),
             nudged: Vec::new(),
             facts: HashMap::new(),
+            charts: HashMap::new(),
+            acc: acc::Acc::default(),
+            net: acc::NetDeltas::default(),
+            brain: judge::Brain::default(),
+            seen: files::Seen::default(),
+            usb: usb::Usb::default(),
+            drives: drives::Drives::new(probe, !real),
+            snoozes: HashMap::new(),
+            saver: store::Saver::new(app_data),
+            note: None,
+            offset: if real {
+                sweeploom_network::local_utc_offset_secs
+            } else {
+                utc
+            },
+            actors: HashMap::new(),
+            last_now: SystemTime::UNIX_EPOCH,
+        };
+        if let Some(path) = activity.saver.path().map(Path::to_path_buf) {
+            let (file, note) = store::load(&path);
+            activity.note = note;
+            activity.load(file);
+            activity.sync_facts();
         }
+        activity
     }
 
     /// Judge one sample. Returns findings (spike, trend, usb) to fold into the book.
     pub(crate) fn on_sample(&mut self, view: &SampleView<'_>) -> Vec<Finding> {
-        let _ = view;
-        Vec::new()
+        self.facts.retain(|id, _| view.book.get(*id).is_some());
+        self.charts.retain(|id, _| view.book.get(*id).is_some());
+        if view.info.kind == SampleKind::Background {
+            self.acc.break_point();
+            return Vec::new();
+        }
+        self.last_now = view.now;
+        self.actors = (view.procs.list.iter())
+            .map(|p| (p.key, p.actor_key.clone()))
+            .collect();
+        let argv: HashMap<ProcessKey, &[String]> = (view.snapshot.processes.iter())
+            .map(|p| (p.key, p.command.as_slice()))
+            .collect();
+        let look = usb::Look {
+            now: view.now,
+            procs: view.procs,
+            places: view.places,
+            argv: &argv,
+        };
+        let mut out = self.usb.sample(&look, &mut self.drives);
+        if view.off.contains("app.usb_exec") {
+            out.clear();
+        }
+        let inputs = acc::inputs(view, &mut self.net);
+        let nominal = view.info.cadence.as_secs_f32().max(1.0);
+        if view.gap > 3.0 * nominal {
+            self.acc.break_point();
+            return out;
+        }
+        let Some(closed) = self.acc.add(view.now, view.gap, inputs) else {
+            return out;
+        };
+        self.seen.prune(view.now);
+        let offset = (self.offset)(view.now);
+        let ctx = judge::Ctx {
+            now: view.now,
+            procs: view.procs,
+            places: view.places,
+            book: view.book,
+            off: view.off,
+            settings: &self.settings,
+            slot: baseline::slot(closed.start, offset),
+            seen: &self.seen,
+            drives: &self.drives,
+            snoozes: &self.snoozes,
+            offset,
+            gap: view.gap,
+            argv: &argv,
+        };
+        let found = self.brain.point(&closed, &ctx);
+        self.nudged.append(&mut self.brain.nudges);
+        self.chart(&found);
+        out.extend(found);
+        self.saver.dirty = true;
+        out
     }
 
-    /// What the last file batch saw per app.
-    pub(crate) fn on_files(&mut self, extra: &[(ProcessKey, Touched)], now: SystemTime) {
-        let _ = (extra, now);
-    }
-
-    /// Drive classification job and debounced save. `true` asks for a repaint.
+    /// Drive classification job, the card's commands and the debounced save. `true` asks for a
+    /// repaint.
     pub(crate) fn tick(&mut self, now: SystemTime, places: &mut Places) -> bool {
-        let _ = (now, places);
-        false
+        let commands = self.run_commands(now);
+        let changed = self.drives.tick(now);
+        let removable = self.drives.removable();
+        let differs = places.removable != removable;
+        if differs {
+            places.removable = removable;
+        }
+        if self.saver.due(now) {
+            let bytes = store::encode(&mut self.to_file());
+            self.saver.save_async(bytes, now);
+        }
+        changed || differs || commands
     }
 
     /// Apps to put in the hot file-batch set, once each.
@@ -179,49 +242,55 @@ impl Activity {
     }
 
     /// Write pending state now.
-    pub(crate) fn flush(&mut self) {}
+    pub(crate) fn flush(&mut self) {
+        if self.saver.path().is_some() && self.saver.dirty {
+            let bytes = store::encode(&mut self.to_file());
+            self.saver.save_now(&bytes);
+        }
+    }
 
     /// Clear alert history: baselines, first sightings and Wi-Fi networks. Keeps settings and snoozes.
     pub(crate) fn clear(&mut self) {
         self.facts.clear();
+        self.charts.clear();
+        self.brain = judge::Brain::default();
+        self.usb.clear();
+        self.seen.clear();
+        series::clear_shown();
+        if self.app_data.is_some() {
+            let mut nets = super::wifi::nets::shared()
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            nets.nets.clear();
+        }
+        self.saver.dirty = true;
     }
 
     /// The settings, for the Rules tab.
     pub(crate) fn settings_mut(&mut self) -> &mut Settings {
+        self.saver.dirty = true;
         &mut self.settings
-    }
-
-    /// The settings.
-    pub(crate) fn settings(&self) -> &Settings {
-        &self.settings
     }
 
     /// The chart data of one app and metric.
     pub(crate) fn series(&self, actor_key: &str, metric: Metric) -> Option<Series> {
-        let _ = (actor_key, metric);
-        None
+        let slot = baseline::slot(self.last_now, (self.offset)(self.last_now));
+        let b = &self.brain;
+        series::series(&b.hist, &b.bases, &self.settings, actor_key, metric, slot)
     }
 
     /// A line for the Rules status: "Skipped a burst across 12 apps at 14:03".
     pub(crate) fn status_line(&self) -> Option<String> {
-        None
-    }
-
-    /// Keep the Wi-Fi facts of an alert (dropped with the alert).
-    pub(crate) fn keep_facts(&mut self, id: AlertId, facts: WifiFacts) {
-        self.facts.insert(id, facts);
-    }
-
-    /// The Wi-Fi facts of an alert.
-    pub(crate) fn facts(&self, id: AlertId) -> Option<&WifiFacts> {
-        self.facts.get(&id)
+        self.brain
+            .status
+            .clone()
+            .or_else(|| self.note.map(str::to_owned))
     }
 }
 
-/// What a batch of open files says: counts and removable roots. The stub finds nothing.
+/// What a batch of open files says: counts and removable roots, never names.
 pub(crate) fn extra(items: &[sweeploom_procio::OpenFile], places: &Places) -> Touched {
-    let _ = (items, places);
-    Touched::default()
+    files::extra(items, places)
 }
 
 #[cfg(test)]
