@@ -3,9 +3,13 @@
 //! no private keys, no subprocess; the Mac App Store sandbox allows all of them.
 //!
 //! The conversion from page counts to [`MemParts`] is pure and tested on every platform; the FFI
-//! sits in [`sys`], compiled on macOS only. Interface counters from `getifaddrs` are 32-bit and can
-//! wrap on a fast link; the sampler treats a counter that went down as a reset (one interval lost).
+//! sits in `macos_sys.rs` and `macos_net.rs`, compiled on macOS only. Interface counters from
+//! `getifaddrs` are 32-bit and can wrap on a fast link; the sampler treats a counter that went
+//! down as a reset (one interval lost).
 
+#[cfg(target_os = "macos")]
+#[path = "macos_net.rs"]
+mod net;
 #[cfg(target_os = "macos")]
 #[path = "macos_sys.rs"]
 mod sys;
@@ -80,7 +84,7 @@ impl HostSource for MacSource {
     }
 
     fn net_detail(&mut self) -> Vec<IfDetail> {
-        sys::net_detail()
+        net::net_detail()
     }
 
     fn process_memory(&mut self, _pids: &[u32]) -> Vec<ProcMem> {
