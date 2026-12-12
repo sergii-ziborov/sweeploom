@@ -1,4 +1,7 @@
-//! `drive-sync.json` data types. No validation yet (package B1 adds it); file I/O is B3.
+//! `drive-sync.json` and `drive-sync.local.json` data types (B.3). Validation is in
+//! `config_check`, parsing and atomic files in `config_file`.
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -82,51 +85,25 @@ pub struct DriveKey {
     pub serial_only: bool,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::types::{ConflictRule, Mode, Source};
+/// `local_dir/drive-sync.local.json`: per-PC facts that never roam.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalConfig {
+    /// File format version.
+    pub version: u32,
+    /// Volume GUID path (`\\?\Volume{…}\`) last seen for each drive id on this PC.
+    #[serde(default)]
+    pub guid_paths: BTreeMap<String, String>,
+}
 
-    const SAMPLE: &str = r#"{ "version": 1,
-      "drives": [ {
-        "id": "d-5f2c41d0", "name": "Backup-64",
-        "key": { "serial": 2050824688, "marker": "5f2c41d0-7a6b-4e81-9a3d-0123456789ab",
-                 "label": "BACKUP-64", "fs": "exFAT", "size": 64021856256, "serial_only": false },
-        "root_dir": "SweepLoom Sync",
-        "auto_start": true, "lock_on_removal": false, "lock_vault_on_removal": true,
-        "jobs": [ { "id": "j-1a2b3c4d", "name": "Work", "source": { "folder": "C:\\Users\\me\\Documents\\Work" },
-                    "target": "Work", "mode": "copy", "excludes": ["Thumbs.db", "~$*"],
-                    "conflict": "keep_both", "keep_versions": true, "verify": false, "enabled": true },
-                  { "id": "j-vault", "name": "Vault", "source": "vault", "target": "", "mode": "mirror",
-                    "excludes": [], "conflict": "source_wins", "keep_versions": true, "verify": true, "enabled": true } ] } ] }"#;
-
-    #[test]
-    fn the_sample_file_of_the_spec_parses_and_round_trips() {
-        let config: DriveSyncConfig = serde_json::from_str(SAMPLE).unwrap();
-        assert_eq!(config.version, VERSION);
-        let drive = &config.drives[0];
-        assert_eq!(drive.key.serial, 2_050_824_688);
-        assert!(drive.auto_start && !drive.lock_on_removal && drive.lock_vault_on_removal);
-        let work = &drive.jobs[0];
-        assert_eq!(
-            work.source,
-            Source::Folder("C:\\Users\\me\\Documents\\Work".into())
-        );
-        assert_eq!(
-            (work.mode, work.conflict),
-            (Mode::Copy, ConflictRule::KeepBoth)
-        );
-        assert!(!work.cloud_files, "a missing field means off");
-        assert_eq!(drive.jobs[1].source, Source::Vault);
-        assert_eq!(drive.jobs[1].mode, Mode::Mirror);
-        let again: DriveSyncConfig =
-            serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
-        assert_eq!(again, config);
-    }
-
-    #[test]
-    fn the_limits_are_the_spec_numbers() {
-        assert_eq!((LIMITS.drives, LIMITS.jobs, LIMITS.excludes), (16, 32, 64));
-        assert!(DriveSyncConfig::default().drives.is_empty());
-    }
+/// `.sweeploom-sync/drive.json` on the drive.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DriveMarker {
+    /// File format version.
+    pub version: u32,
+    /// The marker id; matches `DriveKey::marker`.
+    pub marker: Uuid,
+    /// The drive's name in SweepLoom when the marker was written.
+    pub label: String,
+    /// When it was written, in milliseconds since the Unix epoch.
+    pub created_ms: u64,
 }
