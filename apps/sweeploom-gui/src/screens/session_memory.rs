@@ -6,6 +6,11 @@ use sweeploom_session::node_identity;
 use super::session_lookup::ProcessIndex;
 use crate::format::format_bytes;
 
+/// One line that fits under the stat tiles. The hover from `note` has the rest.
+pub(super) fn caption(count: usize) -> String {
+    format!("Sum of {count} processes' resident memory. Shared pages count in each.")
+}
+
 /// Short table line, plus a hover that lists the largest members.
 ///
 /// RSS is a sum. One process that holds at least a quarter of that sum is

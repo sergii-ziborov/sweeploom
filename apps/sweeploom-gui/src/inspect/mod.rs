@@ -143,6 +143,8 @@ pub(crate) struct Inspect {
     open: Option<Open>,
     disk: disk_job::DiskJob,
     io: io_track::IoTrack,
+    /// Window and tab titles of the open session. Dropped when the modal closes.
+    pub(crate) titles: crate::open_titles::OpenTitles,
 }
 
 impl Open {
@@ -233,6 +235,7 @@ impl Inspect {
         self.open = None;
         self.disk = disk_job::DiskJob::default();
         self.io = io_track::IoTrack::default();
+        self.titles.clear();
     }
 
     pub(crate) fn is_open(&self) -> bool {

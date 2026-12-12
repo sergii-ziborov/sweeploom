@@ -7,6 +7,24 @@ their RSS. It does not see tabs, and it does not guess: tab counts stay
 unknown (`tabs: null`), never zero. The optional companion extension
 reports tab `lastAccessed` so the desktop Browser screen can show tab heat.
 
+## Open tab titles in the session Inspector
+
+On Windows the desktop app's session Inspector has a **Tabs** part. It lists
+the top-level window titles of the browser and the tab names of each window,
+read from the tab strip through UI Automation: no administrator rights and no
+extension. Only names are read. Page content, URLs, cookies and history are
+never read, private windows (InPrivate, Incognito, Private Browsing) are
+listed as "Private window" with no title and no tabs, and nothing is saved.
+The read runs off the UI thread with a three second budget; a busy browser
+keeps the last list.
+
+The **Members** part names each process from its command line (`--type=`,
+`--utility-sub-type=`, Firefox `-contentproc`): Browser, GPU, Network service,
+Storage, Audio, Renderer, Extension, Crashpad and so on. A renderer's command
+line does not name its site, so renderers stay "Renderer (site unknown)" and
+are not matched to tabs. On Linux and macOS roles come from the command line
+and the Tabs part says that titles are not available there.
+
 ## Install
 
 ```text

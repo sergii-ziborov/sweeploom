@@ -19,6 +19,8 @@ pub(super) struct Fake {
     pub trash: bool,
     /// Fixture Watch alerts.
     pub watch: bool,
+    /// Made-up browser, Electron and editor sessions with window and tab titles.
+    pub inspector: bool,
 }
 
 impl Fake {
@@ -34,6 +36,7 @@ impl Fake {
             disk: has("disk"),
             trash: has("trash"),
             watch: has("watch"),
+            inspector: has("inspector"),
         }
     }
 }
@@ -97,9 +100,7 @@ mod tests {
             Fake::parse("net"),
             Fake {
                 net: true,
-                disk: false,
-                trash: false,
-                watch: false,
+                ..Fake::default()
             }
         );
         assert_eq!(
@@ -107,10 +108,10 @@ mod tests {
             Fake {
                 net: true,
                 disk: true,
-                trash: false,
-                watch: false,
+                ..Fake::default()
             }
         );
+        assert!(Fake::parse("inspector").inspector && !Fake::parse("inspector").net);
         assert!(Fake::parse("trash").trash && !Fake::parse("trash").net);
         assert!(Fake::parse("watch").watch && !Fake::parse("watch").net);
         assert_eq!(Fake::parse("network"), Fake::default());

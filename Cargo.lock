@@ -3781,6 +3781,7 @@ dependencies = [
  "sweeploom-procio",
  "sweeploom-session",
  "sweeploom-storage",
+ "sweeploom-tabs",
  "sweeploom-vault",
  "sweeploom-workstation",
  "tray-icon",
@@ -3876,6 +3877,13 @@ dependencies = [
  "serde_json",
  "sweeploom-core",
  "weavatrix-scan",
+]
+
+[[package]]
+name = "sweeploom-tabs"
+version = "0.1.0"
+dependencies = [
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -162,6 +162,7 @@ pub fn drive(ctx: &egui::Context, app: &mut SweepLoomApp) {
         list::seed_net(app, &mut tour.picks, false);
         tour.fake_applied = true;
     }
+    list::overlay_fake(app, &tour.picks);
     if tour.since > Instant::now() {
         return;
     }
