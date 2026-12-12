@@ -8,33 +8,10 @@ use sweeploom_storage::{DirectoryNode, DiskUsage, InventoryReport, PathCategory}
 use crate::app::SweepLoomApp;
 use crate::scan_history::{Basis, SavedScan, Source, now_ms};
 
-/// Show the Vault unlocked on its Logins part, with rows of every kind.
-pub(super) fn unlocked_vault(app: &mut SweepLoomApp, ctx: &egui::Context) {
-    // Read the saved session first, so the frame does not overwrite the fake.
-    app.vault.load_saved();
-    app.vault.unlocked = true;
-    app.vault.folder = "C:\\Users\\demo\\Vault".to_owned();
-    app.vault.items = ["github", "npm", "crates-io", "docker-hub", "openai"]
-        .iter()
-        .map(|name| format!("{name}-token  token"))
-        .collect();
-    app.vault.pins = [
-        "notes  C:\\work\\notes  .",
-        "dotfiles  C:\\work\\dots  .gitconfig",
-    ]
-    .map(str::to_owned)
-    .to_vec();
-    app.vault.logins.views = (1..=14)
-        .map(|n| sweeploom_vault::LoginView {
-            name: format!("service-{n}"),
-            username: format!("demo{n}@example.com"),
-            targets: vec![format!("site:service{n}.example.com")],
-            sequence: None,
-        })
-        .collect();
-    ctx.data_mut(|data| data.insert_temp(egui::Id::new("vault-list"), 1_usize));
+/// Show the Vault unlocked with the fake items of the Vault spec (I.3). Nothing is read from disk.
+pub(super) fn unlocked_vault(app: &mut SweepLoomApp, _ctx: &egui::Context) {
+    app.vault.inject_fake(crate::screens::VaultFake::Unlocked);
 }
-
 fn report(root: &str, bytes: u64) -> InventoryReport {
     let path = PathBuf::from(root);
     InventoryReport {

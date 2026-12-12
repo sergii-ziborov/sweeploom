@@ -141,22 +141,9 @@ fn ai_offers() -> Vec<sweeploom_ai::AiOffer> {
         .collect()
 }
 
-/// A vault that is unlocked with a few rows of each kind.
+/// A vault that is unlocked with the fake items of the Vault spec (I.3).
 pub(crate) fn unlock_vault(app: &mut SweepLoomApp) {
-    app.vault.unlocked = true;
-    app.vault.folder = "C:\\Users\\demo\\Vault".to_owned();
-    app.vault.items = (1..=24).map(|n| format!("token-{n}  github")).collect();
-    app.vault.pins = (1..=12)
-        .map(|n| format!("pin-{n}  C:\\work  src"))
-        .collect();
-    app.vault.logins.views = (1..=24)
-        .map(|n| sweeploom_vault::LoginView {
-            name: format!("login-{n}"),
-            username: format!("user{n}@example.com"),
-            targets: vec!["site:github.com".to_owned()],
-            sequence: None,
-        })
-        .collect();
+    app.vault.inject_fake(crate::screens::VaultFake::Unlocked);
 }
 
 /// An app with `cores` logical cores (12P + 4E when 16), 200 processes and 20

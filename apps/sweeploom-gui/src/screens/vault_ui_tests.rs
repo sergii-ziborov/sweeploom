@@ -1,212 +1,158 @@
-//! Drives the Vault screen jobs with the fast KDF. The passkey sheet is not opened.
+//! UI behaviour of the Vault on the fake vault (I.1 GUI #4, #15, #16): the Undo toast, the keys of
+//! the Items tab and the shortcuts an unsaved form blocks. Frames are real egui runs with injected input.
 
-use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use sweeploom_vault::{
-    KdfParams, Layout, PrfOverride, create_with, set_app_data_override, set_prf_override,
-};
+use eframe::egui::{self, Event, Key, Modifiers, Pos2, Rect, vec2};
 
-use super::VaultScreen;
+use super::items::search_id;
+use super::jobs::Job;
+use super::state::VaultFake;
+use crate::app::SweepLoomApp;
+use crate::nav::Nav;
+use crate::top_tabs::VaultView;
 
-const SECRET: &str = "gui-secret-value";
-const BODY: &str = "gui-pin-body";
-const LOGIN_PASSWORD: &str = "gui-login-password";
+struct Rig {
+    ctx: egui::Context,
+    app: SweepLoomApp,
+}
 
-struct Clean(PathBuf);
+fn key(key: Key, modifiers: Modifiers) -> Event {
+    Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
 
-impl Drop for Clean {
-    fn drop(&mut self) {
-        set_prf_override(None);
-        set_app_data_override(None);
-        let _ = std::fs::remove_dir_all(&self.0);
+impl Rig {
+    fn new(fake: VaultFake) -> Self {
+        let mut app = crate::app::for_layout_tests();
+        app.nav = Nav::Vault;
+        app.vault.inject_fake(fake);
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, crate::prefs::ThemeMode::Dark, 1.0);
+        let mut rig = Self { ctx, app };
+        rig.frames(Vec::new());
+        rig
+    }
+
+    /// Run three frames; the events arrive in the first.
+    fn frames(&mut self, events: Vec<Event>) {
+        let size = vec2(880.0, 600.0);
+        for n in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                events: if n == 0 { events.clone() } else { Vec::new() },
+                ..egui::RawInput::default()
+            };
+            let _ = self
+                .ctx
+                .run(input, |ctx| crate::chrome::draw(ctx, &mut self.app));
+        }
+    }
+
+    /// Let the worker thread finish what is queued, applying each result.
+    fn settle(&mut self) {
+        for _ in 0..400 {
+            self.app.vault.poll(&self.ctx);
+            if !self.app.vault.busy() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the vault worker did not finish");
+    }
+
+    fn trashed(&self, name: &str) -> bool {
+        (self.app.vault.data.summaries.iter())
+            .find(|item| item.name == name)
+            .is_some_and(|item| item.trashed)
     }
 }
 
 #[test]
-fn screen_opens_stores_syncs_and_binds_passkey() {
-    let root = std::env::temp_dir().join(format!("sweeploom-gui-vault-{}", std::process::id()));
-    let _clean = Clean(root.clone());
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(root.join("repo").join("notes")).unwrap();
-    std::fs::write(
-        root.join("repo").join("notes").join("plan.txt"),
-        BODY.as_bytes(),
-    )
-    .unwrap();
-    let folder = root.join("vault");
-    set_app_data_override(Some(root.clone()));
-    create_with(&folder, "test-pass-ok", KdfParams::FAST).unwrap();
+fn undo_puts_the_item_back_and_a_toast_that_runs_out_leaves_it_trashed() {
+    let mut rig = Rig::new(VaultFake::Unlocked);
+    let ctx = rig.ctx.clone();
+    let job = Job::Trash {
+        name: "openai-api".to_owned(),
+        title: "OpenAI API".to_owned(),
+    };
+    rig.app.vault.run(&ctx, job);
+    rig.settle();
+    assert!(rig.trashed("openai-api"));
+    let toast = rig.app.vault.toasts.current().cloned().expect("the toast");
+    assert!(toast.text.contains("OpenAI API"));
+    // Undo is what the toast hands back; the screen runs the restore job for it.
+    let restore = Job::Restore {
+        name: "openai-api".to_owned(),
+    };
+    rig.app.vault.run(&ctx, restore);
+    rig.settle();
+    assert!(!rig.trashed("openai-api"));
 
-    let mut screen = VaultScreen::default();
-    screen.folder = folder.display().to_string();
-    screen.passphrase = "test-pass-ok".to_owned();
-    screen.unlock();
-    wait(&mut screen);
-    assert!(
-        screen.error.is_none(),
-        "{}",
-        screen.error.as_deref().unwrap_or("")
-    );
-    assert!(screen.unlocked);
-    assert!(screen.passphrase.is_empty());
-
-    store_pin_sync(&mut screen, &root, &folder);
-    login_flow(&mut screen, &folder);
-    bind_and_reopen(&mut screen, &root);
+    let job = Job::Trash {
+        name: "home-wifi".to_owned(),
+        title: "Home Wi-Fi".to_owned(),
+    };
+    rig.app.vault.run(&ctx, job);
+    rig.settle();
+    let later = Instant::now() + Duration::from_secs(9);
+    assert!(rig.app.vault.toasts.expire(later));
+    assert!(rig.app.vault.toasts.current().is_none());
+    assert!(rig.trashed("home-wifi"));
 }
 
-fn store_pin_sync(screen: &mut VaultScreen, root: &Path, folder: &Path) {
-    screen.token_name = "openai".to_owned();
-    screen.token_secret = SECRET.to_owned();
-    screen.store_token();
-    wait(screen);
+#[test]
+fn the_search_box_keeps_focus_while_up_down_enter_and_escape_drive_the_list() {
+    let mut rig = Rig::new(VaultFake::Unlocked);
+    let first = rig.app.vault.data.selected.clone();
+    rig.ctx.memory_mut(|mem| mem.request_focus(search_id()));
+    rig.frames(Vec::new());
+    assert!(rig.ctx.memory(|mem| mem.has_focus(search_id())));
+    rig.frames(vec![key(Key::ArrowDown, Modifiers::NONE)]);
+    let second = rig.app.vault.data.selected.clone();
     assert!(
-        screen.error.is_none(),
-        "{}",
-        screen.error.as_deref().unwrap_or("")
+        second.is_some() && second != first,
+        "{first:?} -> {second:?}"
     );
-    assert!(screen.token_secret.is_empty());
-    assert!(screen.items.iter().any(|row| row == "openai  token"));
-    assert_hidden(screen, folder);
-
-    screen.pin_name = "work".to_owned();
-    screen.pin_repo = root.join("repo").display().to_string();
-    screen.pin_paths = "notes/plan.txt".to_owned();
-    screen.pin();
-    wait(screen);
-    assert!(
-        screen.error.is_none(),
-        "{}",
-        screen.error.as_deref().unwrap_or("")
-    );
-    assert!(screen.pins.iter().any(|row| row.contains("work")));
-
-    screen.sync();
-    wait(screen);
-    assert!(
-        screen.error.is_none(),
-        "{}",
-        screen.error.as_deref().unwrap_or("")
-    );
-    assert!(screen.note.contains("push") || screen.note.contains("same"));
-    assert!(!screen.note.contains(BODY));
-    assert_hidden(screen, folder);
-    let idx = std::fs::read(folder.join("snap.idx")).unwrap();
-    assert!(!idx.windows(BODY.len()).any(|part| part == BODY.as_bytes()));
+    assert!(rig.ctx.memory(|mem| mem.has_focus(search_id())));
+    rig.frames(vec![key(Key::ArrowUp, Modifiers::NONE)]);
+    assert_eq!(rig.app.vault.data.selected, first);
+    rig.frames(vec![key(Key::Enter, Modifiers::NONE)]);
+    assert!(rig.app.vault.edit.is_some(), "Enter opens the item");
+    rig.app.vault.edit = None;
+    rig.app.vault.view.query = "git".to_owned();
+    rig.ctx.memory_mut(|mem| mem.request_focus(search_id()));
+    rig.frames(Vec::new());
+    rig.frames(vec![key(Key::Escape, Modifiers::NONE)]);
+    assert!(rig.app.vault.view.query.is_empty());
+    assert!(rig.ctx.memory(|mem| mem.has_focus(search_id())));
+    rig.frames(vec![key(Key::Escape, Modifiers::NONE)]);
+    assert!(!rig.ctx.memory(|mem| mem.has_focus(search_id())));
 }
 
-fn ok(screen: &VaultScreen) {
-    assert!(
-        screen.error.is_none(),
-        "{}",
-        screen.error.as_deref().unwrap_or("")
-    );
-}
-
-fn login_flow(screen: &mut VaultScreen, folder: &Path) {
-    let form = &mut screen.logins.form;
-    form.name = "work-vpn".to_owned();
-    form.username = "me".to_owned();
-    form.password = LOGIN_PASSWORD.to_owned();
-    form.used_in = "app:FortiClient.exe, site:vpn.example.com".to_owned();
-    form.press_enter = true;
-    screen.save_login();
-    wait(screen);
-    ok(screen);
-    assert!(screen.logins.form.name.is_empty() && screen.logins.form.password.is_empty());
-    let view = screen.logins.views[0].clone();
-    assert_eq!(view.targets.len(), 2);
+#[test]
+fn an_unsaved_form_blocks_the_tab_shortcuts() {
+    let jump = || key(Key::Num2, Modifiers::COMMAND);
+    let mut rig = Rig::new(VaultFake::Unlocked);
+    rig.frames(vec![jump()]);
     assert_eq!(
-        view.sequence.as_deref(),
-        Some(super::logins::ENTER_SEQUENCE)
+        rig.app.vault_view,
+        VaultView::Sync,
+        "Ctrl+2 jumps when free"
     );
-    assert!(!screen.items.iter().any(|row| row.contains("work-vpn")));
-    assert!(!screen.note.contains(LOGIN_PASSWORD));
-
-    // Editing with an empty password keeps the stored one.
-    screen.edit_login(&view);
-    assert!(screen.logins.form.password.is_empty());
-    screen.logins.form.username = "me2".to_owned();
-    screen.save_login();
-    wait(screen);
-    ok(screen);
-    let (dir, dek) = Layout::current().load_session().unwrap().unwrap();
-    let stored = sweeploom_vault::login(&dir, &dek, "work-vpn").unwrap();
-    assert_eq!(stored.username, "me2");
-    assert_eq!(stored.password.as_str(), LOGIN_PASSWORD);
-    let raw = std::fs::read(folder.join("vault.slv.json")).unwrap();
-    assert!(
-        !raw.windows(LOGIN_PASSWORD.len())
-            .any(|part| part == LOGIN_PASSWORD.as_bytes())
-    );
-    assert!(sweeploom_vault::token(&dir, &dek, "work-vpn").is_err());
-
-    screen.remove_item("work-vpn");
-    wait(screen);
-    ok(screen);
-    assert!(screen.logins.views.is_empty());
-}
-fn bind_and_reopen(screen: &mut VaultScreen, root: &Path) {
-    set_prf_override(Some(PrfOverride {
-        credential_id: b"cred-gui".to_vec(),
-        output: [9_u8; 32],
-    }));
-    screen.bind_passkey();
-    wait(screen);
-    assert!(
-        screen.error.is_none(),
-        "{}",
-        screen.error.as_deref().unwrap_or("")
-    );
-    assert!(screen.note.contains("Passkey unlock stored"));
-    assert!(!root.join("prf-cache").exists());
-    let raw = std::fs::read_to_string(root.join("vault").join("vault.slv.json")).unwrap();
-    assert!(raw.contains(sweeploom_vault::UNLOCK_RP));
-    assert!(!raw.contains(&"09".repeat(32)));
-    assert!(!raw.contains(SECRET));
-
-    screen.lock();
-    assert!(!screen.unlocked);
-    screen.unlock_passkey();
-    wait(screen);
-    assert!(
-        screen.error.is_none(),
-        "{}",
-        screen.error.as_deref().unwrap_or("")
-    );
-    assert!(screen.unlocked);
-    assert!(screen.note.contains("Vault unlocked with passkey"));
-    assert!(screen.items.iter().any(|row| row == "openai  token"));
-    assert!(!screen.note.contains(SECRET));
-}
-
-fn assert_hidden(screen: &VaultScreen, folder: &Path) {
-    assert!(!screen.note.contains(SECRET));
-    assert!(!screen.items.iter().any(|row| row.contains(SECRET)));
-    assert!(
-        screen
-            .error
-            .as_deref()
-            .is_none_or(|error| !error.contains(SECRET))
-    );
-    let raw = std::fs::read(folder.join("vault.slv.json")).unwrap();
-    assert!(
-        !raw.windows(SECRET.len())
-            .any(|part| part == SECRET.as_bytes())
-    );
-}
-
-fn wait(screen: &mut VaultScreen) {
-    let start = Instant::now();
-    loop {
-        let _ = screen.poll();
-        if !screen.busy() {
-            return;
-        }
-        if start.elapsed() > Duration::from_secs(15) {
-            panic!("vault job timed out");
-        }
-        std::thread::sleep(Duration::from_millis(15));
-    }
+    rig.app.vault_view = VaultView::Items;
+    rig.app.vault.select(Some("github-work".to_owned()));
+    let summary = rig.app.vault.selected_summary().cloned().unwrap();
+    let mut form = super::edit::Form::of(&summary);
+    form.touched = true;
+    rig.app.vault.edit = Some(form);
+    assert!(rig.app.vault.blocks_shortcuts());
+    rig.frames(vec![jump(), key(Key::Tab, Modifiers::COMMAND)]);
+    assert_eq!(rig.app.vault_view, VaultView::Items);
+    assert_eq!(rig.app.nav, Nav::Vault);
 }

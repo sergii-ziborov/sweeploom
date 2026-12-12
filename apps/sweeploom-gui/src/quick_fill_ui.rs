@@ -5,8 +5,11 @@ use eframe::egui::{self, Key, Modifiers, RichText, TextEdit, ViewportBuilder, Vi
 use zeroize::Zeroizing;
 
 use crate::quick_fill::{Mode, Picker, picker_viewport};
-use crate::quick_fill_match::{Ranked, visible};
+use crate::quick_fill_match::{Ranked, title_of, visible};
 use crate::widgets;
+
+#[path = "quick_fill_unlock.rs"]
+mod unlock;
 
 /// What the user asked for in the picker.
 pub(crate) enum Action {
@@ -24,7 +27,7 @@ pub(crate) enum Action {
         name: String,
         remember: Option<String>,
     },
-    /// Open the vault with this passphrase.
+    /// Open the vault with this passphrase. An empty one means Windows Hello.
     Unlock(Zeroizing<String>),
 }
 
@@ -90,7 +93,7 @@ fn body(ui: &mut egui::Ui, picker: &mut Picker, can_fill: bool, keys: &Keys) -> 
         });
     }
     match picker.mode {
-        Mode::Unlock => unlock_body(ui, picker, keys),
+        Mode::Unlock => unlock::body(ui, picker, keys),
         Mode::List => list_body(ui, picker, can_fill, keys),
     }
 }
@@ -123,31 +126,6 @@ fn header(ui: &mut egui::Ui, picker: &Picker) {
             ),
         );
     }
-}
-
-fn unlock_body(ui: &mut egui::Ui, picker: &mut Picker, keys: &Keys) -> Action {
-    ui.add_space(8.0);
-    ui.label("The vault is locked. Enter the passphrase to open it.");
-    let edit = ui.add(
-        TextEdit::singleline(&mut picker.passphrase)
-            .password(true)
-            .desired_width(f32::INFINITY)
-            .hint_text("Passphrase"),
-    );
-    if keys.first {
-        edit.request_focus();
-    }
-    let ready = !picker.working && !picker.passphrase.is_empty();
-    let mut action = Action::None;
-    ui.horizontal(|ui| {
-        if (widgets::button(ui, "Unlock", ready).clicked() || (keys.enter && ready)) && ready {
-            action = Action::Unlock(Zeroizing::new(std::mem::take(&mut picker.passphrase)));
-        }
-        if widgets::button(ui, "Cancel", true).clicked() {
-            action = Action::Cancel;
-        }
-    });
-    action
 }
 
 fn list_body(ui: &mut egui::Ui, picker: &mut Picker, can_fill: bool, keys: &Keys) -> Action {
@@ -225,7 +203,7 @@ fn row_text(item: &Ranked) -> RichText {
     let text = format!(
         "{}  {}  {}  {}",
         if item.score > 0 { "●" } else { "  " },
-        login.name,
+        title_of(login),
         login.username,
         login.targets.join(" ")
     );

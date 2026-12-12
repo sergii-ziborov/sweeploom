@@ -1,221 +1,133 @@
-//! Background vault work: open, store, sync, and the attach watcher.
+//! Worker jobs of the Vault screen. Argon2, the Hello prompt, import and every disk read or write
+//! run on a `sweeploom-vault` thread; the UI thread only starts a job and applies its result.
+//! A job carries secrets only inside `Zeroizing`, and a result never carries one except the value a
+//! person asked to reveal or copy.
 
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::collections::VecDeque;
 
-use crossbeam_channel::{Receiver, Sender, unbounded};
+use crossbeam_channel::{Receiver, TryRecvError};
+use eframe::egui;
 
-use sweeploom_vault::{
-    Layout, UNLOCK_RP, bind_platform_prf, format_report, items, list_pins, put_token, store_pin,
-    sync_pins, unlock_platform_prf, vault_file,
-};
+use super::api::Fail;
+use super::state::VaultScreen;
 
-use super::{Job, Outcome, Snap, VaultScreen, logins};
+#[path = "vault_job_types.rs"]
+mod types;
 
-pub(super) fn folder_of(text: &str) -> Option<PathBuf> {
-    let trimmed = text.trim();
-    (!trimmed.is_empty()).then(|| PathBuf::from(trimmed))
+#[path = "vault_run.rs"]
+mod run;
+
+pub(super) use types::{Done, Job};
+
+struct Running {
+    unlocking: bool,
+    rx: Receiver<Done>,
 }
 
-pub(super) fn launch(screen: &mut VaultScreen, job: Job) {
-    if screen.job.is_some() {
-        return;
+/// The job on a thread and the jobs waiting for it.
+#[derive(Default)]
+pub(super) struct Runner {
+    running: Option<Running>,
+    queue: VecDeque<Job>,
+}
+
+impl Runner {
+    /// A job is running or waiting.
+    pub(super) fn busy(&self) -> bool {
+        self.running.is_some() || !self.queue.is_empty()
     }
-    let (tx, rx) = unbounded();
-    let spawned = std::thread::Builder::new()
-        .name("sweeploom-vault".into())
-        .spawn(move || {
-            let _ = tx.send(execute(job));
+
+    /// The running or next job opens the vault.
+    pub(super) fn unlocking(&self) -> bool {
+        self.running.as_ref().is_some_and(|run| run.unlocking)
+            || self.queue.iter().any(Job::unlocks)
+    }
+
+    /// Queue a job. A list refresh already waiting is not queued twice.
+    pub(super) fn push(&mut self, job: Job) {
+        let again = matches!(job, Job::Summaries { .. } | Job::Load)
+            && self
+                .queue
+                .iter()
+                .any(|queued| std::mem::discriminant(queued) == std::mem::discriminant(&job));
+        if !again {
+            self.queue.push_back(job);
+        }
+    }
+}
+
+impl VaultScreen {
+    /// Queue `job` and start it when the thread is free.
+    pub(super) fn run(&mut self, ctx: &egui::Context, job: Job) {
+        self.runner.push(job);
+        self.pump(ctx);
+    }
+
+    fn pump(&mut self, ctx: &egui::Context) {
+        if self.runner.running.is_some() {
+            return;
+        }
+        let Some(job) = self.runner.queue.pop_front() else {
+            return;
+        };
+        let unlocking = job.unlocks();
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        let api = self.api.clone();
+        let repaint = ctx.clone();
+        let spawned = std::thread::Builder::new()
+            .name("sweeploom-vault".into())
+            .spawn(move || {
+                let _ = tx.send(run::execute(api.as_ref(), job));
+                repaint.request_repaint();
+            });
+        match spawned {
+            Ok(_) => self.runner.running = Some(Running { unlocking, rx }),
+            Err(_) => self.error = Some("Could not start the vault task.".to_owned()),
+        }
+    }
+
+    /// Apply finished work and start what waits. True while a job runs.
+    pub(super) fn poll(&mut self, ctx: &egui::Context) -> bool {
+        let finished = match self.runner.running.as_ref().map(|run| run.rx.try_recv()) {
+            None | Some(Err(TryRecvError::Empty)) => None,
+            Some(Ok(done)) => Some(done),
+            Some(Err(TryRecvError::Disconnected)) => Some(Done::Failed {
+                label: "other",
+                fail: Fail::other("The vault task stopped before it finished."),
+            }),
+        };
+        if let Some(done) = finished {
+            self.runner.running = None;
+            self.apply(ctx, done);
+        }
+        self.pump(ctx);
+        self.runner.running.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    #[test]
+    fn a_list_refresh_is_not_queued_twice() {
+        let mut runner = Runner::default();
+        runner.push(Job::Summaries { old_days: 365 });
+        runner.push(Job::Summaries { old_days: 365 });
+        runner.push(Job::PurgeOld);
+        assert_eq!(runner.queue.len(), 2);
+        assert!(runner.busy() && !runner.unlocking());
+    }
+
+    #[test]
+    fn an_unlock_in_the_queue_counts_as_unlocking() {
+        let mut runner = Runner::default();
+        runner.push(Job::Hello {
+            folder: PathBuf::from("x"),
+            idle: None,
         });
-    if let Err(error) = spawned {
-        screen.error = Some(error.to_string());
-        return;
-    }
-    screen.error = None;
-    screen.job = Some(rx);
-}
-
-pub(super) fn execute(job: Job) -> Outcome {
-    let result = match job {
-        Job::Create { folder, passphrase } => open_new(&folder, &passphrase, true),
-        Job::Unlock { folder, passphrase } => open_new(&folder, &passphrase, false),
-        Job::Token { name, secret } => store_named(&name, &secret),
-        Job::Pin { name, repo, paths } => remember(&name, &repo, &paths),
-        Job::Sync => sync_all(),
-        Job::BindPrf => bind_passkey(),
-        Job::UnlockPrf { folder } => open_passkey(&folder),
-        Job::Login(save) => logins::save(save),
-        Job::Remove { name } => logins::remove(&name),
-    };
-    match result {
-        Ok(snap) => Outcome::Ready(snap),
-        Err(error) => Outcome::Failed(error.to_string()),
-    }
-}
-
-pub(super) fn item_lines(
-    folder: &Path,
-    dek: &sweeploom_vault::Dek,
-) -> sweeploom_vault::Result<Vec<String>> {
-    Ok(items(folder, dek)?
-        .into_iter()
-        .filter(|item| item.kind != "login")
-        .map(|item| match item.rp_id {
-            Some(rp) => format!("{}  {}  {rp}", item.name, item.kind),
-            None => format!("{}  {}", item.name, item.kind),
-        })
-        .collect())
-}
-
-pub(super) fn pin_lines() -> sweeploom_vault::Result<Vec<String>> {
-    Ok(list_pins()?
-        .into_iter()
-        .map(|pin| format!("{}  {}  {}", pin.name, pin.repo, pin.paths.join(" ")))
-        .collect())
-}
-
-pub(super) fn watch_loop(stop: Receiver<()>, tx: Sender<String>) {
-    let mut attached = false;
-    loop {
-        if stop.try_recv() != Err(crossbeam_channel::TryRecvError::Empty) {
-            break;
-        }
-        tick(&mut attached, &tx);
-        if !matches!(
-            stop.recv_timeout(Duration::from_secs(2)),
-            Err(crossbeam_channel::RecvTimeoutError::Timeout)
-        ) {
-            break;
-        }
-    }
-}
-
-fn open_new(folder: &Path, passphrase: &str, creating: bool) -> sweeploom_vault::Result<Snap> {
-    if creating {
-        sweeploom_vault::create(folder, passphrase)?;
-    }
-    let dek = sweeploom_vault::unlock(folder, passphrase)?;
-    let layout = Layout::current();
-    layout.save_folder(folder)?;
-    layout.save_session(folder, &dek)?;
-    finish(
-        if creating {
-            "Vault created."
-        } else {
-            "Vault unlocked."
-        },
-        true,
-        false,
-    )
-}
-
-fn store_named(name: &str, secret: &str) -> sweeploom_vault::Result<Snap> {
-    let (folder, dek) = session()?;
-    put_token(&folder, &dek, name, secret)?;
-    finish("Token stored.", false, true)
-}
-
-fn remember(name: &str, repo: &Path, paths: &[String]) -> sweeploom_vault::Result<Snap> {
-    store_pin(name, repo, paths)?;
-    finish("Pin stored.", false, false)
-}
-
-fn bind_passkey() -> sweeploom_vault::Result<Snap> {
-    let (folder, dek) = session()?;
-    bind_platform_prf(&folder, &dek, UNLOCK_RP)?;
-    finish("Passkey unlock stored.", false, false)
-}
-
-fn open_passkey(folder: &Path) -> sweeploom_vault::Result<Snap> {
-    let dek = unlock_platform_prf(folder)?;
-    let layout = Layout::current();
-    layout.save_folder(folder)?;
-    layout.save_session(folder, &dek)?;
-    finish("Vault unlocked with passkey.", true, false)
-}
-
-fn sync_all() -> sweeploom_vault::Result<Snap> {
-    let (folder, dek) = session()?;
-    let batch = sync_pins(&folder, &dek, None)?;
-    let mut lines: Vec<String> = batch.reports.iter().map(format_report).collect();
-    if batch.diverged {
-        lines.push("sync diverged; nothing was overwritten".to_owned());
-        return Err(sweeploom_vault::Error::Bad(lines.join("\n")));
-    }
-    let note = if lines.is_empty() {
-        "Nothing to sync.".to_owned()
-    } else {
-        lines.join("\n")
-    };
-    finish_note(note, false, false)
-}
-
-pub(super) fn finish(
-    note: &str,
-    clear_pass: bool,
-    clear_secret: bool,
-) -> sweeploom_vault::Result<Snap> {
-    finish_note(note.to_owned(), clear_pass, clear_secret)
-}
-
-fn finish_note(
-    note: String,
-    clear_pass: bool,
-    clear_secret: bool,
-) -> sweeploom_vault::Result<Snap> {
-    let opened = session().ok();
-    let rows = opened
-        .as_ref()
-        .map(|(folder, dek)| item_lines(folder, dek))
-        .transpose()?
-        .unwrap_or_default();
-    let opened_logins = opened
-        .as_ref()
-        .map(|(folder, dek)| sweeploom_vault::logins(folder, dek))
-        .transpose()?
-        .unwrap_or_default();
-    Ok(Snap {
-        note,
-        unlocked: opened.is_some(),
-        items: rows,
-        pins: pin_lines()?,
-        logins: opened_logins,
-        clear_pass,
-        clear_secret,
-        clear_login: false,
-    })
-}
-
-pub(super) fn session() -> sweeploom_vault::Result<(PathBuf, sweeploom_vault::Dek)> {
-    Layout::current()
-        .load_session()?
-        .ok_or(sweeploom_vault::Error::Locked)
-}
-
-fn tick(attached: &mut bool, tx: &Sender<String>) {
-    let Some((folder, dek)) = Layout::current().load_session().ok().flatten() else {
-        *attached = false;
-        return;
-    };
-    let ready = vault_file(&folder).is_file();
-    if ready && !*attached {
-        let _ = tx.send(attach_note(&folder, &dek));
-    } else if !ready && *attached {
-        let _ = tx.send("Vault folder detached.".to_owned());
-    }
-    *attached = ready;
-}
-
-fn attach_note(folder: &Path, dek: &sweeploom_vault::Dek) -> String {
-    match sync_pins(folder, dek, None) {
-        Ok(batch) => {
-            let mut lines = vec!["Vault folder attached.".to_owned()];
-            lines.extend(batch.reports.iter().map(format_report));
-            if batch.diverged {
-                lines.push("sync diverged; nothing was overwritten".to_owned());
-            }
-            lines.join("\n")
-        }
-        Err(error) => error.to_string(),
+        assert!(runner.unlocking());
     }
 }
