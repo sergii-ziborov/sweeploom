@@ -11,6 +11,8 @@ use crate::{
     Sample, ScoreNote, SparkPoint, unix_ms,
 };
 
+/// How often Watch takes a light sample while the window is in the tray.
+const TRAY_CADENCE: Duration = Duration::from_secs(30);
 /// Notes kept for frames that have not arrived. A dropped sample leaves its notes behind.
 const PENDING_MAX: usize = 8;
 
@@ -115,13 +117,13 @@ impl<R: NetReplay> Worker<R> {
         {
             self.reset(ClearReason::Sleep);
         }
-        let gap = since(&self.open).map(|(_, gap)| gap);
-        let replace = gap.is_some_and(|gap| gap < MIN_STEP);
+        let prev = since(&self.open);
+        let replace = prev.is_some_and(|(_, gap)| gap < MIN_STEP);
         let frame = FrameIn::from_sample(sample, &self.roots, &self.scores);
         if !replace {
             self.seal_open();
-            if let Some(gap) = gap {
-                self.note_gap(frame.at, gap);
+            if let Some((was_hidden, gap)) = prev {
+                self.note_gap(frame.at, gap, was_hidden || frame.hidden);
             }
         }
         self.events.observe(&frame);
@@ -139,9 +141,11 @@ impl<R: NetReplay> Worker<R> {
         self.note_record_time(started);
     }
 
-    /// Mark "Not recorded" when the gap is long, else learn the cadence.
-    fn note_gap(&mut self, at: std::time::SystemTime, gap: Duration) {
-        let limit = (self.cadence * 3).max(GAP_MIN);
+    /// Mark "Not recorded" when the gap is long, else learn the cadence. In the
+    /// tray Watch samples every 30 s, so a tray gap must exceed three of those.
+    fn note_gap(&mut self, at: std::time::SystemTime, gap: Duration, tray: bool) {
+        let expected = if tray { TRAY_CADENCE } else { self.cadence };
+        let limit = (expected * 3).max(GAP_MIN);
         if gap > limit {
             let secs = u16::try_from(gap.as_secs()).unwrap_or(u16::MAX);
             self.events.mark(at, EventKind::Gap, "Not recorded", secs);

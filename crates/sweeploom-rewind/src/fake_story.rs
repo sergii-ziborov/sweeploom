@@ -74,6 +74,11 @@ pub(crate) fn story() -> Vec<Role> {
             class: ProcessSafetyClass::UserApp,
             ..role(9400, "powershell.exe", -140, -125)
         },
+        // Running now but not in any moment of the story: what "live" has that the past lacks.
+        Role {
+            command: &["uvicorn", "app:main"],
+            ..role(9600, "uvicorn", -20, 1)
+        },
     ];
     for k in 0..40_u32 {
         let from = -450 + i64::from(k) * 5 / 4;

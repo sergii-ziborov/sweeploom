@@ -65,6 +65,29 @@ fn seeking_snaps_to_recorded_samples() {
 }
 
 #[test]
+fn tray_samples_every_30_seconds_are_not_gaps_and_are_recorded_as_light() {
+    let fake = small();
+    let mut h = handle();
+    let tap = h.tap();
+    let base = fake.samples[0].snapshot.clone();
+    for n in 0..6_u64 {
+        let mut sample = base.clone();
+        sample.captured_at += Duration::from_secs(30 * n);
+        tap.offer_with(&sample, RecordKind::Light, true);
+        h.pump();
+    }
+    let kinds: Vec<EventKind> = events_of(&h).iter().map(|e| e.kind).collect();
+    assert!(!kinds.contains(&EventKind::Gap) && !kinds.contains(&EventKind::Cleared));
+    assert_eq!(stats_of(&h).frames, 6);
+    let last = ask(
+        &mut h,
+        base.captured_at + Duration::from_secs(150),
+        Snap::AtOrBefore,
+    );
+    assert_eq!(last.kind, RecordKind::Light);
+}
+
+#[test]
 fn a_long_silence_is_marked_and_a_hidden_stall_clears() {
     let fake = small();
     let gaps: Vec<u16> = events_of(&fed(&fake))
