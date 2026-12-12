@@ -185,11 +185,6 @@ impl Activity {
         self.sync_facts();
     }
 
-    /// The Wi-Fi facts of an alert.
-    pub(crate) fn facts(&self, id: AlertId) -> Option<&WifiFacts> {
-        self.facts.get(&id)
-    }
-
     /// Mirror the facts for the card.
     pub(super) fn sync_facts(&self) {
         let facts = self.facts.clone();

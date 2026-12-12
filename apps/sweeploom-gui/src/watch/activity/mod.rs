@@ -4,8 +4,6 @@
 //! Points are built only from `Full` and `WatchOnly` samples, and the per-sample work does no
 //! file-system calls: drive facts and signatures come from their own thread, and the state file
 //! is written off the UI thread (except `flush` at exit).
-// TEMP until the W2 UI lands.
-#![allow(dead_code, unused_imports)]
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -41,7 +39,7 @@ mod store;
 mod usb;
 mod words;
 
-pub(crate) use series::{Cmd, Shown, shown, value};
+pub(crate) use series::{Cmd, shown, value};
 pub(crate) use settings::{Floors, Metric, Sensitivity, Settings};
 
 /// One sample, as the activity rules see it.
@@ -63,6 +61,8 @@ pub(crate) struct SampleView<'a> {
     /// Known folders.
     pub places: &'a Places,
     /// What Watch remembers.
+    /// Contract field; the activity rules read nudges through `nudges()` instead.
+    #[allow(dead_code)]
     pub mem: &'a Memory,
     /// The alert book (for coordination with `file.mass_write`).
     pub book: &'a Book,
@@ -223,6 +223,7 @@ impl Activity {
     /// repaint.
     pub(crate) fn tick(&mut self, now: SystemTime, places: &mut Places) -> bool {
         let commands = self.run_commands(now);
+        crate::watch::wifi::set_limits(self.settings.wifi_drops, self.settings.wifi_pmf_note);
         let changed = self.drives.tick(now);
         let removable = self.drives.removable();
         let differs = places.removable != removable;
@@ -230,6 +231,7 @@ impl Activity {
             places.removable = removable;
         }
         if self.saver.due(now) {
+            self.brain.bases.cap(store::MAX_BASELINES);
             let bytes = store::encode(&mut self.to_file());
             self.saver.save_async(bytes, now);
         }

@@ -63,7 +63,6 @@ impl Sim {
             escalated: false,
             trend: true,
             horizon: 4.0,
-            now_ms,
         };
         let (hit, over) = judge(&mut self.track, &ask);
         if !over {
@@ -223,7 +222,6 @@ fn learning_apps_need_the_learning_floor_and_an_escalator() {
         escalated,
         trend: true,
         horizon: 4.0,
-        now_ms: 0,
     };
     let mut track = Track::default();
     assert_eq!(judge(&mut track, &ask(300.0, false)).0, None);

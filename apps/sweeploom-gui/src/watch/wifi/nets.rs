@@ -152,6 +152,13 @@ impl Nets {
         join
     }
 
+    /// The last join was the same link, refined (Windows reports a link up to three times).
+    pub(crate) fn unjoin(&mut self, ssid: &[u8]) {
+        if let Some(net) = self.nets.get_mut(&net_key(ssid)) {
+            net.joins = net.joins.saturating_sub(1);
+        }
+    }
+
     /// The note for this network was raised.
     pub(crate) fn noted(&mut self, ssid: &[u8]) {
         if let Some(net) = self.nets.get_mut(&net_key(ssid)) {
@@ -160,6 +167,7 @@ impl Nets {
     }
 
     /// Last known security and PMF of a network.
+    #[cfg(test)]
     pub(crate) fn known(&self, ssid: &[u8]) -> Option<(Security, Pmf)> {
         let net = self.nets.get(&net_key(ssid))?;
         Some((security_of(&net.sec), pmf_of(&net.pmf)))

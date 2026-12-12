@@ -276,6 +276,7 @@ impl Hist {
     }
 
     /// Apps held.
+    #[cfg(test)]
     pub(super) fn len(&self) -> usize {
         self.map.len()
     }

@@ -1,4 +1,4 @@
-//! Contract tests of the Wi-Fi stub (W2-0).
+//! Contract tests of the Wi-Fi watcher (W2-0, bodies from W2).
 
 use super::*;
 
@@ -24,6 +24,13 @@ fn a_fake_source_can_be_built_in_tests() {
     let mut wifi = WifiWatch::new(Source::Fake(events));
     assert!(
         wifi.poll(base, &HashSet::new()).is_empty(),
-        "the judge lands with W2"
+        "nothing plays until enabled"
+    );
+    wifi.set_enabled(true, None, Options::default());
+    let later = base + std::time::Duration::from_secs(3_600);
+    assert_eq!(
+        wifi.poll(later, &HashSet::new()).len(),
+        1,
+        "three good-signal drops"
     );
 }

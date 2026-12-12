@@ -151,7 +151,6 @@ impl Brain {
                 escalated: esc.shaped || drive.is_some(),
                 trend: ctx.settings.trend,
                 horizon: f32::from(ctx.settings.horizon_min.clamp(1, 5)) * 2.0,
-                now_ms: start_ms,
             };
             let track = self.tracks.entry((row.actor.clone(), metric)).or_default();
             let (hit, over) = detect::judge(track, &ask);

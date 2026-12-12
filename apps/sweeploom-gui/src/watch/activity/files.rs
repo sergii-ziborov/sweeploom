@@ -169,7 +169,8 @@ impl Seen {
         out
     }
 
-    /// Every root any batch mentioned, for classification.
+    /// Every root any batch mentioned.
+    #[cfg(test)]
     pub(super) fn all_roots(&self) -> impl Iterator<Item = &str> {
         self.map
             .values()

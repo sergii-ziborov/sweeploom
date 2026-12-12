@@ -63,7 +63,7 @@ pub(super) fn start(sink: Arc<Sink>) -> Result<LogChild, &'static str> {
             let _ = err.read_to_string(&mut text);
         }
         return Err(if mac_log::refused(&text) {
-            "the unified log refused this account"
+            "macOS lets only administrator accounts read the system log"
         } else {
             "the log command ended"
         });

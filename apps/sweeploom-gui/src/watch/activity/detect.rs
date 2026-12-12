@@ -36,8 +36,6 @@ pub(super) struct Ask<'h> {
     pub trend: bool,
     /// Trend horizon in points.
     pub horizon: f32,
-    /// Point start, unix ms.
-    pub now_ms: u64,
 }
 
 /// What came out.
