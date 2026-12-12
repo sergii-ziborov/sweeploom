@@ -95,6 +95,36 @@ fn agent_fake(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) 
     }
 }
 
+/// An alert whose origin names a program that was not trusted as a session:
+/// signed by another publisher, or only a helper tool (a dev server).
+fn agent_anchor(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    pick(app, TabKey::Watch(WatchView::Alerts));
+    seed_agents(app, picks);
+    let id = (app.watch.alerts().iter())
+        .find(|alert| alert.origin.as_ref().is_some_and(|o| o.helper()))
+        .map(|alert| alert.id);
+    if let Some(id) = id {
+        app.watch.select(id);
+    }
+}
+
+fn agent_foreign(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    pick(app, TabKey::Watch(WatchView::Alerts));
+    seed_agents(app, picks);
+    let id = (app.watch.alerts().iter())
+        .find(|alert| {
+            alert.origin.as_ref().is_some_and(|o| {
+                o.chain
+                    .iter()
+                    .any(|l| l.trust.warns() && l.publisher.is_some())
+            })
+        })
+        .map(|alert| alert.id);
+    if let Some(id) = id {
+        app.watch.select(id);
+    }
+}
+
 fn view(app: &mut SweepLoomApp, picks: &mut TourPicks, view: WatchView) {
     pick(app, TabKey::Watch(view));
     seed(app, picks);
@@ -204,6 +234,8 @@ pub(super) fn list() -> Vec<ShotSpec> {
         ),
         shot("watch-agent-decoded", watch, agent_decoded, 3, false),
         shot("watch-agent-fake", watch, agent_fake, 3, false),
+        shot("watch-agent-helper", watch, agent_anchor, 3, false),
+        shot("watch-agent-foreign", watch, agent_foreign, 3, false),
         shot("watch-rules", watch, rules, 1, false),
         sized(
             shot("watch-rules-880", watch, rules, 1, false),

@@ -146,7 +146,9 @@ impl Watch {
             hot_batch: reply.hot,
         };
         let mut findings = judge(&ctx, &reply.lists, &mut self.docs);
-        super::super::origin::attribute(&mut findings, &self.places, &self.mem, ms(now));
+        let held = &mut self.held;
+        let now_ms = ms(now);
+        super::super::origin::attribute(&mut findings, held, &self.places, &self.mem, now_ms);
         for finding in findings {
             self.fold(finding, now);
         }

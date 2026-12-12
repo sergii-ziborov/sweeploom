@@ -4,7 +4,7 @@
 
 use eframe::egui::{self, Align, Layout, RichText, Sense, Stroke};
 
-use super::origin::{Link, Origin, Trust};
+use super::origin::{Link, Origin};
 use super::types::{Alert, ProcessCard};
 use super::ui_detail::Env;
 use super::ui_parts::heading;
@@ -76,8 +76,11 @@ fn chain(ui: &mut egui::Ui, origin: &Origin) {
                 painter.line_segment([egui::pos2(corner.x, rect.top()), corner], stroke);
                 painter.line_segment([corner, egui::pos2(rect.right(), corner.y)], stroke);
             }
-            let warn = matches!(link.trust, Trust::Unknown);
-            let tone = if warn { Tone::Caution } else { Tone::Muted };
+            let tone = if link.trust.warns() {
+                Tone::Caution
+            } else {
+                Tone::Muted
+            };
             ui.vertical(|ui| {
                 let name = RichText::new(&link.name).size(12.5).strong();
                 ui.add(egui::Label::new(name).wrap());

@@ -34,7 +34,11 @@ pub(crate) fn beacon(ctx: &Ctx, out: &mut Vec<Finding>) {
             continue;
         }
         let poll = sig.as_ref().is_some_and(Sig::ok);
-        if !poll && (proc.system || proc.dev || proc.is(skip) || !proc.judged()) {
+        // A poller whose signature fails is a tampered or replaced copy: the
+        // groups that excuse the real app do not excuse it.
+        let counterfeit = sig == Some(Sig::Invalid);
+        let excused = proc.is(skip) && !counterfeit;
+        if !poll && (proc.system || proc.dev || excused || !proc.judged()) {
             continue;
         }
         let Some(stamps) = ctx.log.stamps(key) else {

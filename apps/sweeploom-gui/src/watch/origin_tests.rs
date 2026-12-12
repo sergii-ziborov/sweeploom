@@ -10,27 +10,28 @@ use super::*;
 use crate::watch::fixtures::{Bench, Build, at, proc};
 use crate::watch::types::{Alert, Severity};
 
-const CLAUDE: &str = r"%L%\Claude-Data\claude_1\claude-code\2.1.341\claude.exe";
-const CMD: &str = r"C:\Windows\System32\cmd.exe";
-const PS: &str = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
-const BYPASS: &str = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command x";
+pub(super) const CLAUDE: &str = r"%L%\Claude-Data\claude_1\claude-code\2.1.341\claude.exe";
+pub(super) const CMD: &str = r"C:\Windows\System32\cmd.exe";
+pub(super) const PS: &str = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
+pub(super) const BYPASS: &str =
+    "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command x";
 
 /// Started secs before the fixture clock: parents must start before children.
-fn aged(mut process: ProcessSnapshot, secs: u64) -> ProcessSnapshot {
+pub(super) fn aged(mut process: ProcessSnapshot, secs: u64) -> ProcessSnapshot {
     let started = at(0) - Duration::from_secs(secs);
     process.key = ProcessKey::new(process.pid, Some(started));
     process.started_at = Some(started);
     process
 }
 
-fn claude(exe: &str) -> ProcessSnapshot {
+pub(super) fn claude(exe: &str) -> ProcessSnapshot {
     let mut claude = aged(proc(10, "claude.exe", Some(exe)), 9000);
     claude.cwd = Some(r"C:\Users\demo\Documents\GitHub\MyProjects".into());
     claude
 }
 
 /// claude.exe > cmd.exe > powershell.exe with a policy-bypass command line.
-fn tree(claude_exe: &str) -> Vec<ProcessSnapshot> {
+pub(super) fn tree(claude_exe: &str) -> Vec<ProcessSnapshot> {
     let claude = claude(claude_exe);
     let shell = aged(proc(11, "cmd.exe", Some(CMD)), 8000).child_of(&claude);
     let ps = aged(proc(12, "powershell.exe", Some(PS)), 7000)
@@ -39,7 +40,7 @@ fn tree(claude_exe: &str) -> Vec<ProcessSnapshot> {
     vec![claude, shell, ps]
 }
 
-fn cmdline(bench: &Bench) -> Vec<&Alert> {
+pub(super) fn cmdline(bench: &Bench) -> Vec<&Alert> {
     bench.alerts("app.cmdline")
 }
 
@@ -59,7 +60,7 @@ fn a_trusted_claude_code_chain_is_info_with_its_whole_chain() {
     assert_eq!(names, ["powershell.exe", "cmd.exe", "claude.exe"]);
     assert_eq!(origin.chain[0].trust, Trust::System);
     assert_eq!(origin.chain[2].trust, Trust::Signed);
-    assert_eq!(origin.chain[2].publisher.as_deref(), Some("Test Publisher"));
+    assert_eq!(origin.chain[2].publisher.as_deref(), Some("Anthropic, PBC"));
     let chip = origin.chip(Path::new(r"C:\Users\demo"));
     assert!(
         chip.starts_with("Started by Claude Code (PID 10, "),
@@ -205,6 +206,20 @@ fn work_folders_need_depth_and_scratch_names() {
         &[]
     ));
     assert!(agent_dir(r"c:\src\app\target\debug\a.exe", &places, &[]));
+    assert!(agent_dir(
+        r"c:\src\app\target\x86_64-pc-windows-gnu\release\a.exe",
+        &places,
+        &[]
+    ));
+    // Only cargo's own layout counts, not any name that contains "target".
+    for path in [
+        r"c:\users\demo\downloads\untargeted\a.exe",
+        r"c:\users\demo\downloads\bittarget\a.exe",
+        r"c:\users\demo\downloads\target\a.exe",
+        r"c:\users\demo\downloads\target\debug",
+    ] {
+        assert!(!agent_dir(path, &places, &[]), "{path}");
+    }
     assert!(!agent_dir(
         r"c:\users\demo\appdata\local\temp\x\a.exe",
         &places,

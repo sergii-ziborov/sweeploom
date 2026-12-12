@@ -21,12 +21,21 @@ pub(crate) enum Trust {
     Built,
     /// Nothing above: an unknown, unsigned or misplaced program.
     Unknown,
+    /// Validly signed, but not by the publisher its name stands for.
+    Foreign,
+    /// Its signature is still being checked.
+    Checking,
 }
 
 impl Trust {
     /// Trusted as a link between the actor and the session.
     pub(crate) fn holds(self) -> bool {
         matches!(self, Self::System | Self::Signed | Self::PathOnly)
+    }
+
+    /// Not trusted, and worth a warning tone in the chain list.
+    pub(crate) fn warns(self) -> bool {
+        matches!(self, Self::Unknown | Self::Foreign)
     }
 
     /// Short words for the chain list.
@@ -37,6 +46,8 @@ impl Trust {
             Self::PathOnly => "usual folder (signatures not checked on this system)",
             Self::Built => "built in the session's work folder",
             Self::Unknown => "not verified",
+            Self::Foreign => "signed, but not by the publisher of this program",
+            Self::Checking => "signature still being checked",
         }
     }
 }
@@ -115,9 +126,19 @@ impl Origin {
         format!("{lead} {} (PID {}{place})", self.tool, self.pid)
     }
 
+    /// The anchor is a helper tool (dev server, build, MCP server ...), not a
+    /// whole agent session.
+    pub(crate) fn helper(&self) -> bool {
+        attr::HELPERS.contains(&self.tool.as_str())
+    }
+
     /// One plain sentence on what the attribution means for the alert.
     pub(crate) fn verdict(&self) -> &'static str {
         match (self.trusted, self.built) {
+            (true, _) if self.helper() => {
+                "The chain is verified, but it reaches a helper tool, not an agent session. \
+                 A helper runs whatever its project asks, so the alert keeps its severity."
+            }
             (true, true) => {
                 "A program built in this session's work folder, started by the session. Every \
                  other link is a signed app in its usual folder or a Windows program."
@@ -131,8 +152,9 @@ impl Origin {
                  trusted session could not be confirmed."
             }
             (false, false) => {
-                "A link of the chain is not verified (unsigned, unknown, or outside its usual \
-                 folder), so the alert keeps its severity."
+                "A link of the chain is not verified (unsigned, unknown, signed by someone \
+                 else, outside its usual folder, or still being checked), so the alert keeps \
+                 its severity."
             }
         }
     }
@@ -140,11 +162,16 @@ impl Origin {
 
 #[path = "origin_attr.rs"]
 mod attr;
+#[path = "origin_signer.rs"]
+mod signer;
 
 #[cfg(test)]
 use attr::agent_dir;
-pub(crate) use attr::{attribute, tool_of};
+pub(crate) use attr::{Held, attribute, tool_of};
 
+#[cfg(test)]
+#[path = "origin_more_tests.rs"]
+mod more_tests;
 #[cfg(test)]
 #[path = "origin_tests.rs"]
 mod tests;

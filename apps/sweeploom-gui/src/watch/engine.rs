@@ -33,8 +33,9 @@ mod store_io;
 #[path = "engine_tick.rs"]
 mod tick;
 
-/// Rules that mark an actor as having touched a secret.
-const SECRET_RULES: &[&str] = &[
+/// Rules that mark an actor as having touched a secret. Attribution to an
+/// agent session never lowers them.
+pub(crate) const SECRET_RULES: &[&str] = &[
     "file.browser_secrets",
     "file.ssh_keys",
     "file.cloud_creds",
@@ -60,6 +61,8 @@ pub(crate) struct Watch {
     files: Files,
     docs: DocWrites,
     procs: Procs,
+    /// Findings waiting for a signature check before they are attributed.
+    held: super::origin::Held,
     public: HashSet<ProcessKey>,
     baselines: Baselines,
     checks: tick::Checks,
@@ -96,6 +99,7 @@ impl Watch {
             files: Files::new(runner, inline),
             docs: DocWrites::default(),
             procs: Procs::default(),
+            held: super::origin::Held::default(),
             public: HashSet::new(),
             baselines: Baselines::default(),
             checks: tick::Checks::new(reader, inline),
@@ -227,7 +231,8 @@ impl Watch {
             off: &self.book.disabled,
         });
         let now_ms = super::memory::ms(now);
-        super::origin::attribute(&mut findings, &self.places, &self.mem, now_ms);
+        let held = &mut self.held;
+        super::origin::attribute(&mut findings, held, &self.places, &self.mem, now_ms);
         for finding in findings {
             self.fold(finding, now);
         }
@@ -256,6 +261,7 @@ impl Watch {
         self.mem.exe_seen.clear();
         self.mem.products.clear();
         self.baselines = Baselines::default();
+        self.held = super::origin::Held::default();
         self.dirty = true;
     }
 

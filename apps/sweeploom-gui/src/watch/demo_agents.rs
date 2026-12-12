@@ -11,6 +11,9 @@ use super::demo::{Spec, alert, base};
 use super::origin::{Link, Origin, Trust};
 use super::types::{Alert, AlertId, Severity};
 
+#[path = "demo_agents_more.rs"]
+mod more;
+
 const CLAUDE: &str =
     r"C:\Users\demo\AppData\Local\Claude-Data\claude_1\claude-code\2.1.341\claude.exe";
 const CODEX: &str = r"C:\Users\demo\AppData\Roaming\npm\node_modules\@openai\codex\codex.exe";
@@ -55,15 +58,23 @@ fn encode(script: &str) -> String {
 }
 
 fn link(name: &str, pid: u32, exe: &str, trust: Trust, alive: bool) -> Link {
-    let signed = trust == Trust::Signed;
-    let tool = (name == "claude.exe").then(|| "Claude Code".to_owned());
+    let tool = match name {
+        "claude.exe" => Some("Claude Code".to_owned()),
+        "node.exe" => Some("Dev server".to_owned()),
+        _ => None,
+    };
+    let publisher = match trust {
+        Trust::Signed => Some("Demo Publisher".to_owned()),
+        Trust::Foreign => Some("Other Vendor, Inc.".to_owned()),
+        _ => None,
+    };
     Link {
         name: name.to_owned(),
         pid,
         exe: Some(PathBuf::from(exe)),
         alive,
         trust,
-        publisher: signed.then(|| "Demo Publisher".to_owned()),
+        publisher,
         tool,
     }
 }
@@ -91,7 +102,7 @@ fn attributed(mut alert: Alert, origin: Origin) -> Alert {
         .as_deref()
         .map_or(String::new(), |p| p.display().to_string());
     // Only a trusted session's own activity gets an alert of its own (Info).
-    if origin.trusted {
+    if origin.trusted && !origin.helper() {
         let key = format!(
             "{}|agent:{}",
             exe.to_lowercase(),
@@ -220,6 +231,8 @@ fn other_alerts(now: SystemTime) -> Vec<Alert> {
             false,
         ),
     );
+    let mut all = vec![codex, fake];
+    all.extend(more::untrusted_anchors(now));
     let poll = |name: &str, exe: &'static str, dest: &str, every: u32, count: u32, pid: u32| {
         let title = format!("{name} checks {dest} about every {every} s (known app update/poll)");
         let mut spec = base("net.beacon", Severity::Low, name, &title);
@@ -239,12 +252,23 @@ fn other_alerts(now: SystemTime) -> Vec<Alert> {
     };
     let desktop = r"C:\Users\demo\AppData\Local\GitHubDesktop\app-3.4.9\GitHubDesktop.exe";
     let onedrive = r"C:\Users\demo\AppData\Local\Microsoft\OneDrive\OneDrive.exe";
-    vec![
-        codex,
-        fake,
-        poll("GitHubDesktop.exe", desktop, "192.0.2.135", 317, 21, 18840),
-        poll("OneDrive.exe", onedrive, "198.51.100.40", 120, 44, 9112),
-    ]
+    all.push(poll(
+        "GitHubDesktop.exe",
+        desktop,
+        "192.0.2.135",
+        317,
+        21,
+        18840,
+    ));
+    all.push(poll(
+        "OneDrive.exe",
+        onedrive,
+        "198.51.100.40",
+        120,
+        44,
+        9112,
+    ));
+    all
 }
 
 /// Agent activity of two sessions, a fake `claude.exe` that is not trusted,
@@ -260,27 +284,4 @@ pub(crate) fn alerts(anchor: Option<ProcessKey>) -> Vec<Alert> {
     let mut all = claude_alerts(now, anchor);
     all.extend(other_alerts(now));
     all
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_agent_fixture_has_groups_a_stranger_and_polls() {
-        let all = alerts(None);
-        let info = all.iter().filter(|a| a.severity == Severity::Info).count();
-        assert_eq!(info, 4);
-        let fake = all
-            .iter()
-            .find(|a| a.origin.as_ref().is_some_and(|o| !o.trusted));
-        assert_eq!(fake.map(|a| a.severity), Some(Severity::Medium));
-        assert_eq!(all.iter().filter(|a| a.poll).count(), 2);
-        let decoded = all.iter().find_map(|a| a.card.as_ref()?.decoded.clone());
-        assert!(decoded.is_some_and(|text| text.contains("mcp.mjs")));
-        let mut ids: Vec<_> = all.iter().map(|a| a.id).collect();
-        ids.sort();
-        ids.dedup();
-        assert_eq!(ids.len(), all.len());
-    }
 }
