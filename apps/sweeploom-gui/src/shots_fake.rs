@@ -21,6 +21,8 @@ pub(super) struct Fake {
     pub watch: bool,
     /// Made-up browser, Electron and editor sessions with window and tab titles.
     pub inspector: bool,
+    /// A demo machine for the Ports tab: listeners and a Windows Firewall policy.
+    pub ports: bool,
 }
 
 impl Fake {
@@ -37,6 +39,7 @@ impl Fake {
             trash: has("trash"),
             watch: has("watch"),
             inspector: has("inspector"),
+            ports: has("ports"),
         }
     }
 }
@@ -114,6 +117,7 @@ mod tests {
         assert!(Fake::parse("inspector").inspector && !Fake::parse("inspector").net);
         assert!(Fake::parse("trash").trash && !Fake::parse("trash").net);
         assert!(Fake::parse("watch").watch && !Fake::parse("watch").net);
+        assert!(Fake::parse("ports").ports && !Fake::parse("ports").net);
         assert_eq!(Fake::parse("network"), Fake::default());
     }
 }

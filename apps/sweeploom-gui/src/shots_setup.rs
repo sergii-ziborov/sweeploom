@@ -181,7 +181,11 @@ fn network_flows_hint(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPic
     app.net.ui.filter = "port:9229".to_owned();
 }
 network_setup!(network_map, NetView::Map);
-network_setup!(network_listening, NetView::Listening);
+/// The Ports tab on the live (or fake net) sockets, after any demo data.
+fn network_listening(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
+    network(app, NetView::Ports);
+    app.net.ports = Default::default();
+}
 
 /// The Flows tab with the busiest fixture flow selected.
 fn network_flows_selected(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {

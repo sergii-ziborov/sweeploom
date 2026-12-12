@@ -13,6 +13,8 @@ mod layout;
 mod multi;
 #[path = "shots_node.rs"]
 mod node;
+#[path = "shots_ports.rs"]
+mod ports;
 #[path = "shots_sessions.rs"]
 mod sessions;
 #[path = "shots_setup.rs"]
@@ -107,6 +109,7 @@ pub(super) fn table() -> Vec<ShotSpec> {
     all.extend(dialog::list());
     all.extend(layout::list());
     all.extend(node::list());
+    all.extend(ports::list());
     all.extend(watch::list());
     all.extend([
         shot("vault", Nav::Vault, none, 3, true),

@@ -41,7 +41,7 @@ fn process_count(app: &SweepLoomApp) -> usize {
     })
 }
 
-/// Processes, Flows, Map, Listening. Badges: processes, open flows, ports.
+/// Processes, Flows, Map, Ports. Badges: processes, open flows, ports.
 pub(crate) fn top_tabs(app: &SweepLoomApp) -> (Vec<TopTab>, TabKey) {
     let (open, listening) = app.net.counts();
     let tabs = vec![
@@ -67,10 +67,10 @@ pub(crate) fn top_tabs(app: &SweepLoomApp) -> (Vec<TopTab>, TabKey) {
             0,
         ),
         tab(
-            NetView::Listening,
+            NetView::Ports,
             Glyph::Tab(TabGlyph::Antenna),
-            "Listening",
-            "Listening ports",
+            "Ports",
+            "Open ports",
             listening,
         ),
     ];

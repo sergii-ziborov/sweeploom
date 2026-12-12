@@ -27,6 +27,7 @@ mod persist;
 mod places;
 mod procs;
 mod queries;
+mod queries_listen;
 mod readers;
 mod redact;
 mod rules;
@@ -68,7 +69,7 @@ mod ui_tests;
 #[allow(unused_imports)]
 pub(crate) use catalog::{Needs, RULES, Rule, by_id};
 pub(crate) use engine::Watch;
-pub(crate) use hooks::{open_alert, pick_tab, sidebar_badge, toast, top_tabs, ui};
+pub(crate) use hooks::{open_alert, open_rule, pick_tab, sidebar_badge, toast, top_tabs, ui};
 // S places the Settings row.
 #[allow(unused_imports)]
 pub(crate) use hooks::settings_row;

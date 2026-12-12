@@ -38,7 +38,7 @@ pub fn ui_network(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         NetView::Processes => processes(app, ui),
         NetView::Flows => crate::netview::ui_flows(app, ui),
         NetView::Map => crate::netview::ui_map(app, ui),
-        NetView::Listening => crate::netview::ui_listening(app, ui),
+        NetView::Ports => crate::netview::ui_ports(app, ui),
     }
 }
 

@@ -49,8 +49,8 @@ pub(crate) enum NetView {
     Flows,
     /// Sankey map.
     Map,
-    /// Listening ports.
-    Listening,
+    /// Every open port with its owner, exposure and actions.
+    Ports,
 }
 
 /// Settings sub-views.

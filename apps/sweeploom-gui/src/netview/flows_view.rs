@@ -60,7 +60,7 @@ fn capability_note(ui: &mut Ui) {
 }
 
 /// Why the table is empty. A filter that only listening sockets match says so,
-/// and points at the toggle (and at the Listening tab where the screen has one).
+/// and points at the toggle (and at the Ports tab where the screen has one).
 fn empty_text(set: &RowSet, place: &Place) -> String {
     let s = set.summary;
     if s.open + s.listening + s.closed == 0 {
@@ -82,7 +82,7 @@ fn empty_text(set: &RowSet, place: &Place) -> String {
     let tab = if place.table == "flows-modal" {
         ""
     } else {
-        ", or open the Listening tab"
+        ", or open the Ports tab"
     };
     format!("{sockets} {verb}. Turn on Show listeners{tab}.")
 }
@@ -220,7 +220,7 @@ mod tests {
         assert!(empty_text(&empty(3, 0, 0), &screen).starts_with("No flows match"));
         let found = empty_text(&empty(0, 2, 2), &screen);
         assert!(found.starts_with("2 listening sockets match"), "{found}");
-        assert!(found.contains("Show listeners") && found.contains("Listening tab"));
+        assert!(found.contains("Show listeners") && found.contains("Ports tab"));
         // Only a filter that listeners match counts, whatever else is open.
         assert!(empty_text(&empty(5, 2, 1), &screen).starts_with("1 listening socket matches"));
     }
@@ -229,6 +229,6 @@ mod tests {
     fn the_inspector_has_no_listening_tab_to_point_at() {
         let found = empty_text(&empty(0, 1, 1), &place("flows-modal"));
         assert!(found.contains("Show listeners"), "{found}");
-        assert!(!found.contains("Listening tab"), "{found}");
+        assert!(!found.contains("Ports tab"), "{found}");
     }
 }
