@@ -146,6 +146,9 @@ pub struct Prefs {
     /// How Watch lists a trusted agent session's own activity.
     #[serde(default)]
     pub watch_agents: AgentMode,
+    /// The rewind timeline.
+    #[serde(default)]
+    pub rewind: crate::prefs_rewind::RewindPrefs,
 }
 
 /// How the Alerts list shows Info alerts of trusted agent sessions.
@@ -191,6 +194,7 @@ impl Default for Prefs {
             watch_live: true,
             watch_background: false,
             watch_agents: AgentMode::Group,
+            rewind: Default::default(),
         }
     }
 }

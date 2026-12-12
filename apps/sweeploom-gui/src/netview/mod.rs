@@ -85,6 +85,7 @@ use sweeploom_process::ProcessSnapshotSet;
 
 use crate::top_tabs::NetView;
 
+pub(crate) use flow_history::FlowReplay;
 pub(crate) use flow_history::{FlowHistory, FlowKey};
 #[cfg(debug_assertions)]
 pub(crate) use flow_rows::FlowCol;

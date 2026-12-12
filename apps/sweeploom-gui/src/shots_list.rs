@@ -15,6 +15,14 @@ mod multi;
 mod node;
 #[path = "shots_ports.rs"]
 mod ports;
+#[path = "shots_rewind.rs"]
+mod rewind;
+#[path = "shots_rewind_net.rs"]
+mod rewind_net;
+#[path = "shots_rewind_r0.rs"]
+mod rewind_r0;
+#[path = "shots_rewind_views.rs"]
+mod rewind_views;
 #[path = "shots_sessions.rs"]
 mod sessions;
 #[path = "shots_setup.rs"]
@@ -111,6 +119,10 @@ pub(super) fn table() -> Vec<ShotSpec> {
     all.extend(node::list());
     all.extend(ports::list());
     all.extend(watch::list());
+    all.extend(rewind::list());
+    all.extend(rewind_views::list());
+    all.extend(rewind_net::list());
+    all.extend(rewind_r0::list());
     all.extend([
         shot("vault", Nav::Vault, none, 3, true),
         shot("ai", Nav::Ai, none, 60, true),
@@ -135,6 +147,9 @@ mod tests {
                 || spec.name.starts_with("inspect-session-")
                 || spec.name.starts_with("inspect-disk-")
                 || (spec.name.starts_with("watch-") && !spec.name.starts_with("watch-store"))
+                || spec.name.starts_with("rewind-ports-")
+                || spec.name.starts_with("rewind-watch-")
+                || spec.name.starts_with("rewind-r0-")
                 || matches!(
                     spec.name,
                     "cleanup-docker"

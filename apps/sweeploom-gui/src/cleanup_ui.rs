@@ -80,10 +80,8 @@ fn source_summary(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     ui.add_space(theme::SM);
 }
 fn native(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let processes = app
-        .snapshot
-        .as_ref()
-        .map(|snapshot| snapshot.processes.clone());
+    // "In use" is always judged against live processes (D1).
+    let processes = crate::rewind::live_processes(app);
     summary(app, ui);
     let refresh = toolbar::draw(app, ui, processes.as_deref());
     if refresh || app.native_cleanup.active().needs_scan() {

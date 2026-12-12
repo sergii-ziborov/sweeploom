@@ -173,7 +173,7 @@ pub(super) fn coverage(app: &SweepLoomApp) -> String {
     }
     let secs = Watch::interval(&app.prefs).as_secs();
     let procs = if app.watch.fake {
-        app.snapshot.as_ref().map_or(0, |s| s.processes.len())
+        (crate::rewind::live(app).snapshot).map_or(0, |s| s.processes.len())
     } else {
         app.watch.process_count()
     };

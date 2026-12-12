@@ -22,11 +22,19 @@ pub(crate) const MAX_RECORDS: usize = 4096;
 const GAP_MAX_S: f64 = 30.0;
 static NEXT_EPOCH: AtomicU32 = AtomicU32::new(0);
 
+/// One value per event that changes a history's content: every ingest, every
+/// clone and every restamp. No two histories ever share an epoch, so a cache
+/// keyed by it can never serve rows of other content. The counter wraps after
+/// 2^32 changes: 136 years of live 1-s samples.
+pub(crate) fn next_epoch() -> u32 {
+    NEXT_EPOCH.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
+}
+
 /// Flows of the last five minutes.
 pub(crate) struct FlowHistory {
     records: Vec<FlowRecord>,
     index: HashMap<FlowKey, usize>,
-    /// Bumped on every ingest; each history starts in its own range, so caches never go stale.
+    /// Takes a fresh value from [`next_epoch`] whenever the content changes.
     pub epoch: u32,
     next_no: u32,
     bytes_available: bool,
@@ -42,13 +50,30 @@ impl Default for FlowHistory {
         Self {
             records: Vec::new(),
             index: HashMap::new(),
-            epoch: NEXT_EPOCH.fetch_add(1 << 20, Ordering::Relaxed),
+            epoch: next_epoch(),
             next_no: 1,
             bytes_available: false,
             truncated: false,
             started: None,
             last_at: None,
             floor: None,
+        }
+    }
+}
+
+impl Clone for FlowHistory {
+    /// A copy with its own epoch: the copy and the original never collide in a cache.
+    fn clone(&self) -> Self {
+        Self {
+            records: self.records.clone(),
+            index: self.index.clone(),
+            epoch: next_epoch(),
+            next_no: self.next_no,
+            bytes_available: self.bytes_available,
+            truncated: self.truncated,
+            started: self.started,
+            last_at: self.last_at,
+            floor: self.floor,
         }
     }
 }
@@ -70,7 +95,7 @@ impl FlowHistory {
         now: SystemTime,
         sources: impl Iterator<Item = Source<'a>>,
     ) {
-        self.epoch = self.epoch.wrapping_add(1);
+        self.epoch = next_epoch();
         let first = self.started.is_none();
         let gap = self
             .last_at
@@ -186,95 +211,20 @@ impl FlowHistory {
             }
         }
     }
-
-    /// Records of the processes in `keys`, in arrival order within each slot.
-    pub(crate) fn iter_scope<'a>(
-        &'a self,
-        keys: &'a HashSet<ProcessKey>,
-    ) -> impl Iterator<Item = &'a FlowRecord> {
-        self.records
-            .iter()
-            .filter(|record| keys.contains(&record.key.owner))
-    }
-
-    /// Every record.
-    pub(crate) fn iter(&self) -> impl Iterator<Item = &FlowRecord> {
-        self.records.iter()
-    }
-
-    /// One record by identity.
-    pub(crate) fn get(&self, key: &FlowKey) -> Option<&FlowRecord> {
-        self.index.get(key).and_then(|&at| self.records.get(at))
-    }
-
-    /// Bytes moved since `since`, or `None` when the OS counts no bytes per flow.
-    pub(crate) fn window_bytes(
-        &self,
-        record: &FlowRecord,
-        since: SystemTime,
-    ) -> Option<(u64, u64)> {
-        if !self.bytes_available || (record.rx_total.is_none() && record.tx_total.is_none()) {
-            return None;
-        }
-        let from = unix_s(since);
-        let (mut rx, mut tx) = (0_u64, 0_u64);
-        for tick in record
-            .ticks()
-            .filter(|tick| (u64::from(tick.bucket) + 1) * BUCKET_S > from)
-        {
-            rx += u64::from(tick.rx);
-            tx += u64::from(tick.tx);
-        }
-        Some((rx, tx))
-    }
-
-    /// Start of the span the data covers: the later of the first sample, the
-    /// window start, the newest record dropped early by the cap and the end of a sampling gap.
-    pub(crate) fn covered_since(&self) -> Option<SystemTime> {
-        let (started, now) = (self.started?, self.last_at?);
-        let window = now.checked_sub(WINDOW).unwrap_or(started);
-        [Some(started), Some(window), self.floor]
-            .into_iter()
-            .flatten()
-            .max()
-    }
-
-    /// Time of the newest sample.
-    pub(crate) fn now(&self) -> Option<SystemTime> {
-        self.last_at
-    }
-
-    /// First sample ever taken.
-    pub(crate) fn started(&self) -> Option<SystemTime> {
-        self.started
-    }
-
-    /// Next flow number; flows numbered at or above it arrived later.
-    pub(crate) fn next_no(&self) -> u32 {
-        self.next_no
-    }
-
-    /// True when the OS counts bytes per connection.
-    pub(crate) fn bytes_available(&self) -> bool {
-        self.bytes_available
-    }
-
-    /// True when a platform cap cut some process's flow list short.
-    pub(crate) fn truncated(&self) -> bool {
-        self.truncated
-    }
-
-    /// Open flows and listening sockets that have not closed.
-    pub(crate) fn counts(&self) -> (usize, usize) {
-        let live = self.records.iter().filter(|record| !record.is_closed());
-        let listening = live.clone().filter(|record| record.is_listener()).count();
-        (live.count() - listening, listening)
-    }
 }
+
+#[path = "flow_history_query.rs"]
+mod query;
+#[path = "flow_rewind.rs"]
+mod rewind;
+pub(crate) use rewind::FlowReplay;
 
 #[path = "flow_evict.rs"]
 mod evict;
 
+#[cfg(test)]
+#[path = "flow_epoch_tests.rs"]
+mod epoch_tests;
 #[cfg(test)]
 #[path = "flow_gap_tests.rs"]
 mod gap_tests;

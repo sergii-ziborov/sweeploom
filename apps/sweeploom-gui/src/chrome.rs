@@ -7,7 +7,6 @@ use crate::icons;
 use crate::nav::Nav;
 use crate::screens;
 use crate::theme;
-use crate::top_tabs::{Header, TabKey};
 use crate::widgets;
 
 #[cfg(debug_assertions)]
@@ -24,8 +23,12 @@ pub(crate) mod layout_fixtures;
 #[path = "layout_tests.rs"]
 mod layout_tests;
 
+#[path = "chrome_header.rs"]
+mod header;
 #[path = "chrome_status.rs"]
 mod status;
+#[path = "chrome_status_paused.rs"]
+mod status_paused;
 #[path = "chrome_tabs.rs"]
 mod tabs;
 #[path = "chrome_window.rs"]
@@ -37,7 +40,8 @@ pub(crate) use tabs::{overflow_popup_id, overflowing};
 pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
     #[cfg(debug_assertions)]
     shots::drive(ctx, app);
-    if let Some(snapshot) = &app.snapshot {
+    // The core history follows live samples, never the shown moment (D7).
+    if let Some(snapshot) = crate::rewind::live(app).snapshot {
         widgets::cpu_cores::record(ctx, snapshot);
     }
     restore_if_tiny(ctx);
@@ -45,8 +49,10 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
     let dark = ctx.style().visuals.dark_mode;
     let hairline = paint::rail_stroke(dark);
     tabs::shortcuts(ctx, app);
+    crate::rewind::keys(ctx, app);
     let header = crate::top_tabs::declare(app);
     let mut picked = None;
+    let mut pill_clicked = false;
     egui::TopBottomPanel::top("header")
         .exact_height(52.0)
         .frame(
@@ -65,12 +71,15 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
             let panel = ui.max_rect().expand2(egui::vec2(16.0, 8.0));
             window::title_bar_area(ui, panel);
             ui.style_mut().interaction.selectable_labels = false;
-            picked = ui
-                .horizontal_centered(|ui| header_row(ui, app, &header))
+            (picked, pill_clicked) = ui
+                .horizontal_centered(|ui| header::row(ui, app, &header))
                 .inner;
         });
     if let Some(key) = picked {
         crate::top_tabs::pick(app, key);
+    }
+    if pill_clicked {
+        crate::rewind::resume(app);
     }
     egui::SidePanel::left("nav")
         .resizable(false)
@@ -84,73 +93,61 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
         .show(ctx, |ui| {
             draw_nav(ui, app);
         });
+    // The bar takes the page's 20-px top margin and 8 px of its bottom margin,
+    // so the page height never changes (4.2 of the rewind spec).
+    let bar = crate::rewind::bar_visible(app);
+    let (top, bottom) = if bar { (0, 8) } else { (20, theme::LG as i8) };
     egui::CentralPanel::default()
         .frame(
             egui::Frame::central_panel(&ctx.style()).inner_margin(Margin {
                 left: theme::XL as i8,
                 right: theme::XL as i8,
-                top: 20,
-                bottom: theme::LG as i8,
+                top,
+                bottom,
             }),
         )
         .show(ctx, |ui| {
             ui.set_width(ui.available_width());
-            widgets::fit::page(ui, |ui| draw_page(app, ui));
+            if bar {
+                draw_bar(ui, app);
+            }
+            widgets::fit::page(ui, |ui| page(app, ui));
         });
     crate::inspect::show(ctx, app);
     crate::netview::show_node(ctx, app);
     crate::watch::toast(ctx, app);
 }
 
-/// One header row: mark, title, tab strip (or screen title), help mark and status pill.
-fn header_row(ui: &mut egui::Ui, app: &SweepLoomApp, header: &Header) -> Option<TabKey> {
-    let dark = ui.visuals().dark_mode;
-    let mut picked = None;
-    crate::mark::show(ui, 24.0);
-    ui.add_space(4.0);
-    ui.heading(
-        RichText::new("SweepLoom")
-            .size(17.0)
-            .strong()
-            .color(paint::title_color(dark)),
+/// The timeline bar, painted into its own rect so the parent's item spacing
+/// does not push the page down; `add_space` adds none.
+fn draw_bar(ui: &mut egui::Ui, app: &mut SweepLoomApp) {
+    let size = egui::vec2(ui.available_width(), crate::rewind::BAR_H);
+    let rect = egui::Rect::from_min_size(ui.cursor().min, size);
+    crate::rewind::bar(
+        &mut ui.new_child(egui::UiBuilder::new().max_rect(rect)),
+        app,
     );
-    ui.add_space(4.0);
-    if !crate::edition::STORE {
-        widgets::chip(
-            ui,
-            "preview",
-            Color32::from_rgb(36, 32, 24),
-            theme::accent_soft(),
-        );
-    }
-    let left = (ui.next_widget_position().x + 12.0).max(STRIP_LEFT);
-    ui.add_space(left - ui.next_widget_position().x);
-    let width = ui.ctx().input(|input| input.viewport_rect().width());
-    let controls = if window::CUSTOM_FRAME {
-        window::BUTTONS_WIDTH
-    } else {
-        0.0
-    };
-    let available = width - 16.0 - status::pill_max(ui) - 12.0 - 20.0 - 8.0 - controls - left;
-    if header.tabs.is_empty() {
-        tabs::title(ui, header);
-    } else {
-        picked = tabs::strip(ui, header, available);
-    }
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        if window::CUSTOM_FRAME {
-            ui.scope(window::buttons);
-            ui.add_space(12.0);
-        }
-        status::header_status(ui, app);
-        ui.add_space(8.0);
-        tabs::help_mark(ui, &header.help);
-    });
-    picked
+    ui.add_space(crate::rewind::BAR_H + crate::rewind::BAR_GAP);
 }
 
-/// Left edge of the tab strip: sidebar 212 plus the page padding 24.
-const STRIP_LEFT: f32 = 236.0;
+/// Timeline screens draw the shown moment. Every other screen draws inside
+/// `with_live`, so it always shows now.
+fn page(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    page_with(app, ui, draw_page);
+}
+
+/// `page` with the drawing passed in, so a test can see which state it gets.
+pub(crate) fn page_with(
+    app: &mut SweepLoomApp,
+    ui: &mut egui::Ui,
+    draw: impl FnOnce(&mut SweepLoomApp, &mut egui::Ui),
+) {
+    if crate::rewind::timeline_screen(app) {
+        draw(app, ui);
+    } else {
+        app.with_live(|app| draw(app, ui));
+    }
+}
 
 fn draw_nav(ui: &mut egui::Ui, app: &mut SweepLoomApp) {
     // At the minimum window height every item must still fit (Vault and Settings

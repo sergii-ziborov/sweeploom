@@ -70,6 +70,11 @@ impl DiskActions {
         self.trash_rx.is_some()
     }
 
+    /// A confirmation dialog is open.
+    pub(crate) fn dialog_open(&self) -> bool {
+        self.pending.is_some()
+    }
+
     /// Shot tour only: drop an open confirmation before the next shot.
     #[cfg(debug_assertions)]
     pub(crate) fn close(&mut self) {
@@ -190,7 +195,8 @@ impl SweepLoomApp {
             self.disk_actions.pending = None;
         }
         if confirm && let Some(pending) = self.disk_actions.pending.take() {
-            let processes = self.snapshot.as_ref().map(|item| item.processes.clone());
+            // Clean and Trash revalidate against live processes (D3).
+            let processes = crate::rewind::live_processes(self);
             let Some(processes) = processes else {
                 self.action_message =
                     Some("Process evidence is unavailable. Refresh and try again.".into());

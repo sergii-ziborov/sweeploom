@@ -23,6 +23,8 @@ pub(super) struct Fake {
     pub inspector: bool,
     /// A demo machine for the Ports tab: listeners and a Windows Firewall policy.
     pub ports: bool,
+    /// A made-up ten minutes of history for the rewind timeline.
+    pub rewind: bool,
 }
 
 impl Fake {
@@ -40,6 +42,7 @@ impl Fake {
             watch: has("watch"),
             inspector: has("inspector"),
             ports: has("ports"),
+            rewind: has("rewind"),
         }
     }
 }
@@ -118,6 +121,7 @@ mod tests {
         assert!(Fake::parse("trash").trash && !Fake::parse("trash").net);
         assert!(Fake::parse("watch").watch && !Fake::parse("watch").net);
         assert!(Fake::parse("ports").ports && !Fake::parse("ports").net);
+        assert!(Fake::parse("rewind").rewind && !Fake::parse("rewind").net);
         assert_eq!(Fake::parse("network"), Fake::default());
     }
 }

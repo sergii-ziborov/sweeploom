@@ -68,11 +68,8 @@ impl SweepLoomApp {
             self.native_cleanup.pending = None;
         }
         if confirm && let Some((pane, items)) = self.native_cleanup.pending.take() {
-            let processes = self
-                .snapshot
-                .as_ref()
-                .map(|snapshot| snapshot.processes.clone())
-                .unwrap_or_default();
+            // The confirmation checks running objects against live processes (D2).
+            let processes = crate::rewind::live_processes(self).unwrap_or_default();
             let (tx, rx) = crossbeam_channel::bounded(1);
             self.native_cleanup.applying = Some((pane, rx));
             self.action_message = Some("Applying native cleanup…".into());

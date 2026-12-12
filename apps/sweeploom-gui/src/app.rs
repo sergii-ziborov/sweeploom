@@ -135,6 +135,7 @@ pub struct SweepLoomApp {
     pub(crate) net: crate::netview::NetScreen,
     pub(crate) watch: crate::watch::Watch,
     pub(crate) settings_view: crate::top_tabs::SettingsView,
+    pub(crate) rewind: crate::rewind::Rewind,
 }
 
 impl SweepLoomApp {
@@ -183,6 +184,7 @@ impl eframe::App for SweepLoomApp {
             .poll(&[], 0, &egui::Context::default(), &mut self.scan_history);
         self.scan_history.flush();
         self.watch.flush();
+        self.rewind.stop();
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -203,6 +205,7 @@ impl eframe::App for SweepLoomApp {
         }
         apply_theme(ctx, self.prefs.theme, self.prefs.ui_scale);
         self.refresh_live(ctx);
+        crate::rewind::frame(self, ctx);
         let focused = ctx.input(|input| input.viewport().focused.unwrap_or(true));
         self.watch.tick(
             Some(ctx),

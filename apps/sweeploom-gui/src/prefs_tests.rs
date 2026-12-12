@@ -19,10 +19,16 @@ fn round_trip_json() {
         watch_live: false,
         watch_background: true,
         watch_agents: AgentMode::Quiet,
+        rewind: crate::prefs_rewind::RewindPrefs {
+            window: crate::prefs_rewind::RewindWindow::Min30,
+            tray: crate::prefs_rewind::TrayMode::Clear,
+            ..Default::default()
+        },
     };
     prefs.save(&path);
     let loaded = Prefs::load(&path);
     let _ = fs::remove_dir_all(&root);
+    assert_eq!(loaded.rewind, prefs.rewind);
     assert_eq!(loaded.watch_agents, AgentMode::Quiet);
     assert_eq!(loaded.theme, ThemeMode::Light);
     assert!((loaded.ui_scale - 1.15).abs() < f32::EPSILON);

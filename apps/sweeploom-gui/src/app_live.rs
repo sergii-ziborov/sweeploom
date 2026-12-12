@@ -1,22 +1,24 @@
 //! Background/foreground transitions, live sampling and deep-link routing.
 
-use std::collections::HashSet;
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, ViewportCommand};
-use sweeploom_core::{ProcessKey, SessionId};
 use sweeploom_history::HistoryStore;
 use sweeploom_network::enrich_network;
 use sweeploom_process::{ProcessSampler, ProcessSnapshotSet};
 
 use super::SweepLoomApp;
-use crate::live;
 use crate::nav::Dest;
 use crate::tray;
-use crate::watch::{SampleInfo, SampleKind};
+use crate::watch::SampleKind;
 
+#[path = "app_install.rs"]
+mod install;
+#[cfg(test)]
+#[path = "app_live_tests.rs"]
+mod tests;
 #[path = "app_watch.rs"]
 mod watch_sample;
 
@@ -56,6 +58,7 @@ impl SweepLoomApp {
 
     pub(crate) fn leave_background(&mut self, ctx: &egui::Context) {
         self.hidden = false;
+        crate::rewind::on_shown(self);
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(egui::vec2(1360.0, 860.0)));
         // Visible(false) stops Windows redraws, so restore both flags.
         ctx.send_viewport_cmd(ViewportCommand::Visible(true));
@@ -66,6 +69,8 @@ impl SweepLoomApp {
     }
 
     pub(crate) fn enter_background(&mut self, ctx: &egui::Context) {
+        // First, so a paused timeline is live again before the live state is dropped.
+        crate::rewind::on_hidden(self);
         self.hidden = true;
         self.hid_at = Instant::now();
         self.history = HistoryStore::default();
@@ -126,7 +131,8 @@ impl SweepLoomApp {
             return true;
         };
         self.live_rx = None;
-        self.finish_live(fetch);
+        // Live writers always see live state, even while the screens show a past moment.
+        self.with_live(|app| app.finish_live(fetch));
         false
     }
 
@@ -136,11 +142,12 @@ impl SweepLoomApp {
         };
         let (tx, rx) = crossbeam_channel::bounded(1);
         self.live_rx = Some(rx);
+        let offer = self.rewind.tap(&self.prefs.rewind, !self.hidden);
         let ctx = ctx.clone();
         let spawned = std::thread::Builder::new()
             .name("sweeploom-live".into())
             .spawn(move || {
-                let fetch = sample_off_ui(sampler, kind);
+                let fetch = sample_off_ui(sampler, kind, &offer);
                 let _ = tx.send(fetch);
                 ctx.request_repaint();
             });
@@ -152,7 +159,13 @@ impl SweepLoomApp {
 
     fn finish_live(&mut self, fetch: LiveFetch) {
         self.sampler = Some(fetch.sampler);
+        if self.rewind.is_fake() {
+            // A made-up timeline stands in: real samples go nowhere.
+            self.last_sample = Instant::now();
+            return;
+        }
         let background = self.prefs.watch_live && self.prefs.watch_background;
+        let (kind, at) = (fetch.kind, fetch.snapshot.as_ref().map(|s| s.captured_at));
         match (fetch.kind, fetch.snapshot) {
             (SampleKind::Full, Some(snapshot)) if !self.hidden => self.install_snapshot(snapshot),
             (SampleKind::Full, None) if !self.hidden => self.last_sample = Instant::now(),
@@ -168,6 +181,7 @@ impl SweepLoomApp {
         {
             sampler.enter_quiet();
         }
+        crate::rewind::after_sample(self, &kind, at);
     }
 
     /// Redraw cadence. A running scan stays at 200 ms so progress moves;
@@ -207,55 +221,20 @@ impl SweepLoomApp {
         let Some(sampler) = &mut self.sampler else {
             return;
         };
+        if self.rewind.is_fake() {
+            return;
+        }
         let mut snapshot = sampler.refresh(Duration::ZERO);
         snapshot.resolve_parents();
         let _ = enrich_network(&mut snapshot.processes);
-        self.install_snapshot(snapshot);
-    }
-
-    fn install_snapshot(&mut self, mut snapshot: ProcessSnapshotSet) {
-        self.history
-            .record(&snapshot.processes, snapshot.captured_at);
-        let roots = live::session_roots(self);
-        live::rescore(
-            &mut self.sessions,
-            &mut self.last_busy,
-            &mut snapshot,
-            self.current_project.as_ref(),
-            &roots,
-            &mut self.observation,
-        );
-        let live_keys: HashSet<ProcessKey> = self
-            .sessions
-            .iter()
-            .flat_map(|session| session.processes.iter().copied())
-            .collect();
-        self.planned_keys.retain(|key| live_keys.contains(key));
-        self.helper_keys.retain(|key| live_keys.contains(key));
-        let live_sessions: HashSet<SessionId> = self.sessions.iter().map(|item| item.id).collect();
-        self.browser
-            .tree_ids
-            .retain(|id| live_sessions.contains(id));
-        if let Some(handle) = &self.tray {
-            tray::set_meter(
-                handle,
-                &crate::app_tray::meter_title(
-                    snapshot.cpu.usage_percent,
-                    snapshot.memory.used_bytes,
-                ),
-            );
-        }
-        self.net.ingest(&snapshot);
-        let info = SampleInfo {
-            bytes: self.net.flows.bytes_available(),
-            cadence: self.prefs.power.sample_interval(),
-            kind: SampleKind::Full,
-        };
-        self.watch
-            .on_sample(&snapshot, &self.net.flows, snapshot.captured_at, info);
-        self.inspect.on_sample(&snapshot);
-        self.snapshot = Some(snapshot);
-        self.last_sample = Instant::now();
+        let at = snapshot.captured_at;
+        self.rewind
+            .tap(&self.prefs.rewind, !self.hidden)
+            .send(&snapshot, SampleKind::Full);
+        self.with_live(|app| {
+            app.install_snapshot(snapshot);
+            crate::rewind::after_sample(app, &SampleKind::Full, Some(at));
+        });
     }
 }
 
@@ -267,11 +246,17 @@ pub(crate) struct LiveFetch {
 }
 
 /// `sysinfo` and the socket walk block for a noticeable slice of a second.
-fn sample_off_ui(mut sampler: ProcessSampler, kind: SampleKind) -> LiveFetch {
+fn sample_off_ui(
+    mut sampler: ProcessSampler,
+    kind: SampleKind,
+    offer: &crate::rewind::Offer,
+) -> LiveFetch {
     let snapshot = std::panic::catch_unwind(AssertUnwindSafe(|| {
         let mut snapshot = sampler.refresh(Duration::ZERO);
         snapshot.resolve_parents();
         let _ = enrich_network(&mut snapshot.processes);
+        // The timeline records exactly the samples SweepLoom already takes.
+        offer.send(&snapshot, kind);
         snapshot
     }));
     LiveFetch {

@@ -21,12 +21,18 @@ static CACHE: Mutex<Option<HashMap<PathBuf, Entry>>> = Mutex::new(None);
 /// Last known "has Git changes" for `project`. `None` until the first check lands.
 /// A stale or missing entry starts one background inspect; the frame never blocks.
 pub fn blocked(ctx: &egui::Context, project: &Path) -> Option<bool> {
+    blocked_with(ctx, project, crate::rewind::spawns_held())
+}
+
+/// `blocked`, with `held` true while the timeline shows a past moment: the
+/// cached answer only, and no inspect is started for a project of the past (D9).
+pub(crate) fn blocked_with(ctx: &egui::Context, project: &Path, held: bool) -> Option<bool> {
     let mut guard = CACHE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let cache = guard.get_or_insert_with(HashMap::new);
     let entry = cache.get(project).copied();
-    let stale = entry.is_none_or(|e| !e.running && e.at.elapsed() >= FRESH);
+    let stale = !held && entry.is_none_or(|e| !e.running && e.at.elapsed() >= FRESH);
     if stale {
         cache.insert(
             project.to_owned(),
@@ -55,4 +61,14 @@ pub fn blocked(ctx: &egui::Context, project: &Path) -> Option<bool> {
         });
     }
     entry.and_then(|e| e.blocked)
+}
+
+/// True when a check was ever started for `project`.
+#[cfg(test)]
+pub(crate) fn tracked(project: &Path) -> bool {
+    CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+        .is_some_and(|cache| cache.contains_key(project))
 }
