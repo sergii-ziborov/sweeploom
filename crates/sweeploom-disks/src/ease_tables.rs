@@ -10,20 +10,6 @@ const SYSTEM: SpaceClass = SpaceClass::Keep(KeepWhy::System);
 const APPS: SpaceClass = SpaceClass::Keep(KeepWhy::Apps);
 const YOURS: SpaceClass = SpaceClass::Keep(KeepWhy::UserData);
 
-const fn row(
-    base: Base,
-    path: &'static [&'static str],
-    class: SpaceClass,
-    reason: &'static str,
-) -> Row {
-    Row {
-        base,
-        path,
-        class,
-        reason,
-    }
-}
-
 const TEMP: &str = "Temporary files.";
 const DUMPS: &str = "Crash dumps.";
 const CACHES: &str = "Browser and thumbnail caches.";
@@ -33,37 +19,36 @@ const YOUR_FILES: &str = "Your files.";
 const DOWNLOADS: &str = "Your downloads. Check before deleting.";
 const SYSTEM_FILES: &str = "System files.";
 
-/// Folders (and everything in them) that are never offered, by platform.
-pub(super) fn hard(platform: Platform) -> &'static [(&'static [&'static str], &'static str)] {
-    match platform {
-        Platform::Windows => &[
-            (&["windows", "winsxs"], "Windows component store."),
-            (&["windows", "installer"], "Windows Installer cache."),
-            (&["windows", "system32"], "Windows system files."),
-            (&["windows", "syswow64"], "Windows system files."),
-            (&["pagefile.sys"], "Windows page file."),
-            (&["swapfile.sys"], "Windows app swap file."),
-            (
-                &["system volume information"],
-                "Restore points and volume metadata.",
-            ),
-            (&["boot"], "Windows boot files."),
-            (&["bootmgr"], "Windows boot manager."),
-            (&["recovery"], "Windows recovery data."),
-        ],
-        Platform::MacFull | Platform::MacStore => &[
-            (&["system"], "macOS system files."),
-            (&["private", "var", "vm"], "Virtual memory swap files."),
-        ],
-        Platform::Linux => &[
-            (&["boot"], "Boot files."),
-            (&["usr"], SYSTEM_FILES),
-            (&["bin"], SYSTEM_FILES),
-            (&["lib*"], SYSTEM_FILES),
-            (&["etc"], "System configuration."),
-        ],
-    }
-}
+type Hard = &'static [(&'static [&'static str], &'static str)];
+
+const HARD_WINDOWS: Hard = &[
+    (&["windows", "winsxs"], "Windows component store."),
+    (&["windows", "installer"], "Windows Installer cache."),
+    (&["windows", "system32"], "Windows system files."),
+    (&["windows", "syswow64"], "Windows system files."),
+    (&["pagefile.sys"], "Windows page file."),
+    (&["swapfile.sys"], "Windows app swap file."),
+    (
+        &["system volume information"],
+        "Restore points and volume metadata.",
+    ),
+    (&["boot"], "Windows boot files."),
+    (&["bootmgr"], "Windows boot manager."),
+    (&["recovery"], "Windows recovery data."),
+];
+
+const HARD_MAC: Hard = &[
+    (&["system"], "macOS system files."),
+    (&["private", "var", "vm"], "Virtual memory swap files."),
+];
+
+const HARD_LINUX: Hard = &[
+    (&["boot"], "Boot files."),
+    (&["usr"], SYSTEM_FILES),
+    (&["bin"], SYSTEM_FILES),
+    (&["lib*"], SYSTEM_FILES),
+    (&["etc"], "System configuration."),
+];
 
 const WINDOWS: &[Row] = &[
     row(
@@ -256,6 +241,29 @@ pub(super) const COMMON: &[Row] = &[
         "Package cache. It downloads again when needed.",
     ),
 ];
+
+const fn row(
+    base: Base,
+    path: &'static [&'static str],
+    class: SpaceClass,
+    reason: &'static str,
+) -> Row {
+    Row {
+        base,
+        path,
+        class,
+        reason,
+    }
+}
+
+/// Folders (and everything in them) that are never offered, by platform.
+pub(super) fn hard(platform: Platform) -> Hard {
+    match platform {
+        Platform::Windows => HARD_WINDOWS,
+        Platform::MacFull | Platform::MacStore => HARD_MAC,
+        Platform::Linux => HARD_LINUX,
+    }
+}
 
 /// The platform's own rows.
 pub(super) fn rows(platform: Platform) -> &'static [Row] {
