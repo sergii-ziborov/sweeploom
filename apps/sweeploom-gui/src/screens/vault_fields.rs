@@ -75,8 +75,12 @@ pub(super) fn unix_now() -> u64 {
 
 /// The list. Records its height for the layout tests.
 pub(super) fn list(app: &mut SweepLoomApp, ui: &mut egui::Ui, item: &ItemSummary, height: f32) {
-    ui.ctx()
-        .data_mut(|data| data.insert_temp(egui::Id::new("vault.fields"), height));
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(
+            egui::Id::new("vault.fields"),
+            height.min(ui.available_height()),
+        )
+    });
     let mut acts = Vec::new();
     super::scroll::list("vault.fields.scroll", height).show(ui, |ui| {
         for meta in &item.fields {

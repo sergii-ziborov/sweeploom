@@ -54,60 +54,63 @@ fn field_input(app: &mut SweepLoomApp, ui: &mut egui::Ui, index: usize, asks: &m
     };
     parts::muted(ui, &field.label);
     let secret = field.kind.is_secret() || (field.stored && !field.loaded);
+    let stored = field.stored && !field.loaded;
+    let note = field.kind == FieldKind::Note && !stored;
     let mut changed = false;
-    ui.horizontal(|ui| {
-        let reserve = if secret { 3.0 * 28.0 } else { 0.0 } + if field.custom { 28.0 } else { 0.0 };
-        let width = (ui.available_width() - reserve - 12.0).max(80.0);
-        if field.stored && !field.loaded {
-            ui.add_enabled(
-                false,
-                TextEdit::singleline(&mut "\u{2022}".repeat(10)).desired_width(width),
-            );
-        } else if field.kind == FieldKind::Note {
-            changed |= ui
-                .add(
-                    TextEdit::multiline(&mut *field.value)
-                        .desired_rows(3)
+    // The buttons sit at the right edge and the input takes what is left, so a row never overflows.
+    widgets::row(ui, if note { 70.0 } else { 30.0 }, |ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if field.custom
+                && parts::icon_button(ui, Glyph::Tab(TabGlyph::Close), "Remove field", true)
+                    .clicked()
+            {
+                asks.push(Ask::Remove(index));
+            }
+            if stored && widgets::button(ui, "Change", true).clicked() {
+                asks.push(Ask::Change(index));
+            }
+            let dice = secret && !stored && field.kind == FieldKind::Secret;
+            let dice = dice
+                && parts::icon_button(ui, Glyph::Vault(VaultGlyph::Dice), "Generate", true)
+                    .clicked();
+            if secret {
+                eye_button(ui, field.eye, index, asks);
+            }
+            let width = (ui.available_width() - 4.0).max(80.0);
+            if stored {
+                let text = &mut "\u{2022}".repeat(10);
+                ui.add_enabled(false, TextEdit::singleline(text).desired_width(width));
+            } else if note {
+                let edit = TextEdit::multiline(&mut *field.value)
+                    .desired_rows(3)
+                    .desired_width(width);
+                changed |= ui.add(edit).changed();
+            } else {
+                let hint = match field.kind {
+                    FieldKind::Date => "YYYY-MM-DD",
+                    FieldKind::MonthYear => "MM/YY",
+                    FieldKind::Totp => "otpauth:// link or secret key",
+                    _ => "",
+                };
+                let edit = ui.add(
+                    TextEdit::singleline(&mut *field.value)
+                        .password(secret && !field.eye)
+                        .hint_text(hint)
                         .desired_width(width),
-                )
-                .changed();
-        } else {
-            let hint = match field.kind {
-                FieldKind::Date => "YYYY-MM-DD",
-                FieldKind::MonthYear => "MM/YY",
-                FieldKind::Totp => "otpauth:// link or secret key",
-                _ => "",
-            };
-            let edit = ui.add(
-                TextEdit::singleline(&mut *field.value)
-                    .password(secret && !field.eye)
-                    .hint_text(hint)
-                    .desired_width(width),
-            );
-            if focus_totp && field.kind == FieldKind::Totp {
-                edit.request_focus();
-            }
-            changed |= edit.changed();
-            if form.want_gen.as_deref() == Some(field.id.as_str()) {
-                form.want_gen = None;
-                asks.push(Ask::Dice(index, edit.rect));
-            }
-            if secret && field.kind == FieldKind::Secret {
-                let at = edit.rect;
-                let dice = parts::icon_button(ui, Glyph::Vault(VaultGlyph::Dice), "Generate", true);
-                if dice.clicked() {
-                    asks.push(Ask::Dice(index, at));
+                );
+                if focus_totp && field.kind == FieldKind::Totp {
+                    edit.request_focus();
+                }
+                changed |= edit.changed();
+                let asked = form.want_gen.as_deref() == Some(field.id.as_str());
+                if asked {
+                    form.want_gen = None;
+                }
+                if asked || dice {
+                    asks.push(Ask::Dice(index, edit.rect));
                 }
             }
-        }
-        if secret {
-            secret_buttons(ui, field.eye, field.stored && !field.loaded, index, asks);
-        }
-        if field.custom
-            && parts::icon_button(ui, Glyph::Tab(TabGlyph::Close), "Remove field", true).clicked()
-        {
-            asks.push(Ask::Remove(index));
-        }
+        });
     });
     if changed {
         field.changed = true;
@@ -115,7 +118,7 @@ fn field_input(app: &mut SweepLoomApp, ui: &mut egui::Ui, index: usize, asks: &m
     }
 }
 
-fn secret_buttons(ui: &mut egui::Ui, eye: bool, stored: bool, index: usize, asks: &mut Vec<Ask>) {
+fn eye_button(ui: &mut egui::Ui, eye: bool, index: usize, asks: &mut Vec<Ask>) {
     let (glyph, tip) = if eye {
         (VaultGlyph::EyeOff, "Hide")
     } else {
@@ -124,11 +127,7 @@ fn secret_buttons(ui: &mut egui::Ui, eye: bool, stored: bool, index: usize, asks
     if parts::icon_button(ui, Glyph::Vault(glyph), tip, true).clicked() {
         asks.push(Ask::Eye(index));
     }
-    if stored && widgets::button(ui, "Change", true).clicked() {
-        asks.push(Ask::Change(index));
-    }
 }
-
 fn apply(app: &mut SweepLoomApp, ctx: &egui::Context, ask: Ask) {
     let prefs = app.prefs.vault.clone();
     let Some(form) = app.vault.edit.as_mut() else {

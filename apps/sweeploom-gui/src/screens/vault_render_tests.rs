@@ -120,6 +120,11 @@ fn the_edit_form_fits_at_the_smallest_size_with_its_buttons_pinned() {
     let (page, text) = rig.draw(SMALL);
     assert!(!page.fallback && page.overflow <= 1.0, "{page:?}");
     assert!(text.contains("Save") && text.contains("Cancel"));
+    assert!(
+        rig.metric("vault.edit.list") >= 4.0 * 52.0,
+        "edit list {}",
+        rig.metric("vault.edit.list")
+    );
 }
 
 #[test]

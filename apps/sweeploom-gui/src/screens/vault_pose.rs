@@ -94,6 +94,13 @@ pub(super) fn apply(screen: &mut VaultScreen, fake: VaultFake) {
             if let Some(summary) = screen.selected_summary().cloned() {
                 let mut form = Form::of(&summary);
                 form.notes_pending = false;
+                // The password is in the form, so its input (and the dice that opens the generator) draws.
+                if let Ok(value) = screen.api.secret("github-work", "password")
+                    && let Some(field) = form.fields.iter_mut().find(|f| f.id == "password")
+                {
+                    field.value = value;
+                    field.loaded = true;
+                }
                 form.want_gen = Some("password".to_owned());
                 screen.edit = Some(form);
             }

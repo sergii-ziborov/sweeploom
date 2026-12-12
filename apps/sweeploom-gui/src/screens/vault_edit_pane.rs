@@ -95,7 +95,9 @@ pub(super) fn pane(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32) {
     });
     let fixed = 32.0 + 20.0 + 40.0 + 24.0;
     ctx.data_mut(|data| data.insert_temp(egui::Id::new("vault.edit.fixed"), fixed));
-    super::scroll::list("vault.edit.scroll", (height - fixed).max(60.0))
+    let room = (height - fixed).max(60.0).min(ui.available_height());
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new("vault.edit.list"), room));
+    super::scroll::list("vault.edit.scroll", room)
         .show(ui, |ui| super::edit_fields::fields(app, ui));
     footer(app, ui);
 }

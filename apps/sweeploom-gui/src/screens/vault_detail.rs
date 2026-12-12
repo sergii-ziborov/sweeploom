@@ -141,21 +141,22 @@ fn health_text(item: &ItemSummary) -> Option<String> {
 
 /// The detail column: an item, the edit form, or the empty hint.
 pub(super) fn pane(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let height = ui.available_height();
-    ui.horizontal(|ui| {
-        ui.add_space(12.0);
-        ui.vertical(|ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 0.0;
-            if app.vault.edit.is_some() {
-                super::edit_pane::pane(app, ui, height);
-            } else if let Some(item) = app.vault.selected_summary().cloned() {
-                item_pane(app, ui, &item, height);
-            } else if app.vault.view.matches > 0 || !app.vault.data.ready {
-                empty(ui, height, app.vault.data.ready);
-            }
-        });
-    });
+    // A child with its own rect, not a horizontal row: inside a row the child's height is the
+    // row's, and the field list would collapse to nothing.
+    let rect = ui.available_rect_before_wrap();
+    let height = rect.height();
+    let inner = egui::Rect::from_min_max(rect.min + egui::vec2(12.0, 0.0), rect.max);
+    let layout = egui::Layout::top_down(egui::Align::Min);
+    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(layout));
+    let ui = &mut ui;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    if app.vault.edit.is_some() {
+        super::edit_pane::pane(app, ui, height);
+    } else if let Some(item) = app.vault.selected_summary().cloned() {
+        item_pane(app, ui, &item, height);
+    } else if app.vault.view.matches > 0 || !app.vault.data.ready {
+        empty(ui, height, app.vault.data.ready);
+    }
 }
 
 fn empty(ui: &mut egui::Ui, height: f32, ready: bool) {
