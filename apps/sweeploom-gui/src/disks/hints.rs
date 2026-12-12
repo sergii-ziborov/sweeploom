@@ -117,12 +117,16 @@ pub(in crate::disks) fn ensure(app: &mut SweepLoomApp, now: f64) {
 /// How `ease::classify` sees the machine: the platform, the volume, the home and temp folders.
 pub(in crate::disks) fn context(app: &SweepLoomApp, root: &Path) -> EaseContext {
     let platform = crate::disks::platform();
+    let (home, temp) = match &app.disks.ui.fake_home {
+        Some(home) => (home.clone(), home.join("AppData\\Local\\Temp")),
+        None => (app.locations.home.clone(), app.locations.temp.clone()),
+    };
     EaseContext {
         platform,
         volume_root: root.to_path_buf(),
-        home: app.locations.home.clone(),
+        home,
         system_root: (platform == Platform::Windows).then(|| root.join("Windows")),
-        temp: app.locations.temp.clone(),
+        temp,
     }
 }
 

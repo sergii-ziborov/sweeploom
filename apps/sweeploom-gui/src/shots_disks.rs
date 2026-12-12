@@ -34,6 +34,7 @@ fn fake_scan(app: &mut SweepLoomApp, picks: &TourPicks) {
         app.inventory = sweeploom_disks::fake_tree::report('C');
         app.inventory_at = Some(crate::scan_history::now_ms());
         app.disks.volume = Some(c_id());
+        app.disks.ui.fake_home = Some(std::path::PathBuf::from("C:\\Users\\me"));
     }
 }
 

@@ -52,6 +52,9 @@ pub(crate) struct ViewState {
     pub(super) cell: Option<usize>,
     /// Draw as the Mac App Store edition does (tests only).
     pub(super) force_store: bool,
+    /// Home folder of the fake machine, set when a fake scan is shown (shots and tests), so the
+    /// path rules see C:\Users\me rather than this computer's profile.
+    pub(crate) fake_home: Option<PathBuf>,
     /// A file whose cells pulse on the Layout map, as if its row were hovered (shots).
     pub(super) pulse: Option<usize>,
     /// Dialog states a shot asked for, applied on the next Drives frame.
