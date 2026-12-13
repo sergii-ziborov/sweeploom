@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::TryRecvError;
 
 use crate::frame::FrameIn;
+use crate::store::Store;
 use crate::worker::{ERROR_TEXT, Want, Worker};
 use crate::{
     ClearReason, Control, EventKind, GAP_MIN, HostNote, MIN_STEP, NetReplay, Note, STALL_CLEAR,
@@ -102,7 +103,7 @@ impl<R: NetReplay> Worker<R> {
     pub(crate) fn record(&mut self, sample: Sample) {
         // A sample from before a clear (a sample thread that was still running
         // when the clear was sent) must not outlive it.
-        if self.error || sample.born != self.epoch.load(Ordering::Acquire) {
+        if self.error || sample.born != self.epoch.load(Ordering::Acquire) || self.thin.skip() {
             return;
         }
         let started = Instant::now();
@@ -123,7 +124,10 @@ impl<R: NetReplay> Worker<R> {
         let prev = since(&self.open);
         let replace = prev.is_some_and(|(_, gap)| gap < MIN_STEP);
         let frame = FrameIn::from_sample(sample, &self.roots, &self.scores);
-        if !replace {
+        if replace {
+            // A replay that stepped the replaced frame cannot go on from it.
+            self.reuse.drop_all();
+        } else {
             self.seal_open();
             if let Some((was_hidden, gap)) = prev {
                 self.note_gap(frame.at, gap, was_hidden || frame.hidden);
@@ -142,6 +146,7 @@ impl<R: NetReplay> Worker<R> {
         self.take_pending();
         self.dirty = true;
         self.note_record_time(started);
+        self.thin.took(started.elapsed());
     }
 
     /// Mark "Not recorded" when the gap is long, else learn the cadence. In the
@@ -192,7 +197,7 @@ impl<R: NetReplay> Worker<R> {
                 self.config = config;
                 if swap {
                     self.reset(ClearReason::User);
-                    self.store = crate::tiered::make(config.store);
+                    self.store = crate::stores::make(config.store);
                 } else if let Some(newest) = self.newest() {
                     let evicted = self.store.evict(newest, &self.config);
                     if evicted.cut_by_cap.is_some() {
@@ -202,7 +207,10 @@ impl<R: NetReplay> Worker<R> {
                 }
                 self.dirty = true;
             }
-            Control::Materialize { seq, at, snap } => self.want = Some(Want { seq, at, snap }),
+            Control::Materialize { seq, at, snap } => {
+                self.reuse.ask(seq);
+                self.want = Some(Want { seq, at, snap });
+            }
             Control::Clear(reason) => self.reset(reason),
             Control::Tray { at, hidden } => {
                 let text = if hidden {

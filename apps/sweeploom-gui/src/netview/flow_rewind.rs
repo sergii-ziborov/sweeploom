@@ -2,11 +2,18 @@
 //!
 //! Flows keep their real first-seen time and number even when they began
 //! before the replay window: `finish` restamps them from the timeline's
-//! lifetimes. Every result has an epoch no other history has.
+//! lifetimes. Every result has an epoch no other history has. The worker may
+//! keep copies of the state at chunk starts (`checkpoint`) and go on from
+//! one later (`restore`), so a step back does not replay the whole span.
+
+use std::any::Any;
 
 use sweeploom_rewind::{FlowId, FlowStamp, NetReplay, NetSource};
 
 use super::{FlowHistory, FlowKey, Source, next_epoch};
+
+/// What one record costs in a checkpoint, for the byte budget (spec 3.8).
+const RECORD_BYTES: usize = 1400;
 
 /// Replays the frames of the 300 s before a moment into a fresh history.
 #[derive(Default)]
@@ -41,11 +48,29 @@ impl NetReplay for FlowReplay {
         });
         self.history.clone()
     }
+
+    fn checkpoint(&self) -> Option<(Box<dyn Any + Send>, usize)> {
+        Some((Box::new(self.history.clone()), self.bytes()))
+    }
+
+    fn restore(&mut self, saved: &(dyn Any + Send)) -> bool {
+        let Some(history) = saved.downcast_ref::<FlowHistory>() else {
+            return false;
+        };
+        self.history = history.clone();
+        true
+    }
+
+    fn bytes(&self) -> usize {
+        self.history.records.len() * RECORD_BYTES
+    }
 }
 
 impl FlowHistory {
     /// Take first-seen time, number and "was already open" from the timeline,
-    /// which saw the whole window. Gives the history a fresh epoch.
+    /// which saw the whole window. Flows the timeline does not know keep
+    /// their replay values; numbering goes on after the highest number.
+    /// Gives the history a fresh epoch.
     pub(super) fn restamp(&mut self, stamp: impl Fn(&FlowKey) -> Option<FlowStamp>) {
         for record in &mut self.records {
             if let Some(found) = stamp(&record.key) {
@@ -58,3 +83,7 @@ impl FlowHistory {
         self.epoch = next_epoch();
     }
 }
+
+#[cfg(test)]
+#[path = "flow_rewind_tests.rs"]
+mod tests;

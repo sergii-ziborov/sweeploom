@@ -21,6 +21,8 @@ use crate::handle::Pump;
 use crate::lifetimes::Lifetimes;
 use crate::publish::ChunkBuf;
 use crate::store::Store;
+use crate::stores::Stores;
+use crate::worker_replay::{Reuse, Thin};
 use crate::{
     ClearReason, Config, Control, EventKind, HostNote, Moment, NetReplay, Note, Sample, ScoreNote,
     Shared, SparkPoint, Stats, unix_ms,
@@ -70,7 +72,7 @@ pub(crate) struct Worker<R: NetReplay> {
     /// Clears sent so far; see `Tap`.
     pub epoch: Arc<AtomicU64>,
     pub config: Config,
-    pub store: Box<dyn Store>,
+    pub store: Stores,
     pub open: Option<FrameIn>,
     pub roots: Arc<AttributionRoots>,
     pub scores: LastScores,
@@ -78,6 +80,8 @@ pub(crate) struct Worker<R: NetReplay> {
     pub events: EventLog,
     pub spark: ChunkBuf<SparkPoint>,
     pub replay: R,
+    pub reuse: Reuse,
+    pub thin: Thin,
     pub stats: Stats,
     pub record_us: VecDeque<u32>,
     pub cadence: Duration,
@@ -101,7 +105,7 @@ impl<R: NetReplay> Worker<R> {
             lives,
             dropped,
             epoch,
-            store: crate::tiered::make(config.store),
+            store: crate::stores::make(config.store),
             config,
             open: None,
             roots: Arc::new(AttributionRoots::default()),
@@ -110,6 +114,8 @@ impl<R: NetReplay> Worker<R> {
             events: EventLog::new(),
             spark: ChunkBuf::new(64),
             replay,
+            reuse: Reuse::default(),
+            thin: Thin::default(),
             stats: Stats::default(),
             record_us: VecDeque::new(),
             cadence: Duration::from_secs(5),
@@ -130,6 +136,10 @@ impl<R: NetReplay> Worker<R> {
         }
         self.control();
         self.answer();
+        if self.reuse.idle() {
+            self.replay.start();
+            self.dirty = true;
+        }
         self.publish();
         !self.stopped
     }
@@ -176,6 +186,8 @@ impl<R: NetReplay> Worker<R> {
         self.cadence = Duration::from_secs(5);
         self.record_us.clear();
         self.want = None;
+        self.reuse.drop_all();
+        self.thin = Thin::default();
         self.replay.start();
         if let Ok(mut lives) = self.lives.lock() {
             lives.clear();
@@ -213,8 +225,12 @@ impl<R: NetReplay> Worker<R> {
         self.dirty = false;
         self.stats.dropped = dropped;
         self.stats.bytes = self.store.bytes() + self.side_bytes();
-        self.stats.transient_bytes = self.open.as_ref().map_or(0, FrameIn::approx_bytes);
+        self.stats.transient_bytes = self.open.as_ref().map_or(0, FrameIn::approx_bytes)
+            + self.reuse.bytes()
+            + self.replay.bytes();
         self.stats.frames = self.store.times().len() + usize::from(self.open.is_some());
+        self.stats.keyframes = self.store.keyframes();
+        self.stats.thinned = self.thin.on;
         let spark = self.spark.published();
         let events = self.events.buf().published();
         let newest = self.newest();

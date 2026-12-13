@@ -1,12 +1,18 @@
 //! Building a past moment: the frame, its sessions, the series ending at it,
 //! each process's recent history and the replayed network state.
+//!
+//! One walk over the 300 s before the moment feeds both the process tails and
+//! the flow replay. The replay starts where earlier work left off when it can
+//! (`worker_replay.rs`).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Instant, SystemTime};
 
 use sweeploom_core::ProcessKey;
 
-use crate::frame::{FrameIn, sessions_of};
+use crate::frame::sessions_of;
+use crate::store::Store;
+use crate::walk::{Walked, visit_frame};
 use crate::worker::{Want, Worker};
 use crate::{Moment, NetReplay, NetSource, ProcTail, REPLAY_SPAN, Snap, TAIL_SPARK};
 
@@ -45,12 +51,12 @@ impl Acc {
     }
 }
 
-fn accumulate(acc: &mut HashMap<ProcessKey, Acc>, keys: &HashSet<ProcessKey>, frame: &FrameIn) {
-    for process in &frame.snapshot.processes {
+fn accumulate(acc: &mut HashMap<ProcessKey, Acc>, keys: &HashSet<ProcessKey>, frame: &Walked<'_>) {
+    for process in frame.procs {
         if keys.contains(&process.key) {
             acc.entry(process.key)
                 .or_default()
-                .add(process.cpu_percent, process.rss_bytes);
+                .add(process.cpu, process.rss);
         }
     }
 }
@@ -92,55 +98,55 @@ impl<R: NetReplay> Worker<R> {
         times.get(index).copied()
     }
 
+    /// Walk the span before `at`: feed the replay the frames it still needs,
+    /// save checkpoints on the way, and gather the tails of `keys`.
+    fn walk_span(&mut self, at: SystemTime, keys: &HashSet<ProcessKey>) -> HashMap<ProcessKey, ProcTail> {
+        let from = at.checked_sub(REPLAY_SPAN).unwrap_or(at);
+        let (after, origin) = self.reuse.begin(&mut self.replay, at, from);
+        let budget = self.config.checkpoint_bytes;
+        let mut acc: HashMap<ProcessKey, Acc> = HashMap::with_capacity(keys.len());
+        let (replay, reuse) = (&mut self.replay, &mut self.reuse);
+        let mut visit = |seen: &Walked<'_>| {
+            if after.is_none_or(|after| seen.at > after) {
+                let mut sources = seen.procs.iter().map(|p| NetSource {
+                    key: p.key,
+                    name: p.name,
+                    net: p.net,
+                });
+                replay.step(seen.at, &mut sources);
+                if seen.boundary {
+                    reuse.save(&*replay, seen.at, origin, budget);
+                }
+            }
+            accumulate(&mut acc, keys, seen);
+        };
+        self.store.walk(from, at, &mut visit);
+        if let Some(open) = self.open.as_ref().filter(|o| o.at <= at && o.at >= from) {
+            visit_frame(open, 1, &mut visit);
+        }
+        self.reuse.reached(at, origin);
+        acc.into_iter().map(|(key, acc)| (key, acc.finish())).collect()
+    }
+
     fn build_moment(&mut self, want: Want) -> Option<Moment<R::Out>> {
         let target = self.resolve(want.at, want.snap)?;
         let (frame, tail) = self.store.materialize(target, self.open.as_ref())?;
         let sessions = sessions_of(&frame);
         let keys: HashSet<ProcessKey> = frame.snapshot.processes.iter().map(|p| p.key).collect();
-        let from = frame.at.checked_sub(REPLAY_SPAN).unwrap_or(frame.at);
-        let mut acc: HashMap<ProcessKey, Acc> = HashMap::new();
-        self.replay.start();
-        let replay = &mut self.replay;
-        let mut visit = |seen: &FrameIn| {
-            let mut sources = seen.snapshot.processes.iter().map(|p| NetSource {
-                key: p.key,
-                name: &p.name,
-                net: &p.network,
-            });
-            replay.step(seen.at, &mut sources);
-            accumulate(&mut acc, &keys, seen);
-        };
-        self.store.for_each_between(from, frame.at, &mut visit);
-        if let Some(open) = self
-            .open
-            .as_ref()
-            .filter(|open| open.at <= frame.at && open.at >= from)
-        {
-            visit(open);
-        }
+        let procs = self.walk_span(frame.at, &keys);
         let net = {
             let lives = self.lives.lock().ok()?;
             self.replay.finish(&|id| lives.flow_stamp(id))
         };
-        let FrameIn {
-            at,
-            kind,
-            snapshot,
-            host,
-            ..
-        } = frame;
         Some(Moment {
             seq: want.seq,
-            at,
-            kind,
-            snapshot,
+            at: frame.at,
+            kind: frame.kind,
+            snapshot: frame.snapshot,
             sessions,
-            host,
+            host: frame.host,
             tail,
-            procs: acc
-                .into_iter()
-                .map(|(key, acc)| (key, acc.finish()))
-                .collect(),
+            procs,
             net,
         })
     }

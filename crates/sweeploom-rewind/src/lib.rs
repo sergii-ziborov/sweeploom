@@ -12,6 +12,7 @@ mod codec;
 mod codec_flow;
 mod codec_proc;
 mod config;
+mod convert;
 mod dict;
 mod event;
 mod events;
@@ -26,17 +27,26 @@ mod merge;
 mod naive;
 mod publish;
 mod shared;
+mod slots;
 mod store;
+mod stores;
 mod tiered;
+mod tiered_read;
 mod tiers;
 mod types;
 mod varint;
+mod walk;
 mod worker;
 mod worker_loop;
 mod worker_moment;
+mod worker_replay;
 
 #[cfg(test)]
 mod tests_naive;
+#[cfg(test)]
+mod tests_equiv;
+#[cfg(test)]
+mod tests_evict;
 #[cfg(test)]
 mod tests_privacy;
 #[cfg(test)]

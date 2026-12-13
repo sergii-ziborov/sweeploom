@@ -159,6 +159,20 @@ pub trait NetReplay: Send + 'static {
     fn step(&mut self, at: SystemTime, procs: &mut dyn Iterator<Item = NetSource<'_>>);
     /// Clone out the result, restamped from the timeline's lifetimes.
     fn finish(&mut self, stamp: &dyn Fn(&FlowId) -> Option<FlowStamp>) -> Self::Out;
+    /// A copy of the state so far, for a later replay to start from, with
+    /// its cost in bytes. `None`: this replay keeps no checkpoints.
+    fn checkpoint(&self) -> Option<(Box<dyn std::any::Any + Send>, usize)> {
+        None
+    }
+    /// Go back to a state [`NetReplay::checkpoint`] gave. False when it is
+    /// not one of this replay's.
+    fn restore(&mut self, _saved: &(dyn std::any::Any + Send)) -> bool {
+        false
+    }
+    /// Estimated heap bytes of the state so far.
+    fn bytes(&self) -> usize {
+        0
+    }
 }
 
 /// Per-frame series of the 60 frames ending at the moment.
