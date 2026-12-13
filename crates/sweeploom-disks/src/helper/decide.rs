@@ -52,11 +52,12 @@ pub fn decide(
     protocol::validate(request)
         .and_then(|()| protocol::check_time(request, now_ms))
         .map_err(|error| refused(Rule::Unsupported, format!("Refused: {error}")))?;
-    let disk = snapshot
-        .disks
-        .iter()
-        .find(|disk| disk.id.unique == request.target.disk.unique)
-        .ok_or_else(|| refused(Rule::LayoutChanged, "The disk is gone; nothing was done."))?;
+    let disk = plan::find_disk(&snapshot.disks, &request.target.disk).ok_or_else(|| {
+        refused(
+            Rule::LayoutChanged,
+            "The disk is gone or changed; nothing was done.",
+        )
+    })?;
     if fingerprint::of_disk(disk) != request.fingerprint {
         return Err(refused(
             Rule::LayoutChanged,

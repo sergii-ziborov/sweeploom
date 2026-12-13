@@ -2,8 +2,9 @@
 //! Owner: D2.
 //!
 //! `powershell.exe` from the system folder (never `PATH`), no profile, script on stdin,
-//! no window, inside a job object that kills it when the helper goes away. Inherited
-//! `SL_*` variables are removed first. Line classification is pure and tested everywhere.
+//! no window, inside a job object that kills it when the helper goes away. The child gets a
+//! fresh environment (see `env`), never the user's. Line classification is pure and
+//! tested everywhere.
 
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -156,11 +157,6 @@ mod imp {
         }
     }
 
-    fn powershell() -> std::path::PathBuf {
-        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-        std::path::Path::new(&root).join("System32\\WindowsPowerShell\\v1.0\\powershell.exe")
-    }
-
     fn pump(reader: impl std::io::Read + Send + 'static, err: bool) -> Receiver<(bool, String)> {
         let (tx, rx) = unbounded();
         std::thread::spawn(move || {
@@ -176,30 +172,19 @@ mod imp {
     /// Start PowerShell with only validated `SL_*` values, inside a kill-on-close job, and
     /// hand it the script on stdin.
     fn spawn(script: &str, env: &[(&str, String)]) -> Result<(Child, Option<Job>), DiskError> {
-        let mut command = Command::new(powershell());
+        let system = crate::win::host::system_directory()
+            .ok_or_else(|| DiskError::Io("The system folder is unknown.".into()))?;
+        let temp = std::env::var("TEMP").ok();
+        let mut command = Command::new(super::env::powershell_in(&system));
         command
-            .args([
-                "-NoLogo",
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-            ])
+            .args(["-NoLogo", "-NoProfile", "-NonInteractive"])
             .args(["-Command", "-"])
             .creation_flags(CREATE_NO_WINDOW)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        for (key, _) in std::env::vars_os() {
-            if key
-                .to_string_lossy()
-                .to_ascii_uppercase()
-                .starts_with("SL_")
-            {
-                command.env_remove(key);
-            }
-        }
-        command.envs(env.iter().map(|(k, v)| (*k, v.as_str())));
+            .stderr(Stdio::piped())
+            .env_clear()
+            .envs(super::env::child_env(&system, temp.as_deref(), env));
         let mut child = command.spawn().map_err(|e| DiskError::Io(e.to_string()))?;
         let job = Job::new();
         if let Some(job) = &job {
@@ -207,7 +192,7 @@ mod imp {
         }
         if let Some(mut stdin) = child.stdin.take() {
             stdin
-                .write_all(script.as_bytes())
+                .write_all(super::env::wrap(script).as_bytes())
                 .map_err(|e| DiskError::Io(e.to_string()))?;
         }
         Ok((child, job))
@@ -290,3 +275,6 @@ mod imp {
 #[cfg(test)]
 #[path = "ps_tests.rs"]
 mod tests;
+
+#[path = "ps_env.rs"]
+pub mod env;

@@ -225,6 +225,7 @@ pub fn build_full(
             pagefile_volumes: Vec::new(),
             battery: None,
             platform: Platform::MacFull,
+            volumes_incomplete: false,
         },
         disks,
         taken_ms: crate::win::read::now_ms(),

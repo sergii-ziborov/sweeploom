@@ -48,6 +48,21 @@ impl Value {
             .collect();
         super::handle::from_multi_wide(&units)
     }
+
+    /// The text of a `REG_SZ` (or an expanded `REG_EXPAND_SZ`).
+    #[must_use]
+    pub fn text(&self) -> Option<String> {
+        if self.kind != 1 && self.kind != 2 {
+            return None;
+        }
+        let units: Vec<u16> = self
+            .data
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .take_while(|&unit| unit != 0)
+            .collect();
+        Some(String::from_utf16_lossy(&units)).filter(|text| !text.is_empty())
+    }
 }
 
 /// Days since 1970-01-01 of a civil date (proleptic Gregorian).
@@ -227,4 +242,12 @@ pub fn trim_enabled_os() -> Option<bool> {
 #[must_use]
 pub fn paging_files() -> Vec<String> {
     read(MEMORY, "PagingFiles").map_or_else(Vec::new, |value| value.lines())
+}
+
+/// The profile folder of the account `sid` (already checked to be a SID), from
+/// `HKLM\...\ProfileList\{sid}\ProfileImagePath`.
+#[must_use]
+pub fn profile_of(sid: &str) -> Option<String> {
+    let key = format!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\{sid}");
+    read(&key, "ProfileImagePath").and_then(|value| value.text())
 }

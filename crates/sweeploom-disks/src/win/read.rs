@@ -205,11 +205,17 @@ fn holds_hibernation(volume: &Volume) -> bool {
 pub fn snapshot() -> Result<DiskSnapshot, DiskError> {
     use super::{device, host, volumes};
     let mut notes = Vec::new();
-    let found = volumes::list_with_extents().unwrap_or_else(|error| {
+    let (found, unplaced) = volumes::list_checked().unwrap_or_else(|error| {
         notes.push(format!("Volumes could not be listed: {error}"));
-        Vec::new()
+        (Vec::new(), usize::MAX)
     });
-    let host_facts = host::facts_with(&found);
+    if unplaced > 0 && unplaced != usize::MAX {
+        notes.push(format!(
+            "{unplaced} volume(s) could not be read; their partitions are left alone."
+        ));
+    }
+    let mut host_facts = host::facts_with(&found);
+    host_facts.volumes_incomplete = unplaced > 0;
     let (mut disks, mut missing) = (Vec::new(), 0_u32);
     for number in 0..64 {
         match device::read_disk(number) {

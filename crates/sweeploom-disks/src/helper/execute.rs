@@ -65,6 +65,11 @@ pub fn env_for(prepared: &Prepared) -> Vec<(&'static str, String)> {
             .and_then(|v| v.letters.first())
             .map(char::to_string)
     };
+    if matches!(request.op, OpKind::Format { .. } | OpKind::Delete)
+        && prepared.part.as_ref().is_some_and(|p| p.volume.is_none())
+    {
+        env.push(("SL_RAW", "1".to_owned()));
+    }
     match &request.op {
         OpKind::Check | OpKind::Delete | OpKind::Analyze => {}
         OpKind::Repair { mode } => {

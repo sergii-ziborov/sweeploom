@@ -42,10 +42,7 @@ const NEW_VOLUME: Action = action("New volume\u{2026}", &[OpClass::NewVolume], f
 
 /// The place a selection points at, looked up in `snapshot`.
 pub(super) fn resolve<'a>(snapshot: &'a DiskSnapshot, selection: &Selection) -> Option<Spot<'a>> {
-    let disk = snapshot
-        .disks
-        .iter()
-        .find(|disk| disk.id.unique == selection.disk().unique)?;
+    let disk = sweeploom_disks::plan::find_disk(&snapshot.disks, selection.disk())?;
     match selection {
         Selection::Disk(_) => Some(Spot::Disk(disk)),
         Selection::Partition { extent, .. } => disk

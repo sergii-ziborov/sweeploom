@@ -247,7 +247,7 @@ fn volume_of(snapshot: &DiskSnapshot, selection: &Selection) -> Option<sweeploom
     let Selection::Partition { disk, extent } = selection else {
         return None;
     };
-    let disk = snapshot.disks.iter().find(|d| d.id.unique == disk.unique)?;
+    let disk = sweeploom_disks::plan::find_disk(&snapshot.disks, disk)?;
     let part = disk.partitions.iter().find(|part| part.extent == *extent)?;
     Some(part.volume.as_ref()?.id.clone())
 }

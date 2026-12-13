@@ -143,11 +143,24 @@ pub fn list_with_extents() -> Result<Vec<Found>, DiskError> {
 /// Volumes with their disk extents. Volumes on no disk (optical, network) are left out.
 #[cfg(windows)]
 pub fn list_with_extents() -> Result<Vec<Found>, DiskError> {
+    list_checked().map(|(found, _)| found)
+}
+
+/// Like `list_with_extents`, with the number of volumes whose place on disk could not be
+/// read (locked by another program, refused). Their partitions look empty but are not.
+#[cfg(windows)]
+pub fn list_checked() -> Result<(Vec<Found>, usize), DiskError> {
     let mut found = Vec::new();
+    let mut unplaced = 0;
     for name in sys::volume_names()? {
         let id = normalize_id(&name);
-        let Some(extents) = sys::extents(&id) else {
-            continue;
+        let extents = match sys::extents(&id) {
+            Ok(Some(extents)) => extents,
+            Ok(None) => continue,
+            Err(_) => {
+                unplaced += 1;
+                continue;
+            }
         };
         let paths = sys::paths_of(&name);
         let volume = match sys::information(&name) {
@@ -164,7 +177,7 @@ pub fn list_with_extents() -> Result<Vec<Found>, DiskError> {
         };
         found.push(Found { volume, extents });
     }
-    Ok(found)
+    Ok((found, unplaced))
 }
 
 /// The volume a path lives on.

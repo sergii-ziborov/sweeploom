@@ -12,6 +12,8 @@ use crate::safety_rules::{Cell, Row, cell, reason_for};
 
 const MIB: u64 = 1 << 20;
 const GIB: u64 = 1 << 30;
+/// `GPT_ATTRIBUTE_PLATFORM_REQUIRED`: the platform needs this partition to work.
+const GPT_PLATFORM_REQUIRED: u64 = 1;
 
 /// A refusal with the rule's sentence.
 #[must_use]
@@ -85,6 +87,11 @@ pub fn rows(spot: &Spot<'_>, host: &HostFacts) -> Vec<Row> {
         }
         Spot::Disk(_) => return rows,
     };
+    if disk.style == TableStyle::Gpt && part.attributes & GPT_PLATFORM_REQUIRED != 0 {
+        // OEM tool and recovery-image partitions often use the Basic-data type with
+        // this bit; Disk Management refuses to delete them too.
+        rows.push(Row::Recovery);
+    }
     match part.kind {
         PartKind::Efi => rows.push(Row::Efi),
         PartKind::Msr => rows.push(Row::Msr),
@@ -164,9 +171,12 @@ pub fn combined(op: OpClass, spot: &Spot<'_>, host: &HostFacts) -> Cell {
         return Cell::Na;
     }
     if let Spot::Partition(_, part) = spot
-        && part.kind == PartKind::Extended
         && op != OpClass::Analyze
+        && (part.kind == PartKind::Extended
+            || (part.kind == PartKind::Basic && part.volume.is_none() && host.volumes_incomplete))
     {
+        // A Basic partition looks empty when its volume could not be read; never let that
+        // missing data turn into permission.
         return Cell::No(Rule::Unsupported);
     }
     let mut cells: Vec<Cell> = rows(spot, host).into_iter().map(|r| cell(r, op)).collect();

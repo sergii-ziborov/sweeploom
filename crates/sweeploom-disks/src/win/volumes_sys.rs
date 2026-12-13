@@ -36,11 +36,28 @@ pub fn volume_names() -> Result<Vec<String>, DiskError> {
     Ok(names)
 }
 
-/// Disk extents of a volume, `None` when it sits on no disk.
-pub fn extents(id: &VolumeId) -> Option<Vec<(u32, u64, u64)>> {
-    let handle = Handle::open_query(&open_path(id)).ok()?;
-    let bytes = ioctl(&handle, code::VOLUME_GET_VOLUME_DISK_EXTENTS, &[], 64).ok()?;
-    parse_disk_extents(&bytes).ok().filter(|v| !v.is_empty())
+/// `(disk number, offset, length)` per extent.
+pub type Extents = Vec<(u32, u64, u64)>;
+
+/// Disk extents of a volume, `Ok(None)` when it sits on no disk (optical, empty reader).
+/// `Err` when the volume could not be asked at all, for example while another program
+/// holds it locked: then the volume is somewhere on a disk and nobody knows where.
+pub fn extents(id: &VolumeId) -> Result<Option<Extents>, DiskError> {
+    let benign = |error: &DiskError| {
+        matches!(error, DiskError::Unsupported(_) | DiskError::NotFound)
+            || *error == crate::win::handle::map_error(21)
+    };
+    let handle = match Handle::open_query(&open_path(id)) {
+        Ok(handle) => handle,
+        Err(error) if benign(&error) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let bytes = match ioctl(&handle, code::VOLUME_GET_VOLUME_DISK_EXTENTS, &[], 64) {
+        Ok(bytes) => bytes,
+        Err(error) if benign(&error) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    Ok(parse_disk_extents(&bytes).ok().filter(|v| !v.is_empty()))
 }
 
 /// Letters and mount points as paths.

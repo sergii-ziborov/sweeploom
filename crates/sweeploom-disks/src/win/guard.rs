@@ -217,19 +217,28 @@ pub fn check(
         return Ok(());
     };
     if need.sector {
-        let bytes = sys::read_sector(disk.id.number, part.extent.offset);
-        sector_verdict(part, bytes.as_deref().and_then(signature))?;
+        let Some(bytes) = sys::read_sector(disk.id.number, part.extent.offset) else {
+            return Err(unread_sector());
+        };
+        sector_verdict(part, signature(&bytes))?;
     }
     if need.virtual_host {
-        host_verdict(part, &sys::host_volumes(&virtual_disks(disks)))?;
+        let Some(hosts) = sys::host_volumes(&virtual_disks(disks)) else {
+            return Err(Block {
+                rule: Rule::VirtualHost,
+                text: format!(
+                    "Could not check whether a virtual disk is stored on {}; nothing was done.",
+                    name_of(part)
+                ),
+            });
+        };
+        host_verdict(part, &hosts)?;
     }
-    if need.lock
-        && let Some(volume) = part.volume.as_ref()
-        && !sys::lock_test(&volume.id.0)
-    {
-        let shown = volume
-            .letters
-            .first()
+    if need.lock && !lock_ok(disk, part) {
+        let shown = part
+            .volume
+            .as_ref()
+            .and_then(|v| v.letters.first())
             .map_or_else(|| name_of(part), |l| format!("{l}:"));
         return Err(Block {
             rule: Rule::InUse,
@@ -237,6 +246,33 @@ pub fn check(
         });
     }
     Ok(())
+}
+
+/// The refusal when the start of the partition could not be read: BitLocker cannot be
+/// ruled out, so nothing runs.
+#[must_use]
+pub fn unread_sector() -> Block {
+    Block {
+        rule: Rule::BitLockerOn,
+        text: "Could not read the start of the partition to check for BitLocker; nothing was done."
+            .to_owned(),
+    }
+}
+
+/// The lock test on the volume, or, for a Basic partition whose volume the snapshot did
+/// not join, on the partition device itself (it opens the same volume).
+fn lock_ok(disk: &Disk, part: &Partition) -> bool {
+    match (&part.volume, part.kind) {
+        (Some(volume), _) => sys::lock_test(&volume.id.0),
+        (None, PartKind::Basic) => sys::lock_test(&partition_path(disk.id.number, part.number)),
+        (None, _) => true,
+    }
+}
+
+/// `\\?\GLOBALROOT\Device\HarddiskN\PartitionM`.
+#[must_use]
+pub fn partition_path(disk: u32, number: u32) -> String {
+    format!(r"\\?\GLOBALROOT\Device\Harddisk{disk}\Partition{number}")
 }
 
 #[cfg(windows)]
@@ -251,8 +287,8 @@ mod sys {
     pub(super) const fn read_sector(_disk: u32, _offset: u64) -> Option<Vec<u8>> {
         None
     }
-    pub(super) const fn host_volumes(_disks: &[u32]) -> Vec<String> {
-        Vec::new()
+    pub(super) const fn host_volumes(_disks: &[u32]) -> Option<Vec<String>> {
+        Some(Vec::new())
     }
     pub(super) const fn lock_test(_volume: &str) -> bool {
         true

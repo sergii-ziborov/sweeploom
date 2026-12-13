@@ -136,10 +136,8 @@ fn read_wide(text: *const u16) -> Option<String> {
     Some(String::from_utf16_lossy(slice))
 }
 
-fn hosts_of(disk: u32) -> Vec<String> {
-    let Some(handle) = Owned::open(&format!("\\\\.\\PhysicalDrive{disk}"), 0, 0) else {
-        return Vec::new();
-    };
+fn hosts_of(disk: u32) -> Option<Vec<String>> {
+    let handle = Owned::open(&format!("\\\\.\\PhysicalDrive{disk}"), 0, 0)?;
     let mut size = 16 * 1024u32;
     for _ in 0..3 {
         let mut buffer = vec![0u64; size as usize / 8];
@@ -162,22 +160,27 @@ fn hosts_of(disk: u32) -> Vec<String> {
             continue;
         }
         if code != 0 {
-            return Vec::new();
+            return None;
         }
         // SAFETY: on success the buffer holds `NumberEntries` version 2 entries.
-        return unsafe {
+        return Some(unsafe {
             let count = (*info).NumberEntries as usize;
             let first: *const STORAGE_DEPENDENCY_INFO_TYPE_2 =
                 std::ptr::addr_of!((*info).Anonymous.Version2Entries).cast();
             (0..count)
                 .filter_map(|i| read_wide((*first.add(i)).HostVolumeName))
                 .collect()
-        };
+        });
     }
-    Vec::new()
+    None
 }
 
-/// Host volumes of every attached virtual disk in `disks`.
-pub(super) fn host_volumes(disks: &[u32]) -> Vec<String> {
-    disks.iter().flat_map(|d| hosts_of(*d)).collect()
+/// Host volumes of every attached virtual disk in `disks`; `None` when any of them could
+/// not be asked, so the caller refuses rather than guess.
+pub(super) fn host_volumes(disks: &[u32]) -> Option<Vec<String>> {
+    let mut hosts = Vec::new();
+    for disk in disks {
+        hosts.extend(hosts_of(*disk)?);
+    }
+    Some(hosts)
 }

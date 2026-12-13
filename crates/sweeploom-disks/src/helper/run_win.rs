@@ -16,7 +16,7 @@ use crate::model_plan::{OpEvent, OpRequest, Phase};
 use crate::protocol::{self, Control, exit};
 use crate::win::pipe::{Lines, Pipe, image_of, same_image};
 use crate::win::ps::{self, PsLine};
-use crate::win::{bitmap, guard, ps_scripts, read};
+use crate::win::{bitmap, guard, host, ps_scripts, read};
 use crate::{clusters, fingerprint};
 
 const WAIT: Duration = Duration::from_secs(30);
@@ -131,14 +131,18 @@ pub(super) fn serve(request: &OpRequest) -> i32 {
 
 /// Read the layout again and decide on it. For Resize, Windows' exact bounds first.
 pub(super) fn recheck(request: &OpRequest) -> Result<Prepared, Block> {
-    let snapshot = read::snapshot().map_err(|error| Block {
+    let mut snapshot = read::snapshot().map_err(|error| Block {
         rule: Rule::LayoutChanged,
         text: format!("Could not read the disks again ({error}); nothing was done."),
     })?;
-    let disk = snapshot
-        .disks
-        .iter()
-        .find(|d| d.id.unique == request.target.disk.unique);
+    if !host::for_client(&mut snapshot.host, &request.client_sid) {
+        return Err(Block {
+            rule: Rule::Unsupported,
+            text: "Could not find the user folder of the account that asked; nothing was done."
+                .to_owned(),
+        });
+    }
+    let disk = crate::plan::find_disk(&snapshot.disks, &request.target.disk);
     let analysis = match (&request.op, disk) {
         (OpKind::Resize { .. }, Some(disk)) => {
             let env = base_env(disk, Some(request.target.extent));
@@ -230,7 +234,7 @@ pub(super) fn execute(
     let after = read::snapshot().ok();
     let after_disk = after
         .as_ref()
-        .and_then(|s| s.disks.iter().find(|d| d.id.unique == disk.id.unique));
+        .and_then(|s| crate::plan::find_disk(&s.disks, &disk.id));
     let fingerprint_after = after_disk.map(fingerprint::of_disk);
     let (ok, text) = match ran.map(|()| expected(prepared, after_disk)) {
         Ok(Ok(())) => (true, done_text(prepared, after_disk)),

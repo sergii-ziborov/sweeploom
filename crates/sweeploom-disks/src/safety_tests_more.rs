@@ -88,3 +88,53 @@ fn low_battery_blocks_resizes_and_the_checks_say_plugged_in_otherwise() {
     assert_eq!(gap_after(&disk, &disk.partitions[2]), Some(disk.free[0]));
     assert!(disk.free[0].offset.is_multiple_of(MIB));
 }
+
+#[test]
+fn missing_volume_data_and_oem_partitions_never_turn_into_permission() {
+    let mut h = host();
+    let mut disk = disk1();
+    disk.partitions[2].volume = None;
+    let spot = Spot::Partition(&disk, &disk.partitions[2]);
+    assert_eq!(combined(OpClass::Delete, &spot, &h), Cell::Typed);
+    h.volumes_incomplete = true;
+    assert_eq!(
+        combined(OpClass::Delete, &spot, &h),
+        Cell::No(Rule::Unsupported)
+    );
+    assert_eq!(combined(OpClass::Analyze, &spot, &h), Cell::Yes);
+    let mut disk = disk1();
+    disk.partitions[2].attributes = 0x8000_0000_0000_0001;
+    let spot = Spot::Partition(&disk, &disk.partitions[2]);
+    assert_eq!(
+        combined(OpClass::Delete, &spot, &host()),
+        Cell::No(Rule::Recovery)
+    );
+    for byte in [0x12, 0x17, 0x84, 0xde] {
+        assert_eq!(
+            crate::kinds::kind_of_mbr(byte),
+            crate::model::PartKind::Recovery
+        );
+    }
+}
+
+#[test]
+fn a_disk_is_found_by_number_and_identity_together() {
+    let one = disk1();
+    let mut twin = disk1();
+    twin.id.number = 3;
+    let id = |number| DiskId {
+        number,
+        unique: one.id.unique.clone(),
+    };
+    let both = [one.clone(), twin.clone()];
+    assert!(
+        crate::plan::find_disk(&both, &id(1)).is_none(),
+        "a shared identity is refused"
+    );
+    assert!(crate::plan::find_disk(std::slice::from_ref(&twin), &id(1)).is_none());
+    assert_eq!(crate::plan::find_disk(&[one.clone(), twin], &id(9)), None);
+    assert_eq!(
+        crate::plan::find_disk(std::slice::from_ref(&one), &id(1)),
+        Some(&one)
+    );
+}

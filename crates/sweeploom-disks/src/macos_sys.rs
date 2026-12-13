@@ -114,6 +114,7 @@ pub fn build_store(rows: &[FsRow]) -> DiskSnapshot {
             pagefile_volumes: Vec::new(),
             battery: None,
             platform: Platform::MacStore,
+            volumes_incomplete: false,
         },
         disks: vec![disk],
         taken_ms: crate::win::read::now_ms(),

@@ -213,6 +213,7 @@ pub fn build(
         pagefile_volumes: Vec::new(),
         battery: env.battery,
         platform: Platform::Linux,
+        volumes_incomplete: false,
     };
     for disk in &mut disks {
         for volume in disk.partitions.iter_mut().filter_map(|p| p.volume.as_mut()) {

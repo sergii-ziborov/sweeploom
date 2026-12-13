@@ -189,3 +189,27 @@ fn paging_files_and_battery_decode() {
         Some((true, 0))
     );
 }
+
+#[test]
+fn the_helper_protects_the_folders_of_the_account_that_asked() {
+    let mut facts = crate::fake_data::host();
+    let admin = facts.profile_volume.clone().unwrap();
+    let user = VolumeId(r"\\?\Volume{d}\".to_owned());
+    host::apply_client(&mut facts, user.clone(), Some(user.clone()));
+    assert_eq!(facts.profile_volume, Some(user.clone()));
+    assert!(facts.app_volumes.contains(&admin) && facts.app_volumes.contains(&user));
+    let value = registry::Value {
+        kind: 2,
+        data: "D:\\Users\\a\0"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect(),
+    };
+    assert_eq!(value.text().as_deref(), Some(r"D:\Users\a"));
+    let block = crate::win::guard::unread_sector();
+    assert_eq!(block.rule, crate::model_ops::Rule::BitLockerOn);
+    assert_eq!(
+        crate::win::guard::partition_path(2, 3),
+        r"\\?\GLOBALROOT\Device\Harddisk2\Partition3"
+    );
+}

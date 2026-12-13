@@ -103,6 +103,10 @@ pub struct HostFacts {
     pub battery: Option<Battery>,
     /// Which platform read this.
     pub platform: Platform,
+    /// Some volume could not be placed on its partition (the list failed, or a volume
+    /// refused the query). A partition without a volume is then not known to be empty.
+    #[serde(default)]
+    pub volumes_incomplete: bool,
 }
 
 /// Battery state.

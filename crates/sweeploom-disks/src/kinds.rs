@@ -67,7 +67,8 @@ pub fn kind_of_gpt(type_guid: &str) -> PartKind {
 pub fn kind_of_mbr(byte: u8) -> PartKind {
     match byte {
         0x01 | 0x04 | 0x06 | 0x07 | 0x0b | 0x0c | 0x0e => PartKind::Basic,
-        0x27 => PartKind::Recovery,
+        // Windows RE, Compaq/OEM diagnostics, hidden NTFS, Intel Rapid Start, Dell utility.
+        0x27 | 0x12 | 0x17 | 0x84 | 0xde => PartKind::Recovery,
         0x05 | 0x0f => PartKind::Extended,
         0x42 => PartKind::LdmData,
         0x82 => PartKind::Foreign(ForeignFs::LinuxSwap),

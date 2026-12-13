@@ -217,5 +217,6 @@ pub fn host() -> HostFacts {
         pagefile_volumes: vec![c_id()],
         battery: None,
         platform: Platform::Windows,
+        volumes_incomplete: false,
     }
 }

@@ -93,17 +93,24 @@ fn changed(text: &str) -> Block {
     }
 }
 
+/// The disk `id` names: the one disk with both its number and its identity. `None` when
+/// none matches, or when two disks share the identity (sticks flashed from one image
+/// carry the same MBR signature), so the wrong one can never be picked.
+#[must_use]
+pub fn find_disk<'a>(disks: &'a [Disk], id: &crate::model::DiskId) -> Option<&'a Disk> {
+    let mut same = disks.iter().filter(|disk| disk.id.unique == id.unique);
+    let first = same.next()?;
+    (same.next().is_none() && first.id.number == id.number).then_some(first)
+}
+
 /// The disk, and the partition or free extent `target` names, in `snap`.
 pub fn resolve<'a>(
     snap: &'a DiskSnapshot,
     op: &OpKind,
     target: &Target,
 ) -> Result<(&'a Disk, Option<&'a Partition>, Option<Extent>), Block> {
-    let disk = snap
-        .disks
-        .iter()
-        .find(|disk| disk.id.unique == target.disk.unique)
-        .ok_or_else(|| changed("The disk is gone; it was read again."))?;
+    let disk = find_disk(&snap.disks, &target.disk)
+        .ok_or_else(|| changed("The disk is gone or changed; it was read again."))?;
     match op {
         OpKind::Analyze => Ok((disk, None, None)),
         OpKind::NewVolume { .. } => disk

@@ -79,10 +79,7 @@ pub(crate) const fn title(class: OpClass) -> &'static str {
 
 /// The disk and partition a selection names in `snap`.
 pub(crate) fn spot<'a>(snap: &'a DiskSnapshot, selection: &Selection) -> Option<Spot<'a>> {
-    let disk = snap
-        .disks
-        .iter()
-        .find(|d| d.id.unique == selection.disk().unique)?;
+    let disk = sweeploom_disks::plan::find_disk(&snap.disks, selection.disk())?;
     Some(match selection {
         Selection::Disk(_) => Spot::Disk(disk),
         Selection::Partition { extent, .. } => {

@@ -8,9 +8,12 @@
 
 use crate::model_ops::{OpKind, RepairMode};
 
-/// Strict mode and the `Emit` function. Every template starts with it.
+/// Strict mode, the system modules loaded by absolute path under `C:\Windows\System32\WindowsPowerShell\v1.0` (so command
+/// lookup never auto-loads a module of the same name from elsewhere), and the `Emit`
+/// function. Every template starts with it.
 pub const STRICT: &str = "$ErrorActionPreference = 'Stop'; Set-StrictMode -Version 2
 $ProgressPreference = 'SilentlyContinue'
+foreach ($m in @('Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Management', 'Storage')) { Import-Module ($PSHOME + '\\Modules\\' + $m + '\\' + $m + '.psd1') }
 function Emit($o) { Write-Output ('@@' + (ConvertTo-Json -Compress -Depth 4 $o)) }
 ";
 
@@ -62,6 +65,12 @@ if ($env:SL_UNIT) { $fa.AllocationUnitSize = [uint32]$env:SL_UNIT }
 Format-Volume @fa | Out-Null
 ";
 
+/// Before Format or Delete: ask Windows itself. Refuse a boot or system partition, and a
+/// partition the plan saw without a volume (`SL_RAW`) that has a file system after all.
+pub const NOT_IN_USE: &str = "if ($p.IsBoot -or $p.IsSystem) { throw 'protected partition' }
+if ($env:SL_RAW -eq '1') { $v = @($p | Get-Volume -ErrorAction SilentlyContinue); if ($v.Count -gt 0 -and $v[0].FileSystem) { throw 'partition has a volume' } }
+";
+
 /// `Remove-Partition`.
 pub const DELETE: &str = "Remove-Partition -InputObject $p -Confirm:$false
 ";
@@ -103,6 +112,7 @@ if ($pd.Count -eq 1) {
   $c = $pd[0] | Get-StorageReliabilityCounter
   if ($c) { Emit @{ kind = 'counters'; temperature_max = $c.TemperatureMax; power_on_hours = $c.PowerOnHours; wear = $c.Wear; read_corrected = $c.ReadErrorsCorrected; read_uncorrected = $c.ReadErrorsUncorrected; write_corrected = $c.WriteErrorsCorrected; write_uncorrected = $c.WriteErrorsUncorrected; start_stop = $c.StartStopCycleCount; load_unload = $c.LoadUnloadCycleCount } }
 }
+try { Import-Module ($PSHOME + '\\Modules\\BitLocker\\BitLocker.psd1') -WarningAction SilentlyContinue } catch { Write-Output 'BitLocker module not found' }
 foreach ($q in @(Get-Partition -DiskNumber $d.Number)) {
   try { $b = Get-PartitionSupportedSize -InputObject $q; Emit @{ kind = 'supported'; offset = [uint64]$q.Offset; size = [uint64]$q.Size; min = [uint64]$b.SizeMin; max = [uint64]$b.SizeMax } } catch { Write-Output ('No bounds for partition ' + $q.PartitionNumber) }
   if ([int][char]$q.DriveLetter -ne 0) {
@@ -112,9 +122,10 @@ foreach ($q in @(Get-Partition -DiskNumber $d.Number)) {
 ";
 
 /// Every template body, for tests.
-pub const BODIES: [&str; 14] = [
+pub const BODIES: [&str; 15] = [
     DISK_PROLOGUE,
     PROLOGUE,
+    NOT_IN_USE,
     CHECK,
     SPOT_FIX,
     AT_RESTART,
@@ -145,8 +156,8 @@ pub fn script_for(op: &OpKind) -> String {
             mode: RepairMode::AtRestart,
         } => &[DISK_PROLOGUE, PROLOGUE, AT_RESTART],
         OpKind::Optimize { .. } => &[DISK_PROLOGUE, PROLOGUE, OPTIMIZE],
-        OpKind::Format { .. } => &[DISK_PROLOGUE, PROLOGUE, FORMAT_P],
-        OpKind::Delete => &[DISK_PROLOGUE, PROLOGUE, DELETE],
+        OpKind::Format { .. } => &[DISK_PROLOGUE, PROLOGUE, NOT_IN_USE, FORMAT_P],
+        OpKind::Delete => &[DISK_PROLOGUE, PROLOGUE, NOT_IN_USE, DELETE],
         OpKind::NewVolume { .. } => &[DISK_PROLOGUE, NEW_PARTITION, FORMAT_P, ADD_LETTER],
         OpKind::Resize { .. } => &[DISK_PROLOGUE, PROLOGUE, RESIZE],
         OpKind::SetLetter { .. } => &[DISK_PROLOGUE, PROLOGUE, LETTER],
@@ -215,6 +226,12 @@ mod tests {
                 script.starts_with("$ErrorActionPreference = 'Stop'; Set-StrictMode -Version 2")
             );
             assert!(script.contains("throw 'disk changed'"), "{op:?}");
+            assert!(
+                !script.contains("\n\n"),
+                "a blank line ends the block: {op:?}"
+            );
+            let destroys = matches!(op, OpKind::Format { .. } | OpKind::Delete);
+            assert_eq!(script.contains("'protected partition'"), destroys, "{op:?}");
             let moved = script.contains("throw 'partition moved'");
             let free = matches!(op, OpKind::NewVolume { .. } | OpKind::Analyze);
             assert_eq!(moved, !free, "{op:?}");

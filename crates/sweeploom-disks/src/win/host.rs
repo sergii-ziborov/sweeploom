@@ -4,7 +4,7 @@
 //! `parse_paging_files` and `battery_of` are pure; the rest asks Windows.
 
 use crate::DiskError;
-use crate::model_volume::{Battery, HostFacts};
+use crate::model_volume::{Battery, HostFacts, VolumeId};
 
 /// One line of the `PagingFiles` registry value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,11 +151,46 @@ pub fn facts_with(found: &[super::volumes::Found]) -> HostFacts {
         pagefile_volumes,
         battery: battery(),
         platform: crate::model_volume::Platform::Windows,
+        volumes_incomplete: false,
     }
 }
 
+/// Make the profile and app rules protect the account that asked for the operation, not
+/// only the account the elevated helper runs as (an administrator who approved the prompt).
+/// The client's profile volume becomes the profile volume; the helper's own profile volume
+/// and the client's `AppData\Local` volume join the app volumes. Pure.
+pub fn apply_client(host: &mut HostFacts, profile: VolumeId, local: Option<VolumeId>) {
+    let own = host.profile_volume.replace(profile);
+    for volume in own.into_iter().chain(local) {
+        if !host.app_volumes.contains(&volume) {
+            host.app_volumes.push(volume);
+        }
+    }
+}
+
+/// `apply_client` for the account `sid` (already checked to be a SID). `false` when its
+/// profile folder cannot be found, so the caller refuses.
 #[cfg(windows)]
-fn system_directory() -> Option<String> {
+pub fn for_client(host: &mut HostFacts, sid: &str) -> bool {
+    use super::volumes::sys::volume_of;
+    let Some(profile) = super::registry::profile_of(sid) else {
+        return false;
+    };
+    let Some(volume) = volume_of(&profile) else {
+        return false;
+    };
+    apply_client(
+        host,
+        volume,
+        volume_of(&format!(r"{profile}\AppData\Local")),
+    );
+    true
+}
+
+/// The system folder from `GetSystemDirectoryW`, never from an inherited variable.
+#[cfg(windows)]
+#[must_use]
+pub fn system_directory() -> Option<String> {
     use super::handle::from_wide;
     use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
     let mut buf = [0_u16; 260];

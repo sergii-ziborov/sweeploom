@@ -49,10 +49,7 @@ pub(crate) fn revalidate(
     fresh: &DiskSnapshot,
     analysis: Option<&Analysis>,
 ) -> Result<(), Block> {
-    let disk = fresh
-        .disks
-        .iter()
-        .find(|d| d.id.unique == plan.target.disk.unique)
+    let disk = sweeploom_disks::plan::find_disk(&fresh.disks, &plan.target.disk)
         .ok_or_else(|| changed("The disk is gone. The layout was read again."))?;
     if fingerprint::of_disk(disk) != plan.fingerprint {
         return Err(changed(
@@ -118,11 +115,9 @@ pub(crate) fn confirm(app: &mut SweepLoomApp) {
         client_sid: String::new(),
         client_pid: std::process::id(),
     };
-    let disk = fresh.ok().and_then(|s| {
-        s.disks
-            .into_iter()
-            .find(|d| d.id.unique == plan.target.disk.unique)
-    });
+    let disk = fresh
+        .ok()
+        .and_then(|s| sweeploom_disks::plan::find_disk(&s.disks, &plan.target.disk).cloned());
     log::requested(&app_data, &request, disk.as_ref());
     let started = app.disks.ops.runner.start(request);
     let Some(dialog) = app.disks.ops.dialog.as_mut() else {
