@@ -52,7 +52,11 @@ fn plot(ui: &mut egui::Ui, title: &str, trace: &Trace, top: f32, (color, height)
     row(ui, 18.0, |ui| {
         ui.label(RichText::new(title).size(13.5).strong());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let note = if collecting {
+            let note = if let Some(note) = trace.note {
+                note.to_owned()
+            } else if trace.mark.is_some() {
+                "dimmed after the moment shown".to_owned()
+            } else if collecting {
                 collecting_text(trace.span)
             } else {
                 "last 10 min".to_owned()
@@ -67,14 +71,23 @@ fn plot(ui: &mut egui::Ui, title: &str, trace: &Trace, top: f32, (color, height)
     if trace.values.len() < 2 {
         return;
     }
-    widgets::paint_series(
-        ui,
-        rect.shrink2(vec2(6.0, 6.0)),
-        &trace.values,
-        0.0,
-        top,
-        theme::series(ui, color),
-    );
+    let inner = rect.shrink2(vec2(6.0, 6.0));
+    widgets::paint_series(ui, inner, &trace.values, 0.0, top, theme::series(ui, color));
+    if let Some(mark) = trace.mark {
+        mark_moment(ui, rect, inner, mark);
+    }
+}
+
+/// Rewound: dim what came after the moment shown and draw a 1-px mark at it.
+fn mark_moment(ui: &egui::Ui, rect: egui::Rect, inner: egui::Rect, mark: f32) {
+    let x = inner.left() + inner.width() * mark.clamp(0.0, 1.0);
+    let after = egui::Rect::from_min_max(egui::pos2(x, rect.top()), rect.max);
+    let dim = theme::chrome();
+    let alpha = if ui.visuals().dark_mode { 110 } else { 90 };
+    let veil = egui::Color32::from_rgba_unmultiplied(dim.r(), dim.g(), dim.b(), alpha);
+    ui.painter().rect_filled(after, theme::RADIUS, veil);
+    let line = egui::Stroke::new(1.0_f32, theme::accent());
+    ui.painter().vline(x, rect.y_range(), line);
 }
 
 /// "Collecting… 6 s of 10 min", with the span actually covered.

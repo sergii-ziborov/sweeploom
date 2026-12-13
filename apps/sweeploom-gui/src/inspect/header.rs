@@ -80,15 +80,34 @@ fn left_cluster(ui: &mut egui::Ui, model: &HeaderModel, area: Rect, actions: &mu
         ui.spacing_mut().item_spacing.x = theme::SM;
         title_row(ui, model, area.width(), actions);
     });
-    column.add(
-        egui::Label::new(
-            RichText::new(&model.subtitle)
-                .size(12.5)
-                .color(theme::muted(&column)),
-        )
-        .truncate()
-        .selectable(false),
-    );
+    column.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = theme::SM;
+        if model.as_of.is_some()
+            && widgets::pointer(
+                ui.add(
+                    egui::Label::new(
+                        RichText::new("Back to live ›")
+                            .size(12.5)
+                            .color(super::parts::link_color(ui)),
+                    )
+                    .sense(Sense::click()),
+                ),
+            )
+            .on_hover_text("Show the process as it is now")
+            .clicked()
+        {
+            actions.push(Action::BackToLive);
+        }
+        ui.add(
+            egui::Label::new(
+                RichText::new(&model.subtitle)
+                    .size(12.5)
+                    .color(theme::muted(ui)),
+            )
+            .truncate()
+            .selectable(false),
+        );
+    });
 }
 fn title_row(ui: &mut egui::Ui, model: &HeaderModel, width: f32, actions: &mut Vec<Action>) {
     if let Some(crumb) = &model.crumb {
@@ -127,6 +146,9 @@ fn title_row(ui: &mut egui::Ui, model: &HeaderModel, width: f32, actions: &mut V
     }
     if let Some(status) = model.status {
         widgets::status_pill(ui, status);
+    }
+    if let Some(at) = &model.as_of {
+        widgets::pill(ui, &format!("As of {at}"), theme::Tone::Caution);
     }
     if let Some((text, tone, id)) = &model.alert
         && crate::watch::alert_chip(ui, text, *tone)

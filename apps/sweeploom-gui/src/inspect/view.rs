@@ -15,6 +15,12 @@ pub(super) struct Trace {
     pub values: Vec<f32>,
     /// Seconds the values cover.
     pub span: f64,
+    /// Rewound: where the moment shown falls along the series, `0..=1`. The part
+    /// after it is dimmed, and a vertical mark is drawn.
+    pub mark: Option<f32>,
+    /// Said instead of the usual caption, when the series is not what the live
+    /// rings would give.
+    pub note: Option<&'static str>,
 }
 
 /// Open and listening sockets in scope.
@@ -48,6 +54,10 @@ pub(super) struct ProcessView<'a> {
     pub confirm_stop: bool,
     pub note: Option<&'a str>,
     pub stop: StopRule,
+    /// A past moment is shown: Stop goes back to live first.
+    pub rewound: bool,
+    /// Ends multi-line copies made while rewound.
+    pub copy_suffix: Option<String>,
 }
 
 /// Window of the CPU and RAM graphs.
@@ -82,7 +92,7 @@ pub(super) fn flow_count<'a>(
 /// CPU and RAM history for one process from the sampler's rings.
 pub(super) fn traces(app: &SweepLoomApp, key: ProcessKey) -> (Trace, Trace) {
     let Some(history) = app.history.get(key) else {
-        return (Trace::default(), Trace::default());
+        return from_tail(app, key);
     };
     let newest = history.fast.recent(0).map_or(0, |sample| sample.at_unix_ms);
     let from = newest.saturating_sub(TRACE_WINDOW_MS);
@@ -100,7 +110,52 @@ pub(super) fn traces(app: &SweepLoomApp, key: ProcessKey) -> (Trace, Trace) {
         .iter()
         .map(|sample| sample.rss_bytes as f32)
         .collect();
-    (Trace { values: cpu, span }, Trace { values: ram, span })
+    let mark = mark_at(app, &samples);
+    (
+        Trace {
+            values: cpu,
+            span,
+            mark,
+            note: None,
+        },
+        Trace {
+            values: ram,
+            span,
+            mark,
+            note: None,
+        },
+    )
+}
+
+/// Rewound: where the moment shown falls along `samples`, as a fraction of the
+/// way across. Before the first sample it pins to the left edge.
+fn mark_at(app: &SweepLoomApp, samples: &[&Sample]) -> Option<f32> {
+    let at = crate::rewind::shown_at(app).map(sweeploom_rewind::unix_ms)?;
+    let last = samples.len().checked_sub(1).filter(|last| *last > 0)?;
+    let seen = samples
+        .iter()
+        .filter(|sample| sample.at_unix_ms <= at)
+        .count();
+    Some(seen.saturating_sub(1) as f32 / last as f32)
+}
+
+/// A process the live rings no longer hold (it ended after the moment shown)
+/// charts the timeline's tail of it: CPU only, ending at the mark.
+fn from_tail(app: &SweepLoomApp, key: ProcessKey) -> (Trace, Trace) {
+    let Some(tail) = crate::rewind::proc_tail(app, key) else {
+        return (Trace::default(), Trace::default());
+    };
+    let cpu = Trace {
+        values: tail.spark.clone(),
+        span: 0.0,
+        mark: Some(1.0),
+        note: Some("up to the moment shown"),
+    };
+    let ram = Trace {
+        note: Some("not kept for this moment"),
+        ..Trace::default()
+    };
+    (cpu, ram)
 }
 
 /// "name · pid", or "pid N" when the parent has left.
@@ -158,5 +213,7 @@ pub(super) fn process_view<'a>(
         confirm_stop: open.confirm_stop,
         note: open.note.as_deref(),
         stop: facts::stop_rule(process),
+        rewound: app.rewind.is_rewound(),
+        copy_suffix: crate::rewind::copy_suffix(app),
     }
 }

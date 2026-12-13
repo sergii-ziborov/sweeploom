@@ -44,12 +44,16 @@ pub(super) struct DiskView<'a> {
 
 /// Gather the Disk tab inputs for the current scope.
 pub(super) fn build<'a>(app: &'a SweepLoomApp, open: &'a Open, state: State) -> DiskView<'a> {
-    let keys = scope::keys(open, app);
+    // Open files and I/O are only ever read now: the scope and the names come
+    // from the live state, whatever moment the other tabs show (D11).
+    let keys = scope::job_keys(open, app);
     let listed = scope::disk_keys(&keys, app);
+    let live = crate::rewind::live(app).snapshot;
     let members: Vec<(ProcessKey, String)> = listed
         .iter()
         .map(|key| {
-            let label = scope::process_of(app, *key).map_or_else(
+            let process = live.and_then(|s| s.processes.iter().find(|p| p.key == *key));
+            let label = process.map_or_else(
                 || format!("pid {}", key.pid),
                 |process| format!("{} · {}", process.name, process.pid),
             );
@@ -57,6 +61,7 @@ pub(super) fn build<'a>(app: &'a SweepLoomApp, open: &'a Open, state: State) -> 
         })
         .collect();
     let now = Instant::now();
+    // The I/O graph reads the live rings, which is what the tab caption says.
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0));
@@ -68,7 +73,11 @@ pub(super) fn build<'a>(app: &'a SweepLoomApp, open: &'a Open, state: State) -> 
             &app.inspect.disk,
             &members,
             keys.len() > 1,
-            state == State::Running,
+            if app.rewind.is_rewound() {
+                scope::running_now(open, app)
+            } else {
+                state == State::Running
+            },
         ),
         exe: target.and_then(|process| process.exe.as_deref()),
         cwd: target.and_then(|process| process.cwd.as_deref()),

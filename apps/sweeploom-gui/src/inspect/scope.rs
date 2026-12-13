@@ -21,6 +21,9 @@ pub(super) enum State {
     Gone(Duration),
     /// Opened after it ended.
     Ended,
+    /// Rewound: not in the moment the timeline shows (not started yet, or ended
+    /// before it). Whether it runs now is a separate question.
+    Absent,
 }
 
 /// The process the body is about: the process itself, or a narrowed member.
@@ -38,12 +41,47 @@ pub(super) fn keys(open: &Open, app: &SweepLoomApp) -> Vec<ProcessKey> {
         (Subject::Session(id), Scope::All) => session_of(app, id)
             .map(|session| session.processes.clone())
             .or_else(|| {
+                // What was last seen live says nothing about a past moment.
                 open.last
                     .as_ref()
+                    .filter(|_| !app.rewind.is_rewound())
                     .and_then(|last| last.session.as_ref())
                     .map(|session| session.processes.clone())
             })
             .unwrap_or_default(),
+    }
+}
+
+/// Keys the background jobs (open files, I/O) work on. They only ever read the
+/// machine as it is now, so while rewound the scope comes from the live state.
+pub(super) fn job_keys(open: &Open, app: &SweepLoomApp) -> Vec<ProcessKey> {
+    if !app.rewind.is_rewound() {
+        return keys(open, app);
+    }
+    let live = crate::rewind::live(app);
+    match (open.subject, open.scope) {
+        (_, Scope::One(key)) | (Subject::Process(key), _) => vec![key],
+        (Subject::Session(id), Scope::All) => live
+            .sessions
+            .iter()
+            .find(|session| session.id == id)
+            .map(|session| session.processes.clone())
+            .unwrap_or_default(),
+    }
+}
+
+/// Whether the subject runs now, whatever moment the screens show.
+pub(super) fn running_now(open: &Open, app: &SweepLoomApp) -> bool {
+    let live = crate::rewind::live(app);
+    let Some(snapshot) = live.snapshot else {
+        return true;
+    };
+    match target(open) {
+        Some(key) => snapshot.processes.iter().any(|process| process.key == key),
+        None => match open.subject {
+            Subject::Session(id) => live.sessions.iter().any(|session| session.id == id),
+            Subject::Process(_) => false,
+        },
     }
 }
 
@@ -52,7 +90,11 @@ pub(super) fn disk_keys(keys: &[ProcessKey], app: &SweepLoomApp) -> Vec<ProcessK
     if keys.len() <= MAX_MEMBERS {
         return keys.to_vec();
     }
-    let rss = |key: &ProcessKey| process_of(app, *key).map_or(0, |p| p.rss_bytes);
+    let live = crate::rewind::live(app).snapshot;
+    let rss = |key: &ProcessKey| {
+        live.and_then(|snapshot| snapshot.processes.iter().find(|p| p.key == *key))
+            .map_or(0, |process| process.rss_bytes)
+    };
     let mut sorted = keys.to_vec();
     sorted.sort_by_key(|key| std::cmp::Reverse(rss(key)));
     sorted.truncate(MAX_MEMBERS);
@@ -78,6 +120,10 @@ pub(super) fn shown_process<'a>(
 ) -> Option<&'a ProcessSnapshot> {
     let key = target(open)?;
     process_of(app, key).or_else(|| {
+        // The last live sample is not what the moment shown held.
+        if app.rewind.is_rewound() {
+            return None;
+        }
         open.last
             .as_ref()?
             .processes
@@ -104,12 +150,20 @@ pub(super) fn state(open: &Open, app: &SweepLoomApp) -> State {
     if alive(open, app) {
         return State::Running;
     }
+    if app.rewind.is_rewound() {
+        return State::Absent;
+    }
     open.gone_since
         .map_or(State::Ended, |since| State::Gone(since.elapsed()))
 }
 
 /// Keep `last` fresh while the subject runs; note when it leaves.
 pub(super) fn refresh(open: &mut Open, app: &SweepLoomApp) {
+    // A past moment never decides that the subject has left: the bookkeeping
+    // (`gone_since`, `ghost`, `last`) belongs to live samples (D10).
+    if app.rewind.is_rewound() {
+        return;
+    }
     let Some(snapshot) = &app.snapshot else {
         return;
     };
@@ -151,6 +205,7 @@ fn ghost_from_last(open: &Open) -> Option<Ghost> {
         name: process.name.clone(),
         pid: process.pid,
         started: process.started_at.or_else(|| process.key.started_at())?,
+        // Only reached from efresh, which never runs while rewound.
         ended: Some(SystemTime::now()),
     })
 }
