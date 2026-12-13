@@ -43,12 +43,14 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut SweepLoomApp) {
 /// Bookkeeping before the draw: liveness, the I/O probe and the open-files job.
 fn prepare(ctx: &egui::Context, app: &mut SweepLoomApp, open: &mut Open) {
     scope::refresh(open, app);
-    let keys = scope::keys(open, app);
+    // The probes read the machine as it is now, so they follow the live scope
+    // even while the screens show a past moment (D11).
+    let keys = scope::job_keys(open, app);
     let now = Instant::now();
     app.inspect.io.set_ctx(ctx);
     app.inspect.io.sync_scope(&keys);
     app.inspect.io.poll(now);
-    let running = scope::state(open, app) == State::Running;
+    let running = scope::running_now(open, app);
     let listed = scope::disk_keys(&keys, app);
     let wanted = open.tab == InspectTab::Disk && running;
     let focused = ctx.input(|input| input.focused);
@@ -153,9 +155,15 @@ fn tab_strip(
     let mut net = TabSpec::new(InspectTab::Network, "Network");
     net.glyph = Some(Glyph::Tab(TabGlyph::Flows));
     net.badge = network_badge(app, &keys);
-    let mut disk_tab = TabSpec::new(InspectTab::Disk, "Disk");
+    // Open files and I/O are only read live: say so while a past moment is shown.
+    let disk_label = if app.rewind.is_rewound() {
+        "Disk · now"
+    } else {
+        "Disk"
+    };
+    let mut disk_tab = TabSpec::new(InspectTab::Disk, disk_label);
     disk_tab.glyph = Some(Glyph::Disk);
-    disk_tab.badge = disk::badge(app, &keys).map(|count| count.to_string());
+    disk_tab.badge = disk::badge(app, &scope::job_keys(open, app)).map(|count| count.to_string());
     let mut child = ui.new_child(
         UiBuilder::new()
             .max_rect(bar)

@@ -207,7 +207,12 @@ fn disk_card(app: &SweepLoomApp) -> Metric {
     Metric {
         tile: StatTile {
             icon: Some(Glyph::Volume),
-            label: "Disk free".into(),
+            // Volumes are not recorded: the tile stays live while the rest shows the past.
+            label: if app.rewind.is_rewound() {
+                "Disk free · now".into()
+            } else {
+                "Disk free".into()
+            },
             value,
             sub,
             tone,

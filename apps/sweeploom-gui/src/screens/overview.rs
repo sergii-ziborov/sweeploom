@@ -7,7 +7,6 @@ use eframe::egui;
 
 use crate::app::SweepLoomApp;
 use crate::theme;
-use crate::widgets::cpu_cores;
 use crate::widgets::fit::{self, Tier};
 
 #[path = "overview_board.rs"]
@@ -40,7 +39,8 @@ pub fn ui_overview(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     // Blocks are separated by explicit gaps, not by the theme's 8 px spacing.
     ui.spacing_mut().item_spacing.y = 0.0;
     crate::folder_access_ui::onboarding(app, ui);
-    let history = cpu_cores::history(ui.ctx());
+    // The cores card follows the moment shown: from the recorded series while rewound.
+    let history = crate::rewind::core_history(app, ui.ctx());
     let cards = tiles::overview_cards(app, &history);
     if let Some(dest) = fit::metric_row(ui, &cards, tile_height(tier)) {
         app.go(dest);
@@ -59,3 +59,7 @@ pub(super) fn processes_of(app: &SweepLoomApp) -> &[sweeploom_core::ProcessSnaps
         .map(|item| item.processes.as_slice())
         .unwrap_or(&[])
 }
+
+#[cfg(test)]
+#[path = "rewind_views_tests.rs"]
+mod rewind_views_tests;

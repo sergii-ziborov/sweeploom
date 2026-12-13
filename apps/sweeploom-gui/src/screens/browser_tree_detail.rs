@@ -28,8 +28,14 @@ fn draw_stop(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui, rows: &[TreeRow]
         return;
     }
     if !app.browser.confirm_helpers {
-        if pointer(ui.button(format!("Stop {} helper tree(s)…", chosen.len()))).clicked() {
-            app.browser.confirm_helpers = true;
+        let mut button = pointer(ui.button(format!("Stop {} helper tree(s)…", chosen.len())));
+        if app.rewind.is_rewound() {
+            button = button.on_hover_text(
+                "Acts on the process as it is now. SweepLoom goes back to live first.",
+            );
+        }
+        if button.clicked() {
+            ask(app);
         }
         return;
     }
@@ -42,6 +48,13 @@ fn draw_stop(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui, rows: &[TreeRow]
             stop_helpers(app, &chosen);
         }
     });
+}
+
+/// Open the question. It is asked against what runs now, so a rewound click
+/// goes back to live first.
+pub(super) fn ask(app: &mut SweepLoomApp) {
+    crate::rewind::resume(app);
+    app.browser.confirm_helpers = true;
 }
 
 fn stop_helpers(app: &mut SweepLoomApp, ids: &[SessionId]) {

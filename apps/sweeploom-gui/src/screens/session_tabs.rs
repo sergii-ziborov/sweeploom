@@ -65,6 +65,14 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSess
         widgets::caption(ui, support.reason);
         return;
     }
+    if app.rewind.is_rewound() {
+        // Titles are read from the desktop as it is now, and pids of a past moment may be reused.
+        widgets::caption(
+            ui,
+            "Window and tab titles are not recorded. Back to live to read them.",
+        );
+        return;
+    }
     let browser = session.kind == SessionKind::Browser;
     let request = request(app, session);
     app.inspect.titles.want(ui.ctx(), request);

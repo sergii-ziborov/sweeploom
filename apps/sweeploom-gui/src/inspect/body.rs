@@ -93,6 +93,10 @@ fn overview(
                 }
                 return;
             }
+            if state == State::Absent {
+                super::rewind_view::draw_absent(ui, app, open, actions);
+                return;
+            }
             gone_banner(ui, state);
             if let Some(session) = &last {
                 crate::screens::draw_session_frozen(ui, session);
@@ -101,7 +105,11 @@ fn overview(
         return;
     }
     let Some(process) = scope::shown_process(open, app) else {
-        ended_overview(ui, app, open);
+        if state == State::Absent {
+            super::rewind_view::draw_absent(ui, app, open, actions);
+        } else {
+            ended_overview(ui, app, open);
+        }
         return;
     };
     let pv = view::process_view(app, open, process, state);
@@ -158,5 +166,5 @@ fn ended_overview(ui: &mut egui::Ui, app: &SweepLoomApp, open: &Open) {
     let (cpu, ram) = scope::target(open)
         .map(|key| view::traces(app, key))
         .unwrap_or_default();
-    ghost::draw_body(ui, ghost, &cpu, &ram);
+    ghost::draw_body(ui, ghost, (&cpu, &ram), crate::rewind::view_now(app));
 }

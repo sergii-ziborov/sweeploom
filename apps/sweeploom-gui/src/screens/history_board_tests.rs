@@ -87,6 +87,7 @@ fn ensure_at(
         sessions,
         sort,
         expanded,
+        tails: None,
     });
 }
 

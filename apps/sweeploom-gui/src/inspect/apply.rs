@@ -36,7 +36,12 @@ pub(super) fn run(
                 }
             }
             Action::RefreshDisk => app.inspect.disk.refresh(),
-            Action::ConfirmStop(on) => open.confirm_stop = on,
+            Action::ConfirmStop(on) => {
+                // Stopping acts on now: a rewound click goes back to live and looks again.
+                open.confirm_stop = on && super::rewind_view::confirm_stop(app, open);
+            }
+            Action::Seek(at) => crate::rewind::seek(app, at),
+            Action::BackToLive => crate::rewind::resume(app),
             Action::Copy(text) => ctx.copy_text(text),
             Action::OpenPath(path) => {
                 app.reveal_paths(&[path]);

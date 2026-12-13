@@ -16,6 +16,9 @@ const FILES: &[&str] = &[
     "screens/settings_panes.rs",
     "watch/ui_report.rs",
     "chrome.rs",
+    // R3a: D10, D11 (the Inspector's jobs and its rewound state).
+    "inspect/disk.rs",
+    "inspect/rewind_view.rs",
 ];
 
 fn mentions(line: &str, field: &str) -> bool {

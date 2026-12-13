@@ -16,6 +16,17 @@ pub fn controls(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             .size(13.0)
             .color(crate::theme::muted(ui)),
     );
+    if app.rewind.is_rewound() {
+        // Plans are made against live sessions: a past moment cannot be planned.
+        wrap_before(ui, 160.0);
+        if widgets::link_chip(ui, "Back to live to plan")
+            .on_hover_text("Plans are made against what runs now.")
+            .clicked()
+        {
+            crate::rewind::resume(app);
+        }
+        ui.disable();
+    }
     wrap_before(ui, 215.0);
     if widgets::input_group(
         ui,
@@ -118,12 +129,30 @@ fn is_session_message(text: &str) -> bool {
         || text.starts_with("Enter a size")
 }
 
+fn lock_id() -> egui::Id {
+    egui::Id::new("session-plan-locked")
+}
+
+/// While the timeline shows a past moment the row checkboxes cannot plan.
+pub fn lock(ctx: &egui::Context, locked: bool) {
+    ctx.data_mut(|data| data.insert_temp(lock_id(), locked));
+}
+
+fn locked(ui: &egui::Ui) -> bool {
+    ui.data(|data| data.get_temp::<bool>(lock_id()))
+        .unwrap_or(false)
+}
+
 /// Checkbox for one session row. System-critical stays disabled.
 pub fn checkbox(ui: &mut egui::Ui, session: &LiveSession, planned: &mut HashSet<ProcessKey>) {
     let mut on = session_planned(session, planned);
-    let enabled = !session.safety.terminate_disabled;
-    if widgets::check_enabled(ui, &mut on, enabled).changed() {
+    let enabled = !session.safety.terminate_disabled && !locked(ui);
+    let response = widgets::check_enabled(ui, &mut on, enabled);
+    if response.changed() {
         set_planned(session, planned, on);
+    }
+    if locked(ui) {
+        response.on_hover_text("Back to live to plan");
     }
 }
 
@@ -141,15 +170,20 @@ pub fn checkbox_group(
     let mut on = members
         .iter()
         .all(|session| session_planned(session, planned));
-    let enabled = members
-        .iter()
-        .any(|session| !session.safety.terminate_disabled);
-    if widgets::check_enabled(ui, &mut on, enabled).changed() {
+    let enabled = !locked(ui)
+        && members
+            .iter()
+            .any(|session| !session.safety.terminate_disabled);
+    let response = widgets::check_enabled(ui, &mut on, enabled);
+    if response.changed() {
         for session in members {
             if !session.safety.terminate_disabled {
                 set_planned(session, planned, on);
             }
         }
+    }
+    if locked(ui) {
+        response.on_hover_text("Back to live to plan");
     }
 }
 
@@ -172,6 +206,8 @@ fn set_planned(session: &LiveSession, planned: &mut HashSet<ProcessKey>, on: boo
 fn draw_confirm(app: &mut SweepLoomApp, ui: &mut egui::Ui, planned: &[LiveSession]) {
     if !app.confirm_planned {
         if widgets::danger_button(ui, "Terminate planned…", true).clicked() {
+            // Confirm against what runs now, not against the moment shown.
+            crate::rewind::resume(app);
             app.confirm_planned = true;
             app.confirm_terminate = false;
         }

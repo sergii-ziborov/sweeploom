@@ -101,9 +101,18 @@ fn paint_members(
         groups: &groups,
         all: index.all(),
         reserve,
+        locked: app.rewind.is_rewound(),
     };
     table::draw(ui, &input, (!browser).then_some(selected), clicked);
     !browser
+}
+
+/// Open the question. It is asked against what runs now, so a rewound click
+/// goes back to live first.
+pub(super) fn ask(app: &mut SweepLoomApp) {
+    crate::rewind::resume(app);
+    app.confirm_helpers = true;
+    app.confirm_terminate = false;
 }
 
 fn draw_stop(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
@@ -118,9 +127,14 @@ fn draw_stop(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
         return;
     }
     if !app.confirm_helpers {
-        if crate::widgets::danger_button(ui, "Stop selected processes\u{2026}", true).clicked() {
-            app.confirm_helpers = true;
-            app.confirm_terminate = false;
+        let mut button = crate::widgets::danger_button(ui, "Stop selected processes\u{2026}", true);
+        if app.rewind.is_rewound() {
+            button = button.on_hover_text(
+                "Acts on the process as it is now. SweepLoom goes back to live first.",
+            );
+        }
+        if button.clicked() {
+            ask(app);
         }
         return;
     }

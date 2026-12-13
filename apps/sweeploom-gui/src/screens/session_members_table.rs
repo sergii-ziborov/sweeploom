@@ -24,6 +24,8 @@ pub(super) struct Input<'a> {
     pub all: &'a [ProcessSnapshot],
     /// Space under the table that the caller keeps for itself.
     pub reserve: f32,
+    /// A past moment is shown: the helper checkboxes cannot select.
+    pub locked: bool,
 }
 
 fn sort_id() -> egui::Id {
@@ -150,8 +152,11 @@ fn fill_row(
         row.col(|ui| {
             let blocked = process.safety_class == ProcessSafetyClass::SystemCritical;
             let mut on = selected.contains(&process.key);
-            let response = widgets::check_enabled(ui, &mut on, !blocked);
+            let response = widgets::check_enabled(ui, &mut on, !blocked && !input.locked);
             box_rect = Some(response.rect);
+            if input.locked {
+                response.clone().on_hover_text("Back to live to select");
+            }
             if response.changed() {
                 if on {
                     selected.insert(process.key);

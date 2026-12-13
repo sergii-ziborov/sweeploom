@@ -36,6 +36,7 @@ mod keys;
 mod modal;
 mod overview_process;
 mod parts;
+mod rewind_view;
 mod scope;
 mod view;
 
@@ -49,6 +50,8 @@ mod disk_tree_tests;
 mod render_disk_tests;
 #[cfg(test)]
 mod render_tests;
+#[cfg(test)]
+mod rewind_tests;
 #[cfg(test)]
 mod tests;
 

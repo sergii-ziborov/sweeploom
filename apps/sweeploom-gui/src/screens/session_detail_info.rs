@@ -18,6 +18,7 @@ pub(super) fn draw_identity(
     session: &LiveSession,
     index: &ProcessIndex<'_>,
 ) {
+    // The sample on screen: the moment shown while rewound. Now only before the first sample.
     let now = app
         .snapshot
         .as_ref()

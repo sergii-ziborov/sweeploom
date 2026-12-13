@@ -11,22 +11,28 @@ use super::view::Trace;
 use crate::theme::{self, Tone};
 use crate::widgets;
 
-/// Time since `ended`, for the banner and the header subtitle.
-pub(super) fn ended_ago(ghost: &Ghost) -> Option<Duration> {
-    SystemTime::now().duration_since(ghost.ended?).ok()
+/// Time from `ended` to `now` (the time views format ages against), for the
+/// banner and the header subtitle.
+pub(super) fn ended_ago(ghost: &Ghost, now: SystemTime) -> Option<Duration> {
+    now.duration_since(ghost.ended?).ok()
 }
 
 /// "Ended 12 min ago", or "No longer running" when the end time is unknown.
-pub(super) fn ended_text(ghost: &Ghost) -> String {
-    ended_ago(ghost).map_or_else(
+pub(super) fn ended_text(ghost: &Ghost, now: SystemTime) -> String {
+    ended_ago(ghost, now).map_or_else(
         || "No longer running".to_owned(),
         |since| format!("Ended {} ago", facts::age(since)),
     )
 }
 
 /// Banner and facts. `cpu` and `ram` come from history when the key is still there.
-pub(super) fn draw_body(ui: &mut egui::Ui, ghost: &Ghost, cpu: &Trace, ram: &Trace) {
-    parts::banner(ui, Tone::Caution, &ended_text(ghost));
+pub(super) fn draw_body(
+    ui: &mut egui::Ui,
+    ghost: &Ghost,
+    (cpu, ram): (&Trace, &Trace),
+    now: SystemTime,
+) {
+    parts::banner(ui, Tone::Caution, &ended_text(ghost, now));
     ui.add_space(theme::MD);
     if cpu.values.len() >= 2 && ram.values.len() >= 2 {
         ui.columns(2, |columns| {
@@ -36,7 +42,7 @@ pub(super) fn draw_body(ui: &mut egui::Ui, ghost: &Ghost, cpu: &Trace, ram: &Tra
         });
         ui.add_space(theme::MD);
     }
-    let started = SystemTime::now().duration_since(ghost.started).map_or_else(
+    let started = now.duration_since(ghost.started).map_or_else(
         |_| "Unknown".to_owned(),
         |since| format!("{} ago", facts::age(since)),
     );
