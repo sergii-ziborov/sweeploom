@@ -36,6 +36,11 @@ fn cache_id() -> egui::Id {
     egui::Id::new("sweeploom-network-rows")
 }
 
+/// Narrowest table that still shows the Down and Up columns.
+const BYTES_MIN_WIDTH: f32 = 760.0;
+/// Width from which the columns start at their roomy widths.
+const WIDE: f32 = 900.0;
+
 /// Draw the process table over the whole page. Returns the process a click or
 /// Enter asked to open. `keys` turns the arrow keys on.
 pub(super) fn draw(
@@ -47,6 +52,8 @@ pub(super) fn draw(
     keys: bool,
 ) -> Option<ProcessKey> {
     let order = order(rows, *sort);
+    // Down and Up need room: the smallest window shows the identifying columns only.
+    let bytes = bytes && ui.available_width() >= BYTES_MIN_WIDTH;
     let mut opened = None;
     let scroll_to = if keys {
         keyboard(ui, rows, &order, picked, &mut opened)
@@ -55,7 +62,14 @@ pub(super) fn draw(
     };
     widgets::fit::trailing(ui, 0.0, |ui, height| {
         ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
-        let mut table = columns(widgets::table(ui, "network-grid-v4"), bytes, height)
+        // Column widths are remembered per table id: a wide and a narrow window each keep their own.
+        let wide = ui.available_width() >= WIDE;
+        let id = if wide {
+            "network-grid-v4"
+        } else {
+            "network-grid-v4-narrow"
+        };
+        let mut table = columns(widgets::table(ui, id), bytes, height, wide)
             .striped(true)
             .resizable(true)
             .sense(egui::Sense::click())
@@ -119,24 +133,33 @@ fn columns(
     table: egui_extras::TableBuilder<'_>,
     bytes: bool,
     height: f32,
+    wide: bool,
 ) -> egui_extras::TableBuilder<'_> {
+    // Initial widths do not shrink with the window, so a narrow table starts small:
+    // with the 8-point gaps they leave the remainder column about 160 at 620 points.
+    let [name, from, listen, cpu, memory] = if wide {
+        [220.0, 200.0, 108.0, 72.0, 132.0]
+    } else {
+        [130.0, 90.0, 66.0, 54.0, 80.0]
+    };
     let table = table
         .min_scrolled_height(height)
         .max_scroll_height(height)
-        .column(Column::initial(220.0).at_least(170.0).clip(true))
-        .column(Column::remainder().at_least(260.0).clip(true))
-        .column(Column::initial(200.0).at_least(120.0).clip(true))
-        .column(Column::initial(108.0).at_least(72.0).clip(true));
+        .column(Column::initial(name).at_least(120.0).clip(true))
+        .column(Column::remainder().at_least(130.0).clip(true))
+        .column(Column::initial(from).at_least(90.0).clip(true))
+        .column(Column::initial(listen).at_least(56.0).clip(true));
     let table = if bytes {
         table
-            .column(Column::exact(92.0).clip(true))
-            .column(Column::exact(92.0).clip(true))
+            .column(Column::initial(92.0).at_least(70.0).clip(true))
+            .column(Column::initial(92.0).at_least(70.0).clip(true))
     } else {
         table
     };
+    // Every column shrinks to its least at the smallest window (620 points).
     table
-        .column(Column::exact(72.0).clip(true))
-        .column(Column::exact(132.0).clip(true))
+        .column(Column::initial(cpu).at_least(50.0).clip(true))
+        .column(Column::initial(memory).at_least(76.0).clip(true))
 }
 
 fn order(rows: &[Row], sort: Sort) -> Vec<usize> {

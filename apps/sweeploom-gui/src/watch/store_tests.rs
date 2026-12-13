@@ -149,3 +149,35 @@ fn saves_are_debounced_to_thirty_seconds() {
     assert!(store.due(later));
     let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
 }
+
+#[test]
+fn origins_polls_and_decoded_commands_survive_a_round_trip() {
+    let mut book = Book::default();
+    for alert in crate::watch::demo_agents::alerts(None) {
+        book.keys.insert(alert.id, format!("key-{:?}", alert.id));
+        book.alerts.push(alert);
+    }
+    let mut file = StoredFile {
+        version: VERSION,
+        ..StoredFile::default()
+    };
+    book_out(&book, &mut file);
+    let text = serde_json::to_string(&file).expect("json");
+    let mut back: StoredFile = serde_json::from_str(&text).expect("parse");
+    let mut again = Book::default();
+    assert_eq!(book_in(&mut back, &mut again), 0);
+    assert_eq!(again.alerts.len(), book.alerts.len());
+    for alert in &book.alerts {
+        let twin = (again.alerts.iter())
+            .find(|other| {
+                let pid = |a: &Alert| a.card.as_ref().map(|card| card.pid);
+                other.title == alert.title && pid(other) == pid(alert)
+            })
+            .expect("kept");
+        assert_eq!(twin.origin, alert.origin, "{}", alert.title);
+        assert_eq!(twin.poll, alert.poll, "{}", alert.title);
+        assert_eq!(twin.severity, alert.severity, "{}", alert.title);
+    }
+    let decoded = (again.alerts.iter()).find_map(|a| a.card.as_ref()?.decoded.clone());
+    assert!(decoded.is_some_and(|text| text.contains("mcp.mjs")));
+}

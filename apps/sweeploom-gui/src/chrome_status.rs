@@ -6,16 +6,32 @@ use super::paint;
 use crate::app::SweepLoomApp;
 use crate::theme;
 /// Width of the widest status pill, so the strip never reflows when the status changes.
-pub(super) fn pill_max(ui: &egui::Ui) -> f32 {
+///
+/// The Paused text is reserved only while rewound, so the strip is unchanged while live.
+pub(super) fn pill_max(ui: &egui::Ui, rewound: bool) -> f32 {
     let galley = ui.painter().layout_no_wrap(
         "Observation gap".to_owned(),
         egui::FontId::proportional(12.5),
         Color32::WHITE,
     );
-    galley.size().x + 34.0
+    let widest = galley.size().x + 34.0;
+    if rewound {
+        widest.max(super::status_paused::pill_reserve(ui))
+    } else {
+        widest
+    }
 }
 
-pub(super) fn header_status(ui: &mut egui::Ui, app: &SweepLoomApp) {
+/// Draw the pill. True when it was clicked while Paused: back to live.
+pub(super) fn header_status(ui: &mut egui::Ui, app: &SweepLoomApp) -> bool {
+    if let Some(pill) = crate::rewind::pill(app) {
+        return super::status_paused::show(ui, app, &pill);
+    }
+    live_status(ui, app);
+    false
+}
+
+fn live_status(ui: &mut egui::Ui, app: &SweepLoomApp) {
     let dark = ui.visuals().dark_mode;
     let (text, color, busy) = if app.apply_rx.is_some() {
         (

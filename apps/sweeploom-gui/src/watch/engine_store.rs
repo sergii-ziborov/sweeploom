@@ -71,6 +71,7 @@ impl Watch {
     #[cfg(test)]
     pub(crate) fn for_tests(runner: Runner, reader: fn() -> Reading) -> Self {
         let mut watch = Self::build(Places::demo(), runner, true, reader);
+        watch.mem.sigs = super::super::sigs::Sigs::new(super::super::sigs::fake, true);
         watch.names = |_| NameSource::Address;
         watch.self_pid = u32::MAX;
         watch

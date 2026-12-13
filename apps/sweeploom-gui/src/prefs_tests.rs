@@ -18,11 +18,19 @@ fn round_trip_json() {
         tray_meter: true,
         watch_live: false,
         watch_background: true,
+        watch_agents: AgentMode::Quiet,
+        rewind: crate::prefs_rewind::RewindPrefs {
+            window: crate::prefs_rewind::RewindWindow::Min30,
+            tray: crate::prefs_rewind::TrayMode::Clear,
+            ..Default::default()
+        },
         ..Prefs::default()
     };
     prefs.save(&path);
     let loaded = Prefs::load(&path);
     let _ = fs::remove_dir_all(&root);
+    assert_eq!(loaded.rewind, prefs.rewind);
+    assert_eq!(loaded.watch_agents, AgentMode::Quiet);
     assert_eq!(loaded.theme, ThemeMode::Light);
     assert!((loaded.ui_scale - 1.15).abs() < f32::EPSILON);
     assert!(!loaded.tray_enabled);
@@ -46,6 +54,11 @@ fn old_file_without_quick_fill_keys_still_loads() {
     assert_eq!(prefs.tray_meter, cfg!(target_os = "macos"));
     assert!(prefs.watch_live, "Watch is on unless the user turns it off");
     assert!(!prefs.watch_background);
+    assert_eq!(
+        prefs.watch_agents,
+        AgentMode::Group,
+        "agent activity is grouped"
+    );
 }
 
 #[test]

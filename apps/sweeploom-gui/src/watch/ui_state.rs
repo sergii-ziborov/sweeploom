@@ -1,9 +1,10 @@
 //! State the Watch screen keeps between frames: filters, open panes, toasts.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use sweeploom_core::ProcessKey;
+use sweeploom_core::{ProcessKey, SessionId};
 
 use super::Alert;
 use super::types::{AlertId, Family, Severity};
@@ -17,7 +18,9 @@ pub(super) enum Act {
     /// Open the process in the Inspector.
     Inspect(ProcessKey),
     /// Network › Flows with this filter.
-    Connections(String),
+    ///
+    /// The flag turns on Show listeners: the alert is about a listening socket.
+    Connections(String, bool),
     /// Show this file in the file manager.
     Reveal(PathBuf),
     /// Copy this text.
@@ -34,6 +37,10 @@ pub(super) enum Act {
     Back,
     /// Go to the Rules tab.
     Rules,
+    /// Open an agent session in the Inspector.
+    Session(SessionId),
+    /// Open or close a group of the list, by its key.
+    Toggle(String),
 }
 
 /// Which severities the list shows.
@@ -81,6 +88,8 @@ pub(crate) struct UiState {
     pub detail: bool,
     /// The selected row is scrolled into view once.
     pub reveal: bool,
+    /// Groups of the list the user opened (agent sessions, known-app polls).
+    pub open_groups: HashSet<String>,
     /// The catalog row open in the Rules detail.
     pub rule: Option<&'static str>,
     /// Narrow Rules: the detail replaces the table while this is set.

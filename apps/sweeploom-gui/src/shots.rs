@@ -103,9 +103,12 @@ pub fn header_cap(ctx: &egui::Context) -> Option<f32> {
 fn prepare(tour: &mut Tour, ctx: &egui::Context, app: &mut SweepLoomApp) -> bool {
     let spec = &tour.specs[tour.shots[tour.index].spec];
     app.inspect.close();
+    app.net.ui.node = None;
     app.disk_actions.close();
     let size = spec.size.unwrap_or(SIZE);
     if size != tour.size {
+        // A zoomed window ignores a new size.
+        ctx.send_viewport_cmd(ViewportCommand::Maximized(false));
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
         tour.size = size;
     }
@@ -130,6 +133,7 @@ pub fn drive(ctx: &egui::Context, app: &mut SweepLoomApp) {
     let slot = guard.get_or_insert_with(|| {
         let tour = start(app);
         if tour.is_some() {
+            ctx.send_viewport_cmd(ViewportCommand::Maximized(false));
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(SIZE));
         }
         tour
@@ -158,6 +162,7 @@ pub fn drive(ctx: &egui::Context, app: &mut SweepLoomApp) {
         list::seed_net(app, &mut tour.picks, false);
         tour.fake_applied = true;
     }
+    list::overlay_fake(app, &tour.picks);
     if tour.since > Instant::now() {
         return;
     }

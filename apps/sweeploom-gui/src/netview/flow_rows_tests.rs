@@ -15,6 +15,7 @@ fn query() -> Query {
         filter: String::new(),
         loopback: true,
         closed: true,
+        listeners: true,
         sort: FlowSort::default(),
     }
 }

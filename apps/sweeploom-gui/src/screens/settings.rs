@@ -17,6 +17,8 @@ mod fill;
 mod marks;
 #[path = "settings_panes.rs"]
 mod panes;
+#[path = "settings_timeline.rs"]
+mod timeline;
 
 /// Widest the column grows.
 const MAX_WIDTH: f32 = 720.0;
@@ -34,6 +36,7 @@ pub fn ui_settings(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 SettingsView::Appearance => {
                     panes::appearance(app, ui, tier);
                     panes::power(app, ui, tier);
+                    timeline::pane(app, ui, tier);
                 }
                 SettingsView::Background => {
                     crate::folder_access_ui::settings(app, ui);

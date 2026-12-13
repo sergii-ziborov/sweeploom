@@ -38,7 +38,7 @@ pub fn ui_network(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         NetView::Processes => processes(app, ui),
         NetView::Flows => crate::netview::ui_flows(app, ui),
         NetView::Map => crate::netview::ui_map(app, ui),
-        NetView::Listening => crate::netview::ui_listening(app, ui),
+        NetView::Ports => crate::netview::ui_ports(app, ui),
     }
 }
 
@@ -47,22 +47,28 @@ fn processes(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let (bytes, rows) = match prepare(ui, app) {
         Ok(ready) => ready,
         Err(text) => {
-            ui.spinner();
-            ui.label(text);
+            ui.horizontal(|ui| {
+                ui.spinner();
+                widgets::caption(ui, text);
+            });
             return;
         }
     };
     widgets::caption(
         ui,
         if bytes {
-            "Down and Up are bytes observed since SweepLoom started watching. A hostname or the network name replaces a bare address."
+            "Down and Up are bytes observed since SweepLoom started watching. Click a row to open its process."
         } else {
-            "A hostname or the network name replaces a bare address. Byte totals are not available here."
+            "Byte totals are not available here. Click a row to open its process."
         },
     );
     if rows.is_empty() {
         remember(ui, None);
-        ui.label("No listening ports or open connections in the latest sample.");
+        ui.add_space(8.0);
+        widgets::caption(
+            ui,
+            "No listening ports or open connections in the latest sample.",
+        );
         return;
     }
     let mut sort = sort_of(ui);

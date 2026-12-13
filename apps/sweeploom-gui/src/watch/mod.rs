@@ -17,31 +17,41 @@ mod catalog;
 mod catalog_w2;
 mod cmdline;
 mod connlog;
+mod decode;
 mod engine;
 mod files_job;
 mod finding;
 mod hooks;
+mod lineage;
 mod memory;
+mod origin;
 mod persist;
 mod places;
 mod procs;
 mod queries;
+mod queries_listen;
 mod readers;
 mod redact;
+mod rewind_feed;
 mod rules;
 mod rules_app;
 mod rules_file;
 mod rules_net;
 mod rules_rate;
+mod sigs;
 mod store;
 mod types;
 mod ui_act;
 mod ui_alerts;
+mod ui_alerts_at;
 mod ui_detail;
+mod ui_groups;
 mod ui_list;
+mod ui_origin;
 mod ui_parts;
 mod ui_report;
 mod ui_rules;
+mod ui_rules_agents;
 mod ui_rules_table;
 mod ui_rules_text;
 mod ui_state;
@@ -53,9 +63,13 @@ mod wifi;
 #[cfg(debug_assertions)]
 pub(crate) mod demo;
 #[cfg(debug_assertions)]
+pub(crate) mod demo_agents;
+#[cfg(debug_assertions)]
 pub(crate) mod demo_w2;
 #[cfg(test)]
 mod fixtures;
+#[cfg(test)]
+mod rewind_ui_tests;
 #[cfg(test)]
 mod rules_tests;
 #[cfg(test)]
@@ -65,7 +79,7 @@ mod ui_tests;
 #[allow(unused_imports)]
 pub(crate) use catalog::{Needs, RULES, Rule, by_id};
 pub(crate) use engine::Watch;
-pub(crate) use hooks::{open_alert, pick_tab, sidebar_badge, toast, top_tabs, ui};
+pub(crate) use hooks::{open_alert, open_rule, pick_tab, sidebar_badge, toast, top_tabs, ui};
 // S places the Settings row.
 #[allow(unused_imports)]
 pub(crate) use hooks::settings_row;

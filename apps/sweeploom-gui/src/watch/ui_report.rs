@@ -108,11 +108,25 @@ pub(super) fn report(alert: &Alert, home: &Path, now: SystemTime) -> String {
             ui_parts::age(now, alert.last_seen)
         ),
     ];
+    if let Some(origin) = &alert.origin {
+        out.push(String::new());
+        out.push(format!("Who started it: {}", origin.chip(home)));
+        out.push(format!("  {}", origin.verdict()));
+        for link in origin.chain.iter().rev() {
+            let gone = if link.alive { "" } else { ", exited" };
+            let label = link.trust.label();
+            out.push(format!("  {} (pid {}): {label}{gone}", link.name, link.pid));
+        }
+    }
     if let Some(card) = card_of(alert) {
         out.push(String::new());
         out.push("Process at the time".to_owned());
         for (label, value) in card_rows(card, home, now) {
             out.push(format!("  {label}: {}", redact::text(&value)));
+        }
+        if let Some(decoded) = &card.decoded {
+            out.push("  Decoded -EncodedCommand (text only, never run):".to_owned());
+            out.extend(decoded.lines().map(|line| format!("    {line}")));
         }
     }
     out.push(String::new());
@@ -159,7 +173,7 @@ pub(super) fn coverage(app: &SweepLoomApp) -> String {
     }
     let secs = Watch::interval(&app.prefs).as_secs();
     let procs = if app.watch.fake {
-        app.snapshot.as_ref().map_or(0, |s| s.processes.len())
+        (crate::rewind::live(app).snapshot).map_or(0, |s| s.processes.len())
     } else {
         app.watch.process_count()
     };

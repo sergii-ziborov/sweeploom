@@ -59,7 +59,7 @@ fn network() -> TabWidths {
             ("Processes", count),
             ("Flows", count),
             ("Map", None),
-            ("Listening", count),
+            ("Ports", count),
         ],
         0,
     )
@@ -79,7 +79,8 @@ fn modes_follow_the_window_width_table() {
             880.0,
             Fit::IconsOnly,
             Fit::SelectedBadge,
-            Fit::SelectedBadge,
+            // "Ports" is shorter than the old "Listening" tab.
+            Fit::Full,
         ),
     ];
     for (window, cleanup_mode, sessions_mode, network_mode) in rows {

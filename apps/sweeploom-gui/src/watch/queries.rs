@@ -14,8 +14,11 @@ use crate::prefs::Prefs;
 /// Briefs per query.
 const BRIEFS_MAX: usize = 8;
 
+/// An alert that marks its app, process or connection: open, and not Info.
+/// Info is a trusted agent session's own activity; it is listed on the Watch
+/// screen (per the agent setting) but never raises a marker or a header chip.
 fn open(alert: &Alert) -> bool {
-    matches!(alert.state, AlertState::New | AlertState::Seen)
+    matches!(alert.state, AlertState::New | AlertState::Seen) && alert.severity > Severity::Info
 }
 
 /// A network alert of `owner` that is about this connection. An alert with a

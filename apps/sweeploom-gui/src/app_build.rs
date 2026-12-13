@@ -109,6 +109,7 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         ai_offers: None,
         ai_listing: false,
         quick_fill: crate::quick_fill::QuickFill::new(&b.prefs),
+        rewind: crate::rewind::Rewind::new(&b.prefs.rewind),
         prefs: b.prefs,
         folder_access: b.folder_access,
         hidden: false,
@@ -127,12 +128,12 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         net: Default::default(),
     }
 }
-/// Last scanned root, else the default root.
 fn initial_root(
     saved: Option<&SavedScan>,
     locations: &UserLocations,
     access: &crate::folder_access::FolderAccess,
 ) -> String {
+    // Last scanned root, else the default root.
     saved.map_or_else(
         || default_root(locations, access),
         |saved| saved.report.root.display().to_string(),
@@ -187,6 +188,7 @@ pub(crate) fn for_tests() -> SweepLoomApp {
     app.vitals = crate::vitals::Vitals::for_tests();
     app.drives = crate::drives::Drives::inert();
     app.vault = crate::screens::VaultScreen::for_tests();
+    app.rewind = crate::rewind::Rewind::inert();
     app
 }
 

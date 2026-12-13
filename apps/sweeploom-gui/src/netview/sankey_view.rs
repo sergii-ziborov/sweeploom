@@ -99,6 +99,10 @@ pub(crate) fn show(
     }
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let scene = cached_scene(ui, ctx, id, rect, bytes, loopback, paused);
+    #[cfg(test)]
+    ui.data_mut(|data| {
+        data.insert_temp(egui::Id::new(("sankey-last-scene", id)), Arc::clone(&scene));
+    });
     if scene.model.nodes.is_empty() {
         let text = empty_text(ctx, bytes);
         ui.painter().text(
@@ -147,6 +151,8 @@ fn cached_scene(
     loopback: bool,
     paused: bool,
 ) -> Arc<Scene> {
+    // A past moment never freezes: every moment is rebuilt.
+    let paused = ctx.local_pause(paused);
     let key = SceneKey {
         epoch: ctx.history.epoch,
         scope: ctx.scope_hash,

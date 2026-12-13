@@ -144,6 +144,7 @@ pub struct SweepLoomApp {
     pub(crate) tray_parts: crate::app_tray_parts::TrayParts,
     /// The main window's HWND (Windows), set on the first frame.
     pub(crate) main_hwnd: Option<isize>,
+    pub(crate) rewind: crate::rewind::Rewind,
 }
 
 impl SweepLoomApp {
@@ -197,6 +198,7 @@ impl eframe::App for SweepLoomApp {
         if self.prefs.vault.vault_lock_on_quit {
             self.vault.lock_now(crate::screens::LockReason::Quit);
         }
+        self.rewind.stop();
     }
 
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
@@ -209,8 +211,10 @@ impl eframe::App for SweepLoomApp {
             self.start_hidden = false;
             self.enter_background(ctx);
         }
-        self.handle_tray(ctx);
+        crate::rewind::subscribe_power(self);
         self.drives.frame(ctx, &self.prefs);
+        crate::rewind::poll_power(self);
+        self.handle_tray(ctx);
         let signals = self.drives.take_vault_events();
         self.vault.tick(ctx, &self.prefs, signals);
         // Before the hidden early return: the hotkey works with the window hidden.
@@ -226,6 +230,7 @@ impl eframe::App for SweepLoomApp {
         self.refresh_live(ctx);
         crate::disks::tick(self, ctx);
         crate::app_metrics::tick(self, ctx);
+        crate::rewind::frame(self, ctx);
         let focused = ctx.input(|input| input.viewport().focused.unwrap_or(true));
         self.watch.tick(
             Some(ctx),

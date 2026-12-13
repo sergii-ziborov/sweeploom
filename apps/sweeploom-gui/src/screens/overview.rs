@@ -9,7 +9,6 @@ use crate::app::SweepLoomApp;
 use crate::nav::{Dest, Nav};
 use crate::theme;
 use crate::vitals::{Focus, Tab, Vital};
-use crate::widgets::cpu_cores;
 use crate::widgets::fit::{self, Tier};
 
 #[path = "overview_board.rs"]
@@ -47,7 +46,7 @@ pub fn ui_overview(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     // Blocks are separated by explicit gaps, not by the theme's 8 px spacing.
     ui.spacing_mut().item_spacing.y = 0.0;
     crate::folder_access_ui::onboarding(app, ui);
-    let history = cpu_cores::history(ui.ctx());
+    let history = crate::rewind::core_history(app, ui.ctx());
     let (cards, picks): (Vec<_>, Vec<_>) = tiles::overview_cards(app, &history).into_iter().unzip();
     // metric_row (frozen M0) has no caller since tiles open modals; keep it referenced.
     let _ = fit::metric_row;
@@ -87,3 +86,7 @@ pub(super) fn processes_of(app: &SweepLoomApp) -> &[sweeploom_core::ProcessSnaps
         .map(|item| item.processes.as_slice())
         .unwrap_or(&[])
 }
+
+#[cfg(test)]
+#[path = "rewind_views_tests.rs"]
+mod rewind_views_tests;

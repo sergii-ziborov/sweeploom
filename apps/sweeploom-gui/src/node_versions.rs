@@ -17,6 +17,8 @@ pub(crate) struct NodeVersions {
     worker: Option<Receiver<Versions>>,
     revision: u64,
     scanned_at: Option<SystemTime>,
+    /// Set while the timeline shows a past moment: nothing is queried for it.
+    pub(crate) hold: bool,
 }
 
 impl NodeVersions {
@@ -26,12 +28,22 @@ impl NodeVersions {
         self.revision
     }
 
+    /// True once a query was started or an executable was tried.
+    #[cfg(test)]
+    pub(crate) fn started(&self) -> bool {
+        self.worker.is_some() || !self.attempted.is_empty()
+    }
+
     pub(crate) fn poll(
         &mut self,
         processes: &[ProcessSnapshot],
         captured_at: SystemTime,
         ctx: &eframe::egui::Context,
     ) {
+        // A past moment is not a reason to run `node --version` (D8).
+        if self.hold {
+            return;
+        }
         if let Some(rx) = &self.worker {
             if let Ok(values) = rx.try_recv() {
                 let mut added = false;

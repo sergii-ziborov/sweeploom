@@ -15,6 +15,18 @@ pub(crate) fn age(span: Duration) -> String {
     }
 }
 
+/// How long ago, for a narrow column: `now`, `4 s`, `2 m`, `1 h`.
+#[must_use]
+pub(crate) fn relative(span: Duration) -> String {
+    let secs = span.as_secs();
+    match secs {
+        0..=1 => "now".to_owned(),
+        2..60 => format!("{secs} s"),
+        60..3600 => format!("{} m", secs / 60),
+        _ => format!("{} h", secs / 3600),
+    }
+}
+
 /// Time since `from`, never negative.
 #[must_use]
 pub(crate) fn since(from: SystemTime, now: SystemTime) -> Duration {
@@ -76,6 +88,11 @@ mod tests {
         assert_eq!(age(Duration::from_secs(12)), "12 s");
         assert_eq!(age(Duration::from_secs(185)), "3 m");
         assert_eq!(age(Duration::from_secs(3900)), "1 h 05 m");
+        assert_eq!(relative(Duration::from_secs(0)), "now");
+        assert_eq!(relative(Duration::from_secs(1)), "now");
+        assert_eq!(relative(Duration::from_secs(4)), "4 s");
+        assert_eq!(relative(Duration::from_secs(125)), "2 m");
+        assert_eq!(relative(Duration::from_secs(3900)), "1 h");
         assert_eq!(offset(Duration::from_secs(72)), "1:12");
         assert_eq!(offset(Duration::from_secs(3723)), "1:02:03");
         assert_eq!(percent(38.0, 100.0), "38 %");

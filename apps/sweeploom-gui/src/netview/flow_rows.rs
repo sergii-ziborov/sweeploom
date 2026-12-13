@@ -10,12 +10,15 @@ use super::ctx::NetCtx;
 use super::domain;
 use super::flow_filter::Needles;
 use super::flow_history::{FlowKey, FlowRecord};
+use super::flow_last::{self, Last};
 use super::flow_tint::state_label;
+use super::service_names;
 
 /// A sortable column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum FlowCol {
-    No,
+    /// When the connection last showed life; newest first by default.
+    Last,
     First,
     Process,
     Proto,
@@ -42,8 +45,8 @@ pub(crate) struct FlowSort {
 impl Default for FlowSort {
     fn default() -> Self {
         Self {
-            col: FlowCol::No,
-            desc: false,
+            col: FlowCol::Last,
+            desc: true,
         }
     }
 }
@@ -53,6 +56,9 @@ impl Default for FlowSort {
 pub(crate) struct FlowRow {
     pub key: FlowKey,
     pub no: u32,
+    pub last: Last,
+    /// Services hosted by this process, when it is svchost.
+    pub hosted: Vec<String>,
     pub owner: ProcessKey,
     pub pid: u32,
     pub process: String,
@@ -95,6 +101,8 @@ pub(crate) struct Query {
     pub loopback: bool,
     /// Include closed flows.
     pub closed: bool,
+    /// Include sockets with no remote peer (listening and bound endpoints).
+    pub listeners: bool,
     /// Order.
     pub sort: FlowSort,
 }
@@ -106,6 +114,9 @@ pub(crate) struct RowSet {
     pub rows: Vec<FlowRow>,
     /// Counts.
     pub summary: Summary,
+    /// Listening sockets the toggle hides that the filter text matches. Only
+    /// counted when no row is left, for the empty-state hint.
+    pub hidden_listeners: usize,
 }
 
 impl RowSet {
@@ -124,7 +135,8 @@ struct Cached {
 }
 
 /// Rows for `query`. Rebuilt when the epoch, scope, filter or sort changes. A
-/// paused view keeps the set it already has.
+/// paused view keeps the set it already has, except while the timeline shows
+/// a past moment: every moment is rebuilt.
 pub(crate) fn rows_for(
     ui: &egui::Ui,
     id: egui::Id,
@@ -132,6 +144,7 @@ pub(crate) fn rows_for(
     query: &Query,
     paused: bool,
 ) -> Arc<RowSet> {
+    let paused = ctx.local_pause(paused);
     let hit = ui.data(|data| data.get_temp::<Cached>(id));
     if let Some(hit) = hit {
         let fresh =
@@ -165,6 +178,7 @@ pub(crate) fn build(ctx: &NetCtx, query: &Query) -> RowSet {
     let needle = Needles::parse(&query.filter);
     let mut summary = Summary::default();
     let mut rows = Vec::new();
+    let mut hidden = Vec::new();
     for record in ctx.records() {
         let loopback = is_loopback_flow(record);
         if loopback && !query.loopback {
@@ -172,12 +186,16 @@ pub(crate) fn build(ctx: &NetCtx, query: &Query) -> RowSet {
         }
         if record.is_closed() {
             summary.closed += 1;
-        } else if record.key.remote.is_none() {
+        } else if record.is_listener() {
             summary.listening += 1;
         } else {
             summary.open += 1;
         }
         if record.is_closed() && !query.closed {
+            continue;
+        }
+        if record.is_listener() && !query.listeners {
+            hidden.push((record, loopback));
             continue;
         }
         let row = to_row(record, loopback);
@@ -187,7 +205,19 @@ pub(crate) fn build(ctx: &NetCtx, query: &Query) -> RowSet {
     }
     rows.sort_by_key(|row| row.no);
     sort_rows(&mut rows, query.sort);
-    RowSet { rows, summary }
+    let hidden_listeners = if rows.is_empty() {
+        hidden
+            .iter()
+            .filter(|(record, loopback)| needle.matches(&to_row(record, *loopback)))
+            .count()
+    } else {
+        0
+    };
+    RowSet {
+        rows,
+        summary,
+        hidden_listeners,
+    }
 }
 
 fn to_row(record: &FlowRecord, loopback: bool) -> FlowRow {
@@ -203,6 +233,8 @@ fn to_row(record: &FlowRecord, loopback: bool) -> FlowRow {
     FlowRow {
         key,
         no: record.no,
+        last: flow_last::of(record),
+        hosted: service_names::hosted(&record.process, record.pid),
         owner: key.owner,
         pid: record.pid,
         process: record.process.clone(),
@@ -234,7 +266,10 @@ fn sort_rows(rows: &mut [FlowRow], sort: FlowSort) {
     use std::cmp::Ordering;
     let order = |a: &FlowRow, b: &FlowRow| -> Ordering {
         match sort.col {
-            FlowCol::No | FlowCol::First => a.no.cmp(&b.no),
+            FlowCol::First => a.no.cmp(&b.no),
+            FlowCol::Last => (a.last.at.cmp(&b.last.at))
+                .then_with(|| a.first_seen.cmp(&b.first_seen))
+                .then_with(|| a.no.cmp(&b.no)),
             FlowCol::Process => a.process.to_lowercase().cmp(&b.process.to_lowercase()),
             FlowCol::Proto => (a.proto == NetProto::Udp).cmp(&(b.proto == NetProto::Udp)),
             FlowCol::Service => a.service.cmp(&b.service),

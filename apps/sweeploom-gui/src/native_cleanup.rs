@@ -227,6 +227,11 @@ impl NativeCleanup {
         self.focus == Focus::Projects
     }
 
+    /// The native cleanup confirmation is open.
+    pub(crate) fn dialog_open(&self) -> bool {
+        self.pending.is_some()
+    }
+
     /// Shot tour pane: 0 is project output, 7 is Projects, 8 is Explorer, 1… are native sources.
     #[cfg(debug_assertions)]
     pub(crate) fn apply_shot(&mut self, pane: usize) {

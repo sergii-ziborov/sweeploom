@@ -35,4 +35,8 @@ pub(crate) enum Action {
     RefreshDisk,
     /// Close the modal and open this Watch alert.
     Alert(crate::watch::AlertId),
+    /// Rewound: move the timeline to this time.
+    Seek(std::time::SystemTime),
+    /// Rewound: go back to live.
+    BackToLive,
 }

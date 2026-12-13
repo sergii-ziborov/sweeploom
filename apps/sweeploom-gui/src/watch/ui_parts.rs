@@ -14,6 +14,7 @@ pub(super) fn sev_label(severity: Severity) -> &'static str {
         Severity::High => "High",
         Severity::Medium => "Medium",
         Severity::Low => "Low",
+        Severity::Info => "Info",
     }
 }
 

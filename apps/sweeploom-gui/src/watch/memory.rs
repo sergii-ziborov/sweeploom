@@ -138,6 +138,10 @@ pub(crate) struct Memory {
     pub secrets: HashMap<String, SystemTime>,
     /// Apps put in the hot file-batch set by an activity spike, with the time they were nudged.
     pub nudged: HashMap<ProcessKey, SystemTime>,
+    /// Ancestry, kept past the parents' exit.
+    pub lineage: super::lineage::Lineage,
+    /// Signature checks of program files.
+    pub sigs: super::sigs::Sigs,
 }
 
 impl Memory {

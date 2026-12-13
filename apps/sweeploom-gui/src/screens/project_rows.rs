@@ -18,7 +18,7 @@ use groups::size_order;
 pub(crate) use groups::table_lines;
 
 use super::project_facts::{
-    Acc, Bit, artifact_label, cluster_parent, cluster_title, reclaimable_bytes, top_bits,
+    Acc, Bit, Chip, artifact_label, cluster_parent, cluster_title, reclaimable_bytes, top_bits,
 };
 
 /// How Projects cluster rows.
@@ -109,6 +109,8 @@ fn card_stamp(app: &SweepLoomApp) -> u64 {
         row.candidate.path.hash(&mut hash);
         row.candidate.logical_bytes.hash(&mut hash);
         row.title.hash(&mut hash);
+        row.candidate.safety.blockers.hash(&mut hash);
+        row.candidate.safety.warnings.hash(&mut hash);
     }
     app.project_sizes.revision().hash(&mut hash);
     hash.finish()
@@ -133,6 +135,8 @@ fn collect_accs(app: &SweepLoomApp) -> Vec<Acc> {
             path: row.candidate.path.clone(),
             bytes: row.candidate.logical_bytes,
             title: folder_title(&row.candidate.path, &row.title),
+            chip: Chip::of(&row.candidate),
+            last_used: row.candidate.activity.latest_any_modified,
         });
     }
     map.into_values().collect()
@@ -259,6 +263,7 @@ mod tests {
             path: path.join(".vite"),
             bytes: 22_000,
             title: "cache".into(),
+            ..Default::default()
         });
         let facts = crate::project_sizes::ProjectFacts {
             kinds: vec![DevKind::Other],

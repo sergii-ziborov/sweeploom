@@ -52,9 +52,37 @@ pub enum Blocker {
     UnknownEvidence,
     /// Path is not an authorized generated artifact.
     OutOfArtifactScope,
+    /// Git tracks files inside the generated folder, so it is not pure build output.
+    TrackedInOutput,
 }
 
 impl Blocker {
+    /// One human phrase for "why can't I clean this". Reads after `Blocked:`.
+    #[must_use]
+    pub const fn reason(self) -> &'static str {
+        match self {
+            Self::ActiveProcess => "a running process is using it",
+            Self::RecentWrite => {
+                "files were written in the last 15 minutes, a build may be running"
+            }
+            Self::DirtyTrackedFiles => "uncommitted changes in project",
+            Self::UntrackedFiles => "untracked files in project",
+            Self::UnknownGitState => "Git state could not be read",
+            Self::SymlinkEscape => "a symlink leaves the folder",
+            Self::ReparsePointEscape => "a junction or reparse point leaves the folder",
+            Self::PermissionBoundary => "a permission boundary would be crossed",
+            Self::MountedFilesystemBoundary => "it sits on another volume",
+            Self::CandidateChangedAfterPlan => "it changed after the plan was made",
+            Self::ProtectedPath => "protected path",
+            Self::UserPinned => "you pinned it",
+            Self::SharedBuildDirectoryInUse => "a shared build directory is in use",
+            Self::SystemCriticalProcess => "a system process is using it",
+            Self::UnknownEvidence => "there is not enough evidence to be sure",
+            Self::OutOfArtifactScope => "it is not an authorized generated folder",
+            Self::TrackedInOutput => "Git tracks files inside it",
+        }
+    }
+
     /// Short UI label. Avoids Debug truncation.
     #[must_use]
     pub const fn label(self) -> &'static str {
@@ -75,6 +103,7 @@ impl Blocker {
             Self::SystemCriticalProcess => "system process",
             Self::UnknownEvidence => "unknown evidence",
             Self::OutOfArtifactScope => "outside artifact scope",
+            Self::TrackedInOutput => "tracked files inside",
         }
     }
 }
@@ -91,8 +120,49 @@ pub enum Warning {
     RecentNetworkActivity,
     /// Project has uncommitted changes; termination is still allowed.
     DirtyGitWorktree,
+    /// Project has this many uncommitted changes. The generated folder is
+    /// git-ignored and holds no tracked file, so cleaning it cannot lose them.
+    UncommittedChanges(u64),
+    /// Git state could not be read, but the generated folder is git-ignored.
+    GitStateUnknown,
     /// Exact byte accounting is unavailable on this platform/capability.
     NetworkRateUnavailable,
+}
+
+impl Warning {
+    /// Short phrase for a chip or toolbar, such as `uncommitted changes in project`.
+    #[must_use]
+    pub const fn reason(&self) -> &'static str {
+        match self {
+            Self::HighRebuildCost => "slow to rebuild",
+            Self::SharedMemoryOrHardlinks => "shared or hard-linked data",
+            Self::RecentNetworkActivity => "recent network activity",
+            Self::DirtyGitWorktree | Self::UncommittedChanges(_) => {
+                "uncommitted changes in project"
+            }
+            Self::GitStateUnknown => "Git state unreadable, folder is git-ignored",
+            Self::NetworkRateUnavailable => "network rate unavailable",
+        }
+    }
+
+    /// Sentence for a confirmation dialog, naming `project`.
+    #[must_use]
+    pub fn note(&self, project: &str) -> String {
+        const SAFE: &str = "Build output is regenerable; your source files are not touched.";
+        match self {
+            Self::UncommittedChanges(1) => format!("{project} has 1 uncommitted change. {SAFE}"),
+            Self::UncommittedChanges(count) => {
+                format!("{project} has {count} uncommitted changes. {SAFE}")
+            }
+            Self::DirtyGitWorktree => format!("{project} has uncommitted changes. {SAFE}"),
+            Self::GitStateUnknown => {
+                format!(
+                    "{project}: Git state could not be read, but this folder is git-ignored. {SAFE}"
+                )
+            }
+            other => format!("{project}: {}.", other.reason()),
+        }
+    }
 }
 
 /// Combined safety verdict.
@@ -188,5 +258,37 @@ mod tests {
         .with_normalized_level();
         assert_eq!(assessment.level, SafetyLevel::Blocked);
         assert!(assessment.is_blocked());
+    }
+
+    #[test]
+    fn an_uncommitted_changes_warning_names_the_project_and_the_count() {
+        assert_eq!(
+            Warning::UncommittedChanges(69).note("weavatrix-rust"),
+            "weavatrix-rust has 69 uncommitted changes. Build output is regenerable; your source files are not touched."
+        );
+        assert!(
+            Warning::UncommittedChanges(1)
+                .note("demo")
+                .starts_with("demo has 1 uncommitted change. ")
+        );
+        assert_eq!(
+            Warning::UncommittedChanges(3).reason(),
+            "uncommitted changes in project"
+        );
+        assert!(
+            Warning::GitStateUnknown
+                .note("demo")
+                .contains("git-ignored")
+        );
+    }
+
+    #[test]
+    fn every_blocker_has_words() {
+        assert_eq!(Blocker::TrackedInOutput.label(), "tracked files inside");
+        assert_eq!(
+            Blocker::DirtyTrackedFiles.reason(),
+            "uncommitted changes in project"
+        );
+        assert!(Blocker::RecentWrite.reason().contains("build"));
     }
 }

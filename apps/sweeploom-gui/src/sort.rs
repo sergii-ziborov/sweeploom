@@ -20,6 +20,10 @@ pub enum Col {
     Status,
     /// Cleanup safety.
     Safety,
+    /// Process id.
+    Pid,
+    /// Start time of a process.
+    Started,
 }
 
 /// Current sort.
@@ -47,7 +51,7 @@ impl Sort {
             self.desc = !self.desc;
         } else {
             self.col = col;
-            self.desc = !matches!(col, Col::Name | Col::Status | Col::Safety);
+            self.desc = !matches!(col, Col::Name | Col::Status | Col::Safety | Col::Pid);
         }
     }
 }

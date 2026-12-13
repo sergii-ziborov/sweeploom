@@ -35,6 +35,9 @@ pub(crate) mod group {
     pub(crate) const INTERPRETER: u32 = 1 << 16;
     /// A distinctive name: a copy outside the entry's roots is masquerade.
     pub(crate) const MASQ: u32 = 1 << 17;
+    /// Checks for updates or syncs on a rhythm: with a valid signature its
+    /// `net.beacon` is a known app's update or poll (Low, grouped).
+    pub(crate) const POLLER: u32 = 1 << 18;
 }
 
 /// Where an entry's real binary lives. Sub-paths are written with `/`.

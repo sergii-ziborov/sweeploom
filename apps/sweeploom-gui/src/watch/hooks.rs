@@ -109,9 +109,29 @@ pub(crate) fn open_alert(app: &mut SweepLoomApp, id: AlertId) {
     app.watch.select(id);
 }
 
+/// Go to Watch › Rules with the catalog row of rule `id` open.
+pub(crate) fn open_rule(app: &mut SweepLoomApp, id: &'static str) {
+    app.go(Dest::Screen(Nav::Watch));
+    app.watch.set_view(WatchView::Rules);
+    let state = &mut app.watch.ui;
+    state.pane = super::ui_state::RulesPane::Rules;
+    state.rule = Some(id);
+    state.rule_detail = true;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_rule_lands_on_the_rules_tab_with_the_row_open() {
+        let mut app = crate::app::for_tests();
+        app.nav = Nav::Network;
+        open_rule(&mut app, "net.listen_any");
+        assert_eq!(app.nav, Nav::Watch);
+        assert_eq!(app.watch.view(), WatchView::Rules);
+        assert_eq!(app.watch.ui.rule, Some("net.listen_any"));
+    }
 
     #[test]
     fn tabs_round_trip_and_store_drops_packages() {

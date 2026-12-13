@@ -2,22 +2,29 @@
 
 use std::time::SystemTime;
 
-use eframe::egui::{self, Align, Color32, Layout, RichText, Sense, Ui};
+use eframe::egui::{self, Color32, RichText, Sense, Ui};
 use egui_extras::TableRow;
 
 use super::ctx::NetCtx;
 use super::domain;
+use super::flow_last;
 use super::flow_rows::{FlowCol, FlowRow};
 use super::flow_tint::{self, Tint, TintInput};
 use super::flows_cols::Slot;
 use super::fmt;
+use super::service_names;
+use super::watch_at::WatchAt;
 use crate::theme;
-use crate::watch::{AlertBrief, AlertId, Watch};
+use crate::watch::{AlertBrief, AlertId};
 use crate::widgets;
 
 /// Inputs that are the same for every row of a frame.
 pub(super) struct Env<'a> {
     pub now: SystemTime,
+    /// The latest sample: the Last active and Age columns count from here.
+    pub sample: SystemTime,
+    /// What the process link says: it opens the Inspector, or narrows the scope.
+    pub link_tip: &'static str,
     pub started: Option<SystemTime>,
     pub merged: bool,
     pub ctx: &'a NetCtx<'a>,
@@ -36,6 +43,9 @@ pub(super) struct RowOut {
     pub hovered: bool,
     /// The Watch marker of the row was clicked: its top alert.
     pub alert: Option<AlertId>,
+    /// Where each cell was drawn, for the click tests.
+    #[cfg(test)]
+    pub cells: Vec<(FlowCol, egui::Rect)>,
 }
 
 /// The tint rule that applies to a row.
@@ -63,7 +73,7 @@ pub(super) fn paint_row(
     let mut out = RowOut::default();
     let tint = tint_of(row, selected);
     for (index, slot) in slots.iter().enumerate() {
-        let (_, response) = trow.col(|ui| {
+        let (_rect, response) = trow.col(|ui| {
             let fill = flow_tint::fill(ui, tint, hovered);
             let rect = ui.max_rect();
             ui.painter().rect_filled(rect, 0.0, fill);
@@ -77,6 +87,8 @@ pub(super) fn paint_row(
                 out.process = true;
             }
         });
+        #[cfg(test)]
+        out.cells.push((slot.col, _rect));
         out.clicked |= response.clicked();
         out.double |= response.double_clicked();
         out.hovered |= response.hovered();
@@ -109,7 +121,7 @@ fn slot_content(
     alert: &mut Option<AlertId>,
 ) -> bool {
     match col {
-        FlowCol::No => no_cell(ui, row, ink),
+        FlowCol::Last => last_cell(ui, row, ink, env),
         FlowCol::First => first_cell(ui, row, ink, env),
         FlowCol::Process => return process_cell(ui, row, ink, env, alert),
         FlowCol::Proto => {
@@ -135,7 +147,7 @@ fn slot_content(
         FlowCol::Host => host_cell(ui, row, ink),
         FlowCol::State => state_cell(ui, row, env),
         FlowCol::Age => {
-            let end = row.closed_at.unwrap_or(env.now);
+            let end = row.closed_at.unwrap_or(env.sample);
             text(ui, fmt::age(fmt::since(row.first_seen, end)), ink);
         }
         FlowCol::In if env.merged => {
@@ -158,13 +170,13 @@ fn slot_content(
     false
 }
 
-fn no_cell(ui: &mut Ui, row: &FlowRow, ink: Color32) {
-    let width = (ui.available_width() - 8.0).max(0.0);
-    ui.allocate_ui_with_layout(
-        egui::vec2(width, ui.available_height()),
-        Layout::right_to_left(Align::Center),
-        |ui| mono(ui, &row.no.to_string(), ink),
-    );
+/// `now`, `4 s`, `2 m`, `1 h`; the hover has the clock time and the first sighting.
+fn last_cell(ui: &mut Ui, row: &FlowRow, ink: Color32, env: &Env) {
+    text(ui, flow_last::text(&row.last, env.sample), ink).on_hover_text(flow_last::tip(
+        &row.last,
+        row.first_seen,
+        row.preexisting,
+    ));
 }
 
 fn first_cell(ui: &mut Ui, row: &FlowRow, ink: Color32, env: &Env) {
@@ -187,7 +199,7 @@ fn row_group(row: &FlowRow) -> Option<String> {
 
 /// The alert to show for a row: the highest severity, then the newest, among
 /// the alerts about this connection (its destination), not every alert of its app.
-fn top_alert(watch: &Watch, row: &FlowRow) -> Option<AlertBrief> {
+fn top_alert(watch: &WatchAt, row: &FlowRow) -> Option<AlertBrief> {
     watch.flow_alert(row.owner, row.key.remote, row_group(row).as_deref())
 }
 
@@ -195,7 +207,7 @@ fn top_alert(watch: &Watch, row: &FlowRow) -> Option<AlertBrief> {
 /// Hover names the alert; a click opens it.
 fn marker(
     ui: &mut Ui,
-    watch: &Watch,
+    watch: &WatchAt,
     row: &FlowRow,
     tone: theme::Tone,
     alert: &mut Option<AlertId>,
@@ -223,22 +235,41 @@ fn process_cell(
     alert: &mut Option<AlertId>,
 ) -> bool {
     ui.spacing_mut().item_spacing.x = 6.0;
-    if let Some(watch) = env.ctx.watch
+    if let Some(watch) = env.ctx.alerts()
         && let Some(mark) = watch.mark_flow_to(row.owner, row.key.remote, row_group(row).as_deref())
     {
-        marker(ui, watch, row, mark.severity.tone(), alert);
+        marker(ui, &watch, row, mark.severity.tone(), alert);
     }
+    // The icon and the name are one link: a hand, an underline and a tooltip say so.
+    let start = ui.cursor().min;
     let icon = env.ctx.icon(row.owner);
     crate::brand::show_marked(ui, &row.process, None, icon.as_deref(), 14.0);
-    let label = format!("{} {}", row.process, row.pid);
-    let response = ui.add(
-        egui::Label::new(RichText::new(label).color(ink))
+    let shown = service_names::display(&row.process, &row.hosted);
+    let name = ui.add(
+        egui::Label::new(RichText::new(format!("{shown} {}", row.pid)).color(ink))
             .truncate()
-            .selectable(false)
-            .sense(Sense::click()),
+            .selectable(false),
     );
-    widgets::pointer(response.clone())
-        .on_hover_text(format!("Open {} (pid {})", row.process, row.pid))
+    let cell = ui.max_rect();
+    let area = egui::Rect::from_min_max(
+        egui::pos2(start.x, cell.top()),
+        egui::pos2(name.rect.right(), cell.bottom()),
+    );
+    let response = ui.interact(area, ui.id().with("process-link"), Sense::click());
+    if response.hovered() {
+        let line = egui::Stroke::new(1.0_f32, ink);
+        ui.painter()
+            .hline(name.rect.x_range(), name.rect.bottom() - 1.0, line);
+    }
+    widgets::pointer(response)
+        .on_hover_ui(|ui| {
+            let full = format!("{} \u{00b7} pid {}", row.process, row.pid);
+            ui.label(RichText::new(full).strong());
+            if let Some(list) = service_names::listing(&row.hosted) {
+                ui.label(list);
+            }
+            ui.label(RichText::new(env.link_tip).color(theme::muted(ui)));
+        })
         .clicked()
 }
 

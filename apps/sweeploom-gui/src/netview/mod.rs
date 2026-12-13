@@ -6,6 +6,7 @@ mod domain;
 mod flow_detail;
 mod flow_filter;
 mod flow_history;
+mod flow_last;
 mod flow_record;
 mod flow_rows;
 mod flow_timeline;
@@ -24,12 +25,15 @@ mod node_cook;
 mod node_facts;
 mod node_footer;
 mod node_header;
+mod node_link;
 mod node_lists;
 mod node_match;
 mod node_modal;
 mod node_rows;
 mod node_showcase;
 mod node_text;
+mod ports;
+mod rewind_ghost;
 mod sankey_assemble;
 mod sankey_click;
 mod sankey_draw;
@@ -41,16 +45,27 @@ mod sankey_paths;
 mod sankey_tip;
 mod sankey_view;
 mod screen_flows;
-mod screen_listen;
 mod screen_map;
+mod service_names;
 mod toolbar;
+mod watch_at;
 
 #[cfg(test)]
 mod contract_tests;
 #[cfg(any(test, debug_assertions))]
 mod fixtures;
 #[cfg(test)]
+mod flow_listener_tests;
+#[cfg(test)]
 mod flow_rows_tests;
+#[cfg(test)]
+mod flow_tint_tests;
+#[cfg(test)]
+mod flows_probe;
+#[cfg(test)]
+mod flows_ui_tests;
+#[cfg(test)]
+mod map_click_tests;
 #[cfg(test)]
 mod node_action_tests;
 #[cfg(test)]
@@ -58,9 +73,13 @@ mod node_facts_tests;
 #[cfg(test)]
 mod node_fit_tests;
 #[cfg(test)]
+mod node_link_tests;
+#[cfg(test)]
 mod node_render_tests;
 #[cfg(test)]
 mod node_tests;
+#[cfg(test)]
+mod rewind_net_tests;
 #[cfg(test)]
 mod sankey_hover_tests;
 #[cfg(test)]
@@ -70,7 +89,10 @@ use sweeploom_process::ProcessSnapshotSet;
 
 use crate::top_tabs::NetView;
 
+pub(crate) use flow_history::FlowReplay;
 pub(crate) use flow_history::{FlowHistory, FlowKey};
+#[cfg(debug_assertions)]
+pub(crate) use flow_rows::FlowCol;
 pub(crate) use flow_rows::FlowSort;
 pub(crate) use modal_tab::modal_tab;
 // The Watch contract (spec W.6): these names and signatures are frozen.
@@ -79,8 +101,12 @@ pub(crate) use node_showcase::Showcase;
 // The Watch contract (W.6) names `NodeRef`; nothing outside netview needs it yet.
 #[allow(unused_imports)]
 pub(crate) use node::{NodeOpen, NodeRef, NodeTab, node_open, show_node};
+#[cfg(debug_assertions)]
+pub(crate) use ports::select_for_shot as ports_select_for_shot;
+pub(crate) use ports::ui as ui_ports;
+#[cfg(debug_assertions)]
+pub(crate) use ports::{Filter as PortsFilter, fixtures::fake as fake_ports};
 pub(crate) use screen_flows::ui as ui_flows;
-pub(crate) use screen_listen::ui as ui_listening;
 pub(crate) use screen_map::ui as ui_map;
 #[allow(unused_imports)]
 pub(crate) use {
@@ -114,6 +140,8 @@ pub(crate) struct ModalNet {
     pub paused: bool,
     /// Show closed flows in the table.
     pub closed: bool,
+    /// Show listening and bound sockets (no remote peer) in the table.
+    pub listeners: bool,
     /// Table order.
     pub sort: FlowSort,
     /// Weight the map by bytes when the OS counts them.
@@ -135,6 +163,7 @@ impl Default for ModalNet {
             loopback: true,
             paused: false,
             closed: false,
+            listeners: false,
             sort: FlowSort::default(),
             bytes_weight: true,
             map_loopback: true,
@@ -152,6 +181,8 @@ pub(crate) struct NetScreen {
     pub flows: FlowHistory,
     /// Table and map settings of the Flows and Map tabs.
     pub ui: ModalNet,
+    /// The Ports tab.
+    pub ports: ports::PortsState,
     /// Seeded by the shot tour: live samples no longer replace the history.
     fake: bool,
 }
@@ -165,6 +196,7 @@ impl Default for NetScreen {
                 map_loopback: false,
                 ..ModalNet::default()
             },
+            ports: ports::PortsState::default(),
             fake: false,
         }
     }

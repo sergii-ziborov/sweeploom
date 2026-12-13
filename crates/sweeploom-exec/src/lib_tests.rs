@@ -124,3 +124,107 @@ fn open_dir(path: &std::path::Path) -> fs::File {
     let file = fs::File::open(path);
     file.unwrap()
 }
+
+fn dirty_plan(name: &str) -> (std::path::PathBuf, CleanPlan) {
+    let root = sweeploom_dev::testkit::dirty_cargo_repo(name);
+    let candidate = generated(70, root.join("target"), 4096);
+    let plan = build_plan_with(&[candidate], None, &ExecutionContext::observed(&[]));
+    assert_eq!(plan.entries.len(), 1);
+    (root, plan)
+}
+
+#[test]
+fn dirty_repo_still_deletes_ignored_build_output_and_never_source() {
+    let (root, plan) = dirty_plan("exec-dirty-ok");
+    let (report, _) = apply_plan_with(&plan, &ExecutionContext::observed(&[]));
+    assert_eq!(report.counts.deleted, 1, "{report:?}");
+    assert!(!root.join("target").exists());
+    assert!(root.join("src").join("lib.rs").is_file());
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn folder_that_becomes_tracked_between_plan_and_apply_survives() {
+    let (root, plan) = dirty_plan("exec-tracked");
+    sweeploom_dev::testkit::git(&root, &["add", "-f", "target/debug/deps/a.rlib"]);
+    let ctx = ExecutionContext::observed(&[]);
+    assert_eq!(
+        revalidate_with(&plan.entries[0], &ctx),
+        Some(SkipReason::Blocked(
+            sweeploom_core::Blocker::TrackedInOutput
+        ))
+    );
+    let (report, _) = apply_plan_with(&plan, &ctx);
+    assert_eq!(report.counts.deleted, 0);
+    assert!(
+        root.join("target")
+            .join("debug")
+            .join("deps")
+            .join("a.rlib")
+            .exists()
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn folder_that_stops_being_ignored_between_plan_and_apply_survives() {
+    let (root, plan) = dirty_plan("exec-unignored");
+    fs::write(root.join(".gitignore"), "").unwrap();
+    let ctx = ExecutionContext::observed(&[]);
+    assert_eq!(
+        revalidate_with(&plan.entries[0], &ctx),
+        Some(SkipReason::Blocked(
+            sweeploom_core::Blocker::DirtyTrackedFiles
+        ))
+    );
+    assert!(root.join("target").exists());
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_build_that_starts_after_the_plan_stops_the_delete() {
+    let (root, plan) = dirty_plan("exec-late-build");
+    fs::write(root.join("target").join("late.rlib"), b"linking").unwrap();
+    let ctx = ExecutionContext::observed(&[]);
+    assert_eq!(
+        revalidate_with(&plan.entries[0], &ctx),
+        Some(SkipReason::Changed)
+    );
+    assert!(root.join("target").exists());
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_live_build_tool_stops_the_delete() {
+    let (root, plan) = dirty_plan("exec-live");
+    let busy = [sweeploom_dev::testkit::process(
+        "rustc.exe",
+        &root.join("target"),
+    )];
+    let ctx = ExecutionContext::observed(&busy);
+    assert_eq!(
+        revalidate_with(&plan.entries[0], &ctx),
+        Some(SkipReason::Blocked(sweeploom_core::Blocker::ActiveProcess))
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_build_tool_in_the_project_root_stops_the_delete_before_it_writes() {
+    let (root, plan) = dirty_plan("exec-root-build");
+    // `cargo build` waiting on a lock: cwd is the project root, no path argument.
+    let busy = [sweeploom_dev::testkit::process("cargo.exe", &root)];
+    let ctx = ExecutionContext::observed(&busy);
+    assert_eq!(
+        revalidate_with(&plan.entries[0], &ctx),
+        Some(SkipReason::Blocked(sweeploom_core::Blocker::ActiveProcess))
+    );
+    assert!(root.join("target").exists());
+    // An unrelated process in the same folder does not block.
+    let other = [sweeploom_dev::testkit::process("notepad.exe", &root)];
+    assert_eq!(
+        revalidate_with(&plan.entries[0], &ExecutionContext::observed(&other)),
+        None
+    );
+    let _ = fs::remove_dir_all(&root);
+}

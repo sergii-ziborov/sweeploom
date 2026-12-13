@@ -33,6 +33,8 @@ pub(super) struct HeaderModel {
     pub target: Option<ProcessKey>,
     /// Watch alerts about the subject: chip text, tone and the alert to open.
     pub alert: Option<(String, Tone, AlertId)>,
+    /// Rewound: the time shown, `14:03:12`. The header says "As of" and offers Back to live.
+    pub as_of: Option<String>,
 }
 
 /// Gather the header inputs for the current subject and scope.
@@ -42,6 +44,13 @@ pub(super) fn model(app: &SweepLoomApp, open: &Open, state: State) -> HeaderMode
         Subject::Session(id) => session_model(app, open, state, id),
     };
     model.alert = alert_chip(app, open);
+    model.as_of = crate::rewind::shown_at(app).map(crate::rewind::hms);
+    if state == State::Absent
+        && let Some(absent) = super::rewind_view::absent(app, open)
+    {
+        model.chips = vec![("Not running then".to_owned(), Tone::Muted)];
+        model.subtitle = absent.text;
+    }
     model
 }
 
@@ -87,6 +96,7 @@ fn state_chips(process: &ProcessSnapshot, state: State) -> Vec<(String, Tone)> {
         }
         State::Gone(_) => chips.push(("Exited".to_owned(), Tone::Caution)),
         State::Ended => chips.push(("Ended".to_owned(), Tone::Muted)),
+        State::Absent => chips.push(("Not running then".to_owned(), Tone::Muted)),
     }
     chips
 }
@@ -116,12 +126,28 @@ fn process_model(app: &SweepLoomApp, open: &Open, state: State) -> HeaderModel {
         model.part_of = super::view::session_link(app, open, process);
         return model;
     }
-    if let Some(ghost) = &open.ghost {
+    if app.rewind.is_rewound() {
+        // Presence at the moment shown comes from the timeline, never from `open.ghost`.
+        // The name comes from the live process when there is one: the moment shown lacks it.
+        let live = crate::rewind::live(app).snapshot;
+        let name = target.and_then(|key| {
+            live.and_then(|s| s.processes.iter().find(|process| process.key == key))
+                .map(|process| process.name.clone())
+        });
+        model.title = name.clone().unwrap_or_else(|| {
+            target.map_or_else(
+                || "Process".to_owned(),
+                |key| format!("Process {}", key.pid),
+            )
+        });
+        model.icon.title = name.unwrap_or_default();
+        model.pid = target.map(|key| key.pid);
+    } else if let Some(ghost) = &open.ghost {
         model.icon.title.clone_from(&ghost.name);
         model.title.clone_from(&ghost.name);
         model.pid = Some(ghost.pid);
         model.chips = vec![("Ended".to_owned(), Tone::Muted)];
-        model.subtitle = ghost::ended_text(ghost);
+        model.subtitle = ghost::ended_text(ghost, crate::rewind::view_now(app));
     } else if let Some(key) = target {
         model.title = format!("Process {}", key.pid);
         model.pid = Some(key.pid);
@@ -194,5 +220,6 @@ fn blank(target: Option<ProcessKey>) -> HeaderModel {
         combo: None,
         target,
         alert: None,
+        as_of: None,
     }
 }

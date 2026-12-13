@@ -3879,8 +3879,10 @@ dependencies = [
  "sweeploom-platform",
  "sweeploom-process",
  "sweeploom-procio",
+ "sweeploom-rewind",
  "sweeploom-session",
  "sweeploom-storage",
+ "sweeploom-tabs",
  "sweeploom-vault",
  "sweeploom-watchos",
  "sweeploom-workstation",
@@ -3971,6 +3973,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sweeploom-rewind"
+version = "0.1.0"
+dependencies = [
+ "crossbeam-channel",
+ "sweeploom-core",
+ "sweeploom-process",
+ "sweeploom-session",
+]
+
+[[package]]
 name = "sweeploom-rules"
 version = "0.1.0"
 dependencies = [
@@ -3995,6 +4007,13 @@ dependencies = [
  "serde_json",
  "sweeploom-core",
  "weavatrix-scan",
+]
+
+[[package]]
+name = "sweeploom-tabs"
+version = "0.1.0"
+dependencies = [
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

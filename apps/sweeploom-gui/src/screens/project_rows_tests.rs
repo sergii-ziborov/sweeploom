@@ -121,6 +121,7 @@ fn generated_output_is_a_row_under_its_project() {
         path: PathBuf::from("dev/app/target"),
         bytes: 40,
         title: "full target".into(),
+        ..Default::default()
     }];
     cards[0].artifacts = "full target".into();
     let lines = table_lines(

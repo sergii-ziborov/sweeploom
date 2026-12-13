@@ -8,6 +8,7 @@ use super::domain;
 use super::fmt;
 use super::node::NodeRef;
 use super::node_facts::NodeFacts;
+use super::node_link as link;
 use super::node_text;
 use crate::format::format_bytes;
 
@@ -28,7 +29,7 @@ pub(super) fn row(label: &'static str, value: String) -> Row {
 }
 
 /// `a, b, c +2` from a top list whose full size is `total`.
-fn few(list: &[(String, usize)], total: usize) -> String {
+pub(super) fn few(list: &[(String, usize)], total: usize) -> String {
     let shown: Vec<&str> = list.iter().take(3).map(|(name, _)| name.as_str()).collect();
     let more = total.saturating_sub(shown.len());
     if more > 0 {
@@ -55,21 +56,31 @@ pub(super) fn rows(node: &NodeRef, f: &NodeFacts, now: Option<SystemTime>) -> Ve
         }
         NodeRef::Dest { .. } => {
             out.extend(node_text::network_rows(f));
-            let shown: Vec<String> = f.addresses.iter().take(3).map(IpAddr::to_string).collect();
-            let more = f.addresses.len().saturating_sub(shown.len());
-            let more = if more > 0 {
-                format!(" +{more}")
-            } else {
-                String::new()
-            };
-            out.push(row("Addresses", format!("{}{more}", shown.join(", "))));
+            out.push(addresses(f));
             out.push(row("Ports", few(&f.ports, f.ports.len())));
             out.push(row("Apps", few(&f.apps, f.app_total)));
+        }
+        NodeRef::Link {
+            app, service, dest, ..
+        } => {
+            out.extend(link::rows(app, service, dest.as_deref(), f));
         }
         NodeRef::Other { .. } => {}
     }
     out.extend(activity_rows(f, now));
     out
+}
+
+/// `a, b, c +2` addresses of a destination.
+pub(super) fn addresses(f: &NodeFacts) -> Row {
+    let shown: Vec<String> = f.addresses.iter().take(3).map(IpAddr::to_string).collect();
+    let more = f.addresses.len().saturating_sub(shown.len());
+    let more = if more > 0 {
+        format!(" +{more}")
+    } else {
+        String::new()
+    };
+    row("Addresses", format!("{}{more}", shown.join(", ")))
 }
 
 fn activity_rows(f: &NodeFacts, now: Option<SystemTime>) -> Vec<Row> {

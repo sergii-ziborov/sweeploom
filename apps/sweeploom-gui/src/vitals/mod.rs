@@ -242,7 +242,9 @@ pub(crate) fn tick(app: &mut SweepLoomApp, ctx: &egui::Context) {
 
 /// The modal; a no-op when closed.
 pub(crate) fn show(ctx: &egui::Context, app: &mut SweepLoomApp) {
-    frame::show(ctx, app);
+    if app.vitals.is_open() {
+        app.with_live(|app| frame::show(ctx, app));
+    }
 }
 
 /// A modal is open, so keyboard shortcuts yield to it.

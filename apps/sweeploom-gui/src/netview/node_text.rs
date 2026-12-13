@@ -5,6 +5,7 @@ use sweeploom_network::NameSource;
 
 use super::node::NodeRef;
 use super::node_facts::NodeFacts;
+use super::node_link as link;
 use super::node_rows::{Row, row};
 
 /// Hosting networks by the registrable domain a destination is grouped under.
@@ -107,6 +108,7 @@ pub(super) fn kind(node: &NodeRef) -> &'static str {
         NodeRef::App { .. } => "App",
         NodeRef::Service { .. } => "Service",
         NodeRef::Dest { .. } => "Destination",
+        NodeRef::Link { .. } => "Link",
         NodeRef::Other { .. } => "Other",
     }
 }
@@ -117,11 +119,14 @@ pub(super) fn title(node: &NodeRef) -> String {
         NodeRef::App { name, .. } => name.clone(),
         NodeRef::Service { label } => label.clone(),
         NodeRef::Dest { group } => group.clone(),
+        NodeRef::Link {
+            app, service, dest, ..
+        } => link::title(app, service, dest.as_deref()),
         NodeRef::Other { label, .. } => label.clone(),
     }
 }
 
-fn plural(count: usize, one: &str, many: &str) -> String {
+pub(super) fn plural(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
 }
 
@@ -147,6 +152,7 @@ pub(super) fn subtitle(node: &NodeRef, f: &NodeFacts) -> String {
             "{} \u{00b7} {seen} seen in the last 5 min",
             plural(f.addresses.len(), "address", "addresses")
         ),
+        NodeRef::Link { dest, .. } => link::subtitle(f, dest.is_none()),
         NodeRef::Other { members, .. } => {
             format!("{} folded together \u{00b7} {seen}", members.len())
         }
@@ -171,7 +177,7 @@ pub(super) fn known_service(label: &str) -> Option<&'static str> {
         .map(|(_, text)| *text)
 }
 
-fn service_text(label: &str) -> String {
+pub(super) fn service_text(label: &str) -> String {
     if let Some(text) = known_service(label) {
         return text.to_owned();
     }
@@ -213,6 +219,9 @@ pub(super) fn what_this_is(node: &NodeRef, f: &NodeFacts) -> String {
         ),
         NodeRef::Service { label } => service_text(label),
         NodeRef::Dest { .. } => dest_text(f),
+        NodeRef::Link {
+            app, service, dest, ..
+        } => link::what_this_is(app, service, dest.as_deref(), f),
         NodeRef::Other { col, members, .. } => {
             let what = match col {
                 0 => "apps",

@@ -117,6 +117,8 @@ impl SessionBoard {
             return;
         }
         let index = ProcessIndex::new(view.processes);
+        // Ages are relative to the sample on screen, which is the moment shown while rewound.
+        // sampled implies a sample, so the fallback only covers a board built without one.
         let now = view.captured_at.unwrap_or_else(SystemTime::now);
         self.hidden = view
             .sessions

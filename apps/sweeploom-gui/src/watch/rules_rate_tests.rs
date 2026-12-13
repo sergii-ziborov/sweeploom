@@ -178,3 +178,42 @@ fn upload_stays_quiet_for_sync_balanced_traffic_and_no_byte_counts() {
     );
     assert_eq!(blind.fired("net.upload"), None);
 }
+
+#[test]
+fn a_signed_known_app_poll_is_low_grouped_and_explained() {
+    let steady: Vec<u64> = (0..8).map(beat).collect();
+    let desktop = r"%L%\GitHubDesktop\app-3.4.9\GitHubDesktop.exe";
+    let bench = beacons(desktop, "GitHubDesktop.exe", &steady);
+    let alerts = bench.alerts("net.beacon");
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].severity, Severity::Low);
+    assert!(alerts[0].poll);
+    assert!(
+        alerts[0].title.contains("known app update/poll"),
+        "{}",
+        alerts[0].title
+    );
+    // The same app without a valid signature is no known poller.
+    let fake = r"%L%\GitHubDesktop\unsigned\GitHubDesktop.exe";
+    let bench = beacons(fake, "GitHubDesktop.exe", &steady);
+    assert!(bench.alerts("net.beacon").iter().all(|alert| !alert.poll));
+}
+
+#[test]
+fn a_tampered_copy_of_an_excused_app_beacons_at_the_usual_level() {
+    let steady: Vec<u64> = (0..8).map(beat).collect();
+    let real = r"%L%\Microsoft\OneDrive\OneDrive.exe";
+    let signed = beacons(real, "OneDrive.exe", &steady);
+    let alerts = signed.alerts("net.beacon");
+    assert!(
+        alerts.len() == 1 && alerts[0].poll,
+        "a signed sync client polls"
+    );
+    // Same folder and name, no valid signature: the sync-app excuse is gone.
+    let fake = r"%L%\Microsoft\OneDrive\unsigned\OneDrive.exe";
+    let bench = beacons(fake, "OneDrive.exe", &steady);
+    let alerts = bench.alerts("net.beacon");
+    assert_eq!(alerts.len(), 1);
+    assert!(!alerts[0].poll);
+    assert!(alerts[0].title.contains("Repeated short connections"));
+}

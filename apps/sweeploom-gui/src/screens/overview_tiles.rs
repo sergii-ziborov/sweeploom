@@ -109,6 +109,7 @@ fn memory_card(app: &SweepLoomApp) -> Metric {
     let pressure = app
         .vitals
         .latest()
+        .filter(|_| !app.rewind.is_rewound())
         .map_or(Pressure::Unknown, |n| n.reading.mem.pressure);
     let tone = match pressure {
         Pressure::High => Tone::Warn,
@@ -221,7 +222,11 @@ fn disk_card(app: &SweepLoomApp) -> Metric {
     };
     metric(StatTile {
         icon: Some(Glyph::Volume),
-        label: "Disk free".into(),
+        label: if app.rewind.is_rewound() {
+            "Disk free · now".into()
+        } else {
+            "Disk free".into()
+        },
         value,
         sub,
         tone,

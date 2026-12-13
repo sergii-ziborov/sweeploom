@@ -7,9 +7,11 @@ use std::time::Duration;
 use super::allow::group;
 use super::connlog::{RETAIN, Stamp, period};
 use super::finding::{FRESH, Finding, ODD, SECRET, cadence, escalate, private, public};
+use super::memory::ms;
 use super::procs::Proc;
 use super::rules::{Ctx, public_remote};
 use super::rules_net::dest_of;
+use super::sigs::Sig;
 use super::types::Severity;
 
 /// Ports of remote administration and file sharing.
@@ -24,7 +26,19 @@ pub(crate) fn beacon(ctx: &Ctx, out: &mut Vec<Finding>) {
         let Some(proc) = ctx.procs.by_actor(&key.actor) else {
             continue;
         };
-        if proc.system || proc.dev || proc.is(skip) || !proc.judged() {
+        // A signed known app checking for updates or syncing: Low, grouped.
+        let sig = (proc.is(group::POLLER).then_some(proc.exe_c.as_deref()))
+            .flatten()
+            .map(|exe| ctx.mem.sigs.get(exe, ms(ctx.now)));
+        if sig == Some(Sig::Pending) {
+            continue;
+        }
+        let poll = sig.as_ref().is_some_and(Sig::ok);
+        // A poller whose signature fails is a tampered or replaced copy: the
+        // groups that excuse the real app do not excuse it.
+        let counterfeit = sig == Some(Sig::Invalid);
+        let excused = proc.is(skip) && !counterfeit;
+        if !poll && (proc.system || proc.dev || excused || !proc.judged()) {
             continue;
         }
         let Some(stamps) = ctx.log.stamps(key) else {
@@ -49,12 +63,21 @@ pub(crate) fn beacon(ctx: &Ctx, out: &mut Vec<Finding>) {
         if short * 10 < recent.len() * 7 {
             continue;
         }
-        let severity = escalate(Severity::Low, proc, ctx.mem, ctx.now, ODD | FRESH | SECRET);
         let n = recent.len();
-        let title = format!(
-            "Repeated short connections to {} about every {:.0} s ({n} seen)",
-            key.group, m
-        );
+        let (severity, title) = if poll {
+            let title = format!(
+                "{} checks {} about every {m:.0} s (known app update/poll)",
+                proc.name, key.group
+            );
+            (Severity::Low, title)
+        } else {
+            let title = format!(
+                "Repeated short connections to {} about every {:.0} s ({n} seen)",
+                key.group, m
+            );
+            let severity = escalate(Severity::Low, proc, ctx.mem, ctx.now, ODD | FRESH | SECRET);
+            (severity, title)
+        };
         let latest = recent.last().map_or(0, |stamp| stamp.no);
         let text = format!(
             "{n} connections to {}:{} in 30 min, about every {m:.0} s; {}",
@@ -78,6 +101,7 @@ pub(crate) fn beacon(ctx: &Ctx, out: &mut Vec<Finding>) {
             sweeploom_core::NetProto::Tcp
         };
         finding.service = Some(crate::netview::service(proto, key.port));
+        finding.poll = poll;
         out.push(finding);
     }
 }

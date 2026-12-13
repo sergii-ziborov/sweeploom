@@ -11,7 +11,9 @@ use super::flow_rows::is_loopback_flow;
 use super::flow_timeline;
 use super::flow_tint::{state_label, state_tone};
 use super::flows_table::TableEvent;
+use super::flows_view::Place;
 use super::fmt;
+use super::rewind_ghost;
 use crate::theme;
 use crate::widgets;
 use sweeploom_core::NetProto;
@@ -22,17 +24,30 @@ pub(crate) fn draw(
     ui: &mut Ui,
     ctx: &NetCtx,
     selected: Option<&FlowKey>,
-    with_process: bool,
+    place: &Place,
 ) -> Option<TableEvent> {
+    let with_process = place.with_process;
     let Some(key) = selected else {
-        widgets::caption(ui, "Select a flow to see its timeline.");
+        // A click only selects; opening is a second, explicit step.
+        widgets::caption(ui, "Click a flow to see its timeline here.");
+        if place.enter_opens {
+            widgets::caption(
+                ui,
+                "Double-click it, or press Enter, to open it in the Inspector.",
+            );
+        }
         return None;
     };
     let Some(record) = ctx.history.get(key) else {
-        widgets::caption(ui, "This flow is no longer kept.");
+        match ctx.ghost() {
+            Some(text) => rewind_ghost::banner(ui, text),
+            None => {
+                widgets::caption(ui, "This flow is no longer kept.");
+            }
+        }
         return None;
     };
-    let now = SystemTime::now();
+    let now = ctx.view_now();
     title_row(ui, record, now);
     ui.add_space(6.0);
     let event = facts(ui, ctx, record, with_process, now);
@@ -44,9 +59,19 @@ pub(crate) fn draw(
     );
     flow_timeline::draw(ui, ctx.history, record);
     ui.add_space(8.0);
-    if widgets::button(ui, "Copy 5-tuple", true).clicked() {
-        ui.ctx().copy_text(five_tuple(record));
-    }
+    let mut event = event;
+    ui.horizontal(|ui| {
+        if place.enter_opens
+            && widgets::button(ui, "Open in Inspector", true)
+                .on_hover_text("Double-click the row or press Enter")
+                .clicked()
+        {
+            event = Some(TableEvent::Open(*key));
+        }
+        if widgets::button(ui, "Copy 5-tuple", true).clicked() {
+            ui.ctx().copy_text(copy_text(ctx, record));
+        }
+    });
     event
 }
 
@@ -184,6 +209,15 @@ fn traffic_rows(ui: &mut Ui, record: &FlowRecord) {
         text.push_str(&format!(" \u{00b7} {} now", fmt::rate(down + up)));
     }
     value(ui, "Bytes", &text);
+}
+
+/// The 5-tuple, with the moment it was copied at when the timeline shows a past one.
+fn copy_text(ctx: &NetCtx, record: &FlowRecord) -> String {
+    let line = five_tuple(record);
+    match ctx.copy_suffix() {
+        Some(suffix) => format!("{line}\n{suffix}"),
+        None => line,
+    }
 }
 
 /// `tcp 192.168.1.20:54013 -> 104.16.2.3:443`, for pasting into a ticket.

@@ -32,10 +32,12 @@ mod native_cleanup;
 mod nav;
 mod netview;
 mod node_versions;
+mod open_titles;
 mod os_words;
 mod path_exists;
 mod platform;
 mod prefs;
+mod prefs_rewind;
 mod prefs_vault;
 mod project_sizes;
 mod quick_fill;
@@ -45,6 +47,7 @@ mod quick_fill_job;
 mod quick_fill_match;
 mod quick_fill_ui;
 mod review_extra;
+mod rewind;
 mod scan_history;
 mod scan_job;
 mod screens;
@@ -81,6 +84,8 @@ fn main() -> eframe::Result<()> {
             .with_inner_size([1360.0, 860.0])
             .with_min_inner_size([880.0, 600.0])
             .with_title("SweepLoom")
+            // The header is the title bar (chrome_window.rs); macOS keeps its own.
+            .with_decorations(!chrome::window::CUSTOM_FRAME)
             .with_icon(window_icon())
             .with_visible(!start_hidden),
         persist_window: true,

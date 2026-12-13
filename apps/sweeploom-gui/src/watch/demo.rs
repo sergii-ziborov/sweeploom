@@ -12,44 +12,41 @@ use super::types::{Actor, Alert, AlertId, AlertState, Evidence, ProcessCard, Sev
 use crate::netview::FlowHistory;
 
 /// What a fixture alert needs beyond its rule.
-struct Spec {
-    rule: &'static str,
-    severity: Severity,
-    actor: String,
-    exe: Option<&'static str>,
-    target: String,
-    title: String,
-    count: u32,
-    mins: u64,
-    state: Option<AlertState>,
-    refired: bool,
-    command: &'static str,
-    parent: Option<(&'static str, &'static str)>,
-    grand: Option<&'static str>,
-    identity: &'static str,
-    evidence: Vec<(u64, String)>,
-    blind: Vec<&'static str>,
+pub(super) struct Spec {
+    pub(super) rule: &'static str,
+    pub(super) severity: Severity,
+    pub(super) actor: String,
+    pub(super) exe: Option<&'static str>,
+    pub(super) target: String,
+    pub(super) title: String,
+    pub(super) count: u32,
+    pub(super) mins: u64,
+    pub(super) state: Option<AlertState>,
+    pub(super) refired: bool,
+    pub(super) command: &'static str,
+    pub(super) parent: Option<(&'static str, &'static str)>,
+    pub(super) grand: Option<&'static str>,
+    pub(super) identity: &'static str,
+    pub(super) evidence: Vec<(u64, String)>,
+    pub(super) blind: Vec<&'static str>,
 }
 
-fn path(text: &str) -> PathBuf {
-    PathBuf::from(text)
-}
-
-fn alert(spec: Spec, now: SystemTime, pid: u32) -> Alert {
+pub(super) fn alert(spec: Spec, now: SystemTime, pid: u32) -> Alert {
     let rule = by_id(spec.rule).expect("fixture rule exists");
     let ago = |mins: u64| now - Duration::from_secs(mins * 60);
     let card = ProcessCard {
         name: spec.actor.clone(),
         pid,
-        exe: spec.exe.map(path),
+        exe: spec.exe.map(PathBuf::from),
         command: spec.command.to_owned(),
         parent: spec
             .parent
-            .map(|(name, exe)| (name.to_owned(), Some(path(exe)), String::new())),
+            .map(|(name, exe)| (name.to_owned(), Some(PathBuf::from(exe)), String::new())),
         grandparent: spec.grand.map(str::to_owned),
         started: Some(ago(spec.mins + 40)),
         class: ProcessSafetyClass::UserApp,
         identity: spec.identity,
+        decoded: None,
     };
     let key = spec.exe.unwrap_or(&spec.actor).to_lowercase();
     Alert {
@@ -58,7 +55,7 @@ fn alert(spec: Spec, now: SystemTime, pid: u32) -> Alert {
         severity: spec.severity,
         actor: Actor {
             name: spec.actor.clone(),
-            exe: spec.exe.map(path),
+            exe: spec.exe.map(PathBuf::from),
         },
         target: spec.target,
         title: spec.title,
@@ -84,10 +81,12 @@ fn alert(spec: Spec, now: SystemTime, pid: u32) -> Alert {
         path: None,
         state: spec.state.unwrap_or(AlertState::New),
         refired: spec.refired,
+        origin: None,
+        poll: false,
     }
 }
 
-fn base(rule: &'static str, severity: Severity, actor: &str, title: &str) -> Spec {
+pub(super) fn base(rule: &'static str, severity: Severity, actor: &str, title: &str) -> Spec {
     Spec {
         rule,
         severity,

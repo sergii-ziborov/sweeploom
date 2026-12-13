@@ -5,15 +5,16 @@ use std::time::SystemTime;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 
 use super::types::{Alert, AlertId};
-use super::ui_act;
 use super::ui_detail::{self, Env};
 use super::ui_list::{self, Item};
 use super::ui_report::coverage;
 use super::ui_state::{Act, UiState};
 use super::ui_toolbar::{self, Counts};
+use super::{ui_act, ui_alerts_at, ui_groups};
 use crate::app::SweepLoomApp;
+use crate::rewind;
 use crate::theme;
-use crate::widgets::{self, fit};
+use crate::widgets::fit;
 
 /// Width of the detail pane beside the list.
 const DETAIL_W: f32 = 380.0;
@@ -67,6 +68,7 @@ pub(super) fn counts(alerts: &[Alert]) -> Counts {
             super::Severity::High => counts.high += 1,
             super::Severity::Medium => counts.medium += 1,
             super::Severity::Low => counts.low += 1,
+            super::Severity::Info => counts.info += 1,
         }
         counts.new += usize::from(alert.state == super::AlertState::New);
     }
@@ -132,51 +134,53 @@ pub(super) fn live_process(
     })
 }
 
-fn empty(ui: &mut egui::Ui, any: bool) -> Option<Act> {
-    let mut act = None;
-    widgets::card(ui, |ui| {
-        ui.add_space(theme::SM);
-        if any {
-            ui.label(
-                RichText::new("No alerts match these filters")
-                    .size(15.0)
-                    .strong(),
-            );
-            ui.add_space(theme::XS);
-            widgets::caption(ui, "Change the severity, the kind or the search above.");
-        } else {
-            ui.label(RichText::new("No alerts").size(15.5).strong());
-            ui.add_space(theme::XS);
-            widgets::caption(
-                ui,
-                "Watch checks traffic, apps and sensitive files while SweepLoom is open. \
-                 No alert does not mean safe.",
-            );
-            ui.add_space(theme::SM);
-            if widgets::pointer(ui.link("See what Watch can see \u{203a}")).clicked() {
-                act = Some(Act::Rules);
-            }
-        }
-        ui.add_space(theme::SM);
-    });
-    act
+/// The agent session that started the alert's process, as the Sessions
+/// screen knows it: the session holding the anchor, else one holding the
+/// alert's own process.
+pub(super) fn session_of(app: &SweepLoomApp, alert: &Alert) -> Option<sweeploom_core::SessionId> {
+    let origin = alert
+        .origin
+        .as_ref()
+        .filter(|origin| !origin.tool.is_empty())?;
+    let anchor = origin.key();
+    let holds = |session: &&sweeploom_core::LiveSession, key: &sweeploom_core::ProcessKey| {
+        session.processes.contains(key)
+    };
+    (app.sessions.iter().find(|s| holds(s, &anchor)))
+        .or_else(|| {
+            let mut sessions = app.sessions.iter();
+            sessions.find(|s| alert.procs.iter().any(|key| holds(s, key)))
+        })
+        .map(|session| session.id)
 }
 
-fn block(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32, order: &[usize]) -> Option<Act> {
-    let now = SystemTime::now();
+/// What the block asks: an action, and a seek to the moment an alert fired.
+type Asked = (Option<Act>, Option<SystemTime>);
+
+fn block(
+    app: &mut SweepLoomApp,
+    ui: &mut egui::Ui,
+    height: f32,
+    items: &[Item],
+    newer: usize,
+) -> Asked {
+    let now = rewind::view_now(app);
     let width = ui.available_width();
     let split = width >= SPLIT_W;
     let selected = app.watch.selected().and_then(|id| app.watch.alert(id));
     let any = !app.watch.alerts().is_empty();
-    if order.is_empty() && !(split && selected.is_some()) {
-        return empty(ui, any);
+    if items.is_empty() && !(split && selected.is_some()) {
+        return (ui_alerts_at::empty(ui, any, newer), None);
     }
+    let late = selected.is_some_and(|alert| !rewind::alert_visible(app, alert.first_seen));
     let live = selected.and_then(|alert| live_process(app, alert));
     let env = Env {
         home: &app.locations.home,
         now,
         live,
         back: !split,
+        session: selected.and_then(|alert| session_of(app, alert)),
+        suffix: rewind::copy_suffix(app),
     };
     let detail_only = !split && app.watch.ui.detail && selected.is_some();
     let list_w = if split {
@@ -186,30 +190,56 @@ fn block(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32, order: &[usize]
     };
     let alerts = app.watch.alerts();
     let mut act = None;
+    let mut jump = None;
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = theme::MD;
         if let (true, Some(alert)) = (detail_only, selected) {
-            act = ui_detail::show(ui, alert, &env, vec2(width, height));
+            let size = vec2(width, height);
+            act = ui_alerts_at::detail(ui, alert, &env, size, late, &mut jump);
             return;
         }
         let list_size = vec2(list_w, height);
         let top_down = egui::Layout::top_down(egui::Align::Min);
         ui.allocate_ui_with_layout(list_size, top_down, |ui| {
-            let items: Vec<Item> = ui_list::items(alerts, order);
             let reveal = app.watch.ui.reveal;
             let id = app.watch.selected();
-            act = ui_list::draw(ui, alerts, &items, id, reveal, now, &app.locations.home)
+            act = ui_list::draw(ui, alerts, items, id, reveal, now, &app.locations.home)
                 .or(act.take());
         });
         if split {
             let size = vec2(DETAIL_W, height);
             match selected {
-                Some(alert) => act = ui_detail::show(ui, alert, &env, size).or(act.take()),
+                Some(alert) => {
+                    let shown = ui_alerts_at::detail(ui, alert, &env, size, late, &mut jump);
+                    act = shown.or(act.take());
+                }
                 None => ui_detail::hint(ui, size),
             }
         }
     });
-    act
+    (act, jump)
+}
+/// The lines of the list for the filters and the Agent activity setting. A
+/// selection that is about to be revealed opens its group first.
+pub(super) fn list_items(app: &mut SweepLoomApp) -> Vec<Item> {
+    let mode = app.prefs.watch_agents;
+    let reveal = (app.watch.ui.reveal)
+        .then(|| app.watch.selected().and_then(|id| app.watch.alert(id)))
+        .flatten()
+        .and_then(|alert| ui_groups::group_key(alert, mode));
+    if let Some(key) = reveal {
+        app.watch.ui.open_groups.insert(key);
+    }
+    let alerts = app.watch.alerts();
+    let order = ui_alerts_at::existed(app, alerts, visible(alerts, &app.watch.ui));
+    let (order, hidden) = ui_groups::quiet(alerts, order, mode);
+    let opts = ui_groups::ListOpts {
+        mode,
+        open: &app.watch.ui.open_groups,
+        hidden,
+        home: &app.locations.home,
+    };
+    ui_groups::items(alerts, &order, &opts)
 }
 
 /// The Alerts tab.
@@ -237,13 +267,22 @@ pub(super) fn show(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         .on_hover_text(&line);
     });
     ui.add_space(theme::SM);
-    let order = visible(app.watch.alerts(), &app.watch.ui);
-    let from_keys = keys(app, ui, &order);
-    let from_block = fit::trailing(ui, 0.0, |ui, _| {
+    let newer = ui_alerts_at::newer(app);
+    let back = ui_alerts_at::chip(ui, app, newer);
+    let items = list_items(app);
+    let shown: Vec<usize> = items.iter().filter_map(Item::alert).collect();
+    let from_keys = keys(app, ui, &shown);
+    let (from_block, jump) = fit::trailing(ui, 0.0, |ui, _| {
         let height = ui.available_height();
-        block(app, ui, height, &order)
+        block(app, ui, height, &items, newer)
     });
     app.watch.ui.reveal = false;
+    if back {
+        rewind::resume(app);
+    }
+    if let Some(at) = jump {
+        rewind::seek(app, at);
+    }
     if let Some(act) = from_keys.or(from_block) {
         ui_act::apply(app, ui.ctx(), act);
     }

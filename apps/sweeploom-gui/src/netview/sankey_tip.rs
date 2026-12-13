@@ -73,7 +73,13 @@ pub(crate) fn hint(scene: &Scene, hit: Hit) -> &'static str {
         "Ctrl"
     };
     match click_of(scene, hit, false) {
-        Some(Click::Band { .. }) => "Click to show these connections",
+        Some(Click::Node(super::node::NodeRef::Link { .. })) => {
+            if modifier == "Cmd" {
+                "Click for details \u{00b7} Cmd+click to show in Flows"
+            } else {
+                "Click for details \u{00b7} Ctrl+click to show in Flows"
+            }
+        }
         Some(Click::Node(super::node::NodeRef::App { .. })) if !crate::edition::STORE => {
             if modifier == "Cmd" {
                 "Click for details \u{00b7} Cmd+click to inspect"

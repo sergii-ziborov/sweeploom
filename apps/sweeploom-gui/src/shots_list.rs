@@ -13,12 +13,28 @@ mod disks;
 mod inspect;
 #[path = "shots_layout.rs"]
 mod layout;
+#[path = "shots_multi.rs"]
+mod multi;
 #[path = "shots_node.rs"]
 mod node;
+#[path = "shots_ports.rs"]
+mod ports;
+#[path = "shots_rewind.rs"]
+mod rewind;
+#[path = "shots_rewind_net.rs"]
+mod rewind_net;
+#[path = "shots_rewind_r0.rs"]
+mod rewind_r0;
+#[path = "shots_rewind_views.rs"]
+mod rewind_views;
+#[path = "shots_sessions.rs"]
+mod sessions;
 #[path = "shots_setup.rs"]
 mod setup;
 #[path = "shots_sync.rs"]
 mod sync;
+#[path = "shots_titles.rs"]
+mod titles;
 #[path = "shots_tray.rs"]
 mod tray;
 #[path = "shots_vault.rs"]
@@ -61,6 +77,14 @@ pub(super) fn seed_net(app: &mut SweepLoomApp, picks: &mut TourPicks, bytes: boo
     app.net.inject_fake(&owners, bytes);
 }
 
+/// Keep the made-up Inspector sessions in the live sample when the tour asked
+/// for `inspector`. Called every frame.
+pub(super) fn overlay_fake(app: &mut SweepLoomApp, picks: &TourPicks) {
+    if picks.fake.inspector {
+        sessions::overlay(app);
+    }
+}
+
 /// One screenshot of the tour.
 pub(super) struct ShotSpec {
     pub name: &'static str,
@@ -101,16 +125,22 @@ pub(super) fn none(_: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
 pub(super) fn table() -> Vec<ShotSpec> {
     let mut all = setup::shots();
     all.extend(inspect::shots());
+    all.extend(multi::shots());
     all.extend(dialog::list());
     all.extend(disks::list());
     all.extend(layout::list());
     all.extend(node::list());
+    all.extend(ports::list());
     all.extend(watch::list());
     all.extend(vault::list());
     all.extend(sync::list());
     all.extend(tray::list());
     all.extend(vitals::list());
     all.extend(activity::list());
+    all.extend(rewind::list());
+    all.extend(rewind_views::list());
+    all.extend(rewind_net::list());
+    all.extend(rewind_r0::list());
     all.extend([shot("ai", Nav::Ai, none, 60, true)]);
     all
 }
@@ -138,6 +168,9 @@ mod tests {
                 || (spec.name.starts_with("disks-activity") && spec.name != "disks-activity-store")
                 || spec.name.starts_with("tray-panel")
                 || (spec.name.starts_with("watch-") && !spec.name.starts_with("watch-store"))
+                || spec.name.starts_with("rewind-ports-")
+                || spec.name.starts_with("rewind-watch-")
+                || spec.name.starts_with("rewind-r0-")
                 || matches!(
                     spec.name,
                     "disks-drives-hdd"

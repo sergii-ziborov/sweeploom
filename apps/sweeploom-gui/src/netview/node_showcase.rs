@@ -17,6 +17,8 @@ pub(crate) enum Showcase {
     Dest,
     /// A hand-made `Other` of the four smallest destinations.
     Other,
+    /// The busiest app's HTTPS link to its most visited destination.
+    Link,
 }
 
 #[cfg(debug_assertions)]
@@ -53,6 +55,28 @@ impl super::NetScreen {
             Showcase::Dest => ranked.first().map(|(group, _)| NodeRef::Dest {
                 group: group.clone(),
             }),
+            Showcase::Link => {
+                let (name, (_, rep)) = apps
+                    .iter()
+                    .max_by_key(|(name, (count, _))| (*count, std::cmp::Reverse(**name)))?;
+                let mut to: HashMap<String, usize> = HashMap::new();
+                for record in self.flows.iter().filter(|r| r.process == *name) {
+                    let at = super::node_match::place(record);
+                    if at.label == "HTTPS" && !super::flow_rows::is_loopback_flow(record) {
+                        *to.entry(at.dest.unwrap_or_default()).or_default() += 1;
+                    }
+                }
+                let (dest, _) = to
+                    .into_iter()
+                    .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))?;
+                Some(NodeRef::Link {
+                    app: (*name).to_owned(),
+                    rep: Some(*rep),
+                    single: true,
+                    service: "HTTPS".to_owned(),
+                    dest: Some(dest),
+                })
+            }
             Showcase::Other => {
                 let mut members: Vec<String> = ranked
                     .iter()

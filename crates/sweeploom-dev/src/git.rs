@@ -12,11 +12,27 @@ use weavatrix_git::{Repository, WorktreeSafety, WorktreeSafetyLevel};
 pub fn inspect(path: &Path) -> GitSafety {
     match Repository::open(path) {
         Ok(repository) => match repository.worktree_safety() {
-            Ok(safety) => GitSafety::Known(safety),
+            Ok(safety) => {
+                let changes = changes_of(&repository, &safety);
+                GitSafety::Known(safety, changes)
+            }
             Err(_) => GitSafety::Unknown,
         },
         Err(_) => classify_open_error(path),
     }
+}
+
+/// Uncommitted changes: tracked files that differ plus untracked, non-ignored paths.
+///
+/// Counted only for a dirty tree, so a clean repository pays nothing extra.
+fn changes_of(repository: &Repository, safety: &WorktreeSafety) -> u64 {
+    let tracked = match safety.level {
+        WorktreeSafetyLevel::DirtyTracked => repository.status().map_or(0, |entries| {
+            u64::try_from(entries.len()).unwrap_or(u64::MAX)
+        }),
+        _ => 0,
+    };
+    tracked.saturating_add(safety.untracked_count)
 }
 
 /// Reads Git state lazily, once per repository, for one review pass.
@@ -46,38 +62,11 @@ impl GitMemo {
     }
 }
 
-fn repository_root(path: &Path) -> Option<PathBuf> {
+pub(crate) fn repository_root(path: &Path) -> Option<PathBuf> {
     path.ancestors()
         .take(24)
         .find(|dir| dir.join(".git").exists())
         .map(Path::to_path_buf)
-}
-
-/// Process, then Git, blocker for generated output under `project`.
-pub(crate) fn blocker_for(
-    project: &Path,
-    processes: &[sweeploom_core::ProcessSnapshot],
-    tools: &[&str],
-    git: &dyn Fn(&Path) -> GitSafety,
-) -> Option<Blocker> {
-    let busy = processes.iter().any(|process| {
-        process
-            .cwd
-            .as_ref()
-            .is_some_and(|cwd| cwd.starts_with(project))
-            && {
-                let name = process.name.to_ascii_lowercase();
-                tools.iter().any(|tool| name.contains(tool))
-            }
-    });
-    if busy {
-        return Some(Blocker::ActiveProcess);
-    }
-    let git = git(project);
-    if matches!(git, GitSafety::Unknown) {
-        return Some(Blocker::UnknownGitState);
-    }
-    git.assessment().blockers.first().copied()
 }
 
 fn classify_open_error(path: &Path) -> GitSafety {
@@ -109,18 +98,21 @@ pub enum GitSafety {
     NotARepository,
     /// Repository could not be classified.
     Unknown,
-    /// Weavatrix Git produced a safety summary.
-    Known(WorktreeSafety),
+    /// Weavatrix Git produced a safety summary, and the count of uncommitted changes.
+    Known(WorktreeSafety, u64),
 }
 
 impl GitSafety {
     /// Map Git evidence onto SweepLoom blockers. Ignored-only is not dirty.
+    ///
+    /// This is the whole-worktree verdict. Generated output is judged by
+    /// `git_guard`, which accepts a dirty tree when the output folder is git-ignored.
     #[must_use]
     pub fn assessment(&self) -> SafetyAssessment {
         match self {
             Self::NotARepository => SafetyAssessment::safe(),
             Self::Unknown => SafetyAssessment::blocked(Blocker::UnknownGitState),
-            Self::Known(safety) => assessment_from_safety(safety),
+            Self::Known(safety, _) => assessment_from_safety(safety),
         }
     }
 
@@ -136,7 +128,7 @@ impl GitSafety {
         match self {
             Self::NotARepository => "none",
             Self::Unknown => "unknown",
-            Self::Known(safety) => match safety.level {
+            Self::Known(safety, _) => match safety.level {
                 WorktreeSafetyLevel::Clean => "clean",
                 WorktreeSafetyLevel::IgnoredOnly => "ignored-only",
                 WorktreeSafetyLevel::HasUntracked => "untracked",
@@ -168,36 +160,30 @@ mod tests {
     use super::*;
     use weavatrix_git::WorktreeKind;
 
-    #[test]
-    fn ignored_only_does_not_block() {
-        let safety = WorktreeSafety {
-            tracked_dirty: false,
+    fn safety(level: WorktreeSafetyLevel, untracked_count: u64) -> WorktreeSafety {
+        WorktreeSafety {
+            tracked_dirty: level == WorktreeSafetyLevel::DirtyTracked,
             staged_dirty: false,
-            untracked_count: 0,
+            untracked_count,
             ignored_count: 3,
             submodule_unknown: false,
             kind: WorktreeKind::Primary,
-            level: WorktreeSafetyLevel::IgnoredOnly,
+            level,
             evidence: Vec::new(),
-        };
-        let git = GitSafety::Known(safety);
+        }
+    }
+
+    #[test]
+    fn ignored_only_does_not_block() {
+        let git = GitSafety::Known(safety(WorktreeSafetyLevel::IgnoredOnly, 0), 0);
         assert!(git.allows_generated_cleanup());
         assert!(!git.assessment().is_blocked());
     }
 
     #[test]
     fn untracked_blocks_auto_cleanup() {
-        let safety = WorktreeSafety {
-            tracked_dirty: false,
-            staged_dirty: false,
-            untracked_count: 1,
-            ignored_count: 0,
-            submodule_unknown: false,
-            kind: WorktreeKind::Primary,
-            level: WorktreeSafetyLevel::HasUntracked,
-            evidence: Vec::new(),
-        };
-        assert!(!GitSafety::Known(safety).allows_generated_cleanup());
+        let git = GitSafety::Known(safety(WorktreeSafetyLevel::HasUntracked, 1), 1);
+        assert!(!git.allows_generated_cleanup());
     }
 
     #[test]
@@ -208,7 +194,7 @@ mod tests {
         std::fs::write(root.join(".git").join("HEAD"), "not-a-repo").unwrap();
         let git = inspect(&root);
         std::fs::remove_dir_all(&root).ok();
-        assert!(matches!(git, GitSafety::Unknown | GitSafety::Known(_)));
+        assert!(matches!(git, GitSafety::Unknown | GitSafety::Known(..)));
         if matches!(git, GitSafety::Unknown) {
             assert!(git.assessment().is_blocked());
             assert_ne!(git.label(), "none");

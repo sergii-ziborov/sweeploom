@@ -110,18 +110,24 @@ fn activity(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 }
 
 fn sync_board(app: &mut SweepLoomApp) {
-    let Some(snapshot) = app.snapshot.as_ref() else {
-        return;
-    };
-    let view = super::history_board::View {
-        captured: snapshot.captured_at,
-        processes: snapshot.processes.as_slice(),
-        history: &app.history,
-        sessions: &app.sessions,
-        sort: app.sorts.history,
-        expanded: &app.expanded_history,
-    };
-    app.history_board.ensure(&view);
+    // The board leaves the app while it builds, so the tails can borrow the app.
+    let mut board = std::mem::take(&mut app.history_board);
+    if let Some(snapshot) = app.snapshot.as_ref() {
+        // Rewound with a moment on screen: rows come from the timeline's tails.
+        let from_tail = app.rewind.is_rewound() && crate::rewind::tail(app).is_some();
+        let tails = |key: ProcessKey| crate::rewind::proc_tail(app, key);
+        let view = super::history_board::View {
+            captured: snapshot.captured_at,
+            processes: snapshot.processes.as_slice(),
+            history: &app.history,
+            sessions: &app.sessions,
+            sort: app.sorts.history,
+            expanded: &app.expanded_history,
+            tails: from_tail.then_some(&tails as super::history_board::Tails<'_>),
+        };
+        board.ensure(&view);
+    }
+    app.history_board = board;
 }
 
 fn draw_table(

@@ -132,7 +132,11 @@ pub(super) fn draw_footer(ui: &mut egui::Ui, v: &ProcessView<'_>, actions: &mut 
     ui.horizontal_centered(|ui| {
         ui.spacing_mut().item_spacing.x = theme::SM;
         if widgets::button(ui, "Copy details", true).clicked() {
-            actions.push(Action::Copy(facts::details_text(v.process, &v.parent)));
+            let mut text = facts::details_text(v.process, &v.parent);
+            if let Some(suffix) = &v.copy_suffix {
+                text = format!("{text}\n{suffix}");
+            }
+            actions.push(Action::Copy(text));
         }
         if let Some(note) = v.note {
             ui.add(
@@ -155,7 +159,13 @@ fn stop_controls(ui: &mut egui::Ui, v: &ProcessView<'_>, actions: &mut Vec<Actio
     };
     let running = v.state == State::Running;
     if !(running && v.confirm_stop) {
-        if widgets::danger_button(ui, label, running).clicked() {
+        let mut button = widgets::danger_button(ui, label, running);
+        if v.rewound {
+            button = button.on_hover_text(
+                "Acts on the process as it is now. SweepLoom goes back to live first.",
+            );
+        }
+        if button.clicked() {
             actions.push(Action::ConfirmStop(true));
         }
         return;

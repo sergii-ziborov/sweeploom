@@ -155,10 +155,29 @@ pub struct Prefs {
     /// Vault, Drive Sync and tray-style settings, each read leniently.
     #[serde(flatten, default)]
     pub vault: VaultPrefs,
+    /// How Watch lists a trusted agent session's own activity.
+    #[serde(default)]
+    pub watch_agents: AgentMode,
+    /// The rewind timeline.
+    #[serde(default)]
+    pub rewind: crate::prefs_rewind::RewindPrefs,
 }
 
 const fn v1() -> u32 {
     1
+}
+
+/// How the Alerts list shows Info alerts of trusted agent sessions.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentMode {
+    /// One row per alert, under an Info heading.
+    Show,
+    /// One collapsible row per session.
+    #[default]
+    Group,
+    /// Kept in the history but not listed.
+    Quiet,
 }
 
 /// Default hotkey text.
@@ -193,6 +212,8 @@ impl Default for Prefs {
             metrics_background: true,
             version: 2,
             vault: VaultPrefs::default(),
+            watch_agents: AgentMode::Group,
+            rewind: Default::default(),
         }
     }
 }

@@ -2,14 +2,64 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use sweeploom_core::Candidate;
 
 use crate::format::format_bytes;
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(crate) struct Bit {
     pub path: PathBuf,
     pub bytes: u64,
     pub title: String,
+    /// Why this folder cannot be cleaned, or what to know before cleaning it.
+    pub chip: Option<Chip>,
+    /// Newest write seen under the folder.
+    pub last_used: Option<SystemTime>,
+}
+
+/// A muted reason beside a generated folder: `Blocked: ...` or `Warning: ...`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Chip {
+    pub blocked: bool,
+    pub text: String,
+}
+
+impl Chip {
+    /// The first blocker, else the first caution. `None` for a plain, cleanable folder.
+    pub(crate) fn of(candidate: &Candidate) -> Option<Self> {
+        if let Some(text) = candidate.block_reason() {
+            return Some(Self {
+                blocked: true,
+                text,
+            });
+        }
+        candidate
+            .warning_reasons()
+            .into_iter()
+            .next()
+            .map(|text| Self {
+                blocked: false,
+                text,
+            })
+    }
+
+    pub(crate) fn label(&self) -> String {
+        let kind = if self.blocked { "Blocked" } else { "Warning" };
+        format!("{kind}: {}", self.text)
+    }
+}
+
+/// `used 1 d ago` from the newest write under the folder, or `None` when unknown.
+pub(crate) fn used_text(last_used: Option<SystemTime>, now: SystemTime) -> Option<String> {
+    let millis = |time: SystemTime| {
+        time.duration_since(UNIX_EPOCH)
+            .map(|span| u64::try_from(span.as_millis()).unwrap_or(u64::MAX))
+            .ok()
+    };
+    let (now_ms, at_ms) = (millis(now)?, millis(last_used?)?);
+    Some(format!("used {}", crate::format::ago(now_ms, at_ms)))
 }
 
 pub(super) struct Acc {
@@ -129,11 +179,13 @@ mod tests {
                 path: PathBuf::from("proj/target"),
                 bytes: 10_000,
                 title: "full".into(),
+                ..Default::default()
             },
             Bit {
                 path: PathBuf::from("proj/target/debug"),
                 bytes: 8_000,
                 title: "debug".into(),
+                ..Default::default()
             },
         ];
         assert_eq!(reclaimable_bytes(&bits), 10_000);
@@ -176,5 +228,53 @@ mod tests {
         assert_eq!(cluster_parent(&applydjin, &projects), applydjin);
         assert_ne!(cluster_parent(&nodvox, &projects), dev);
         assert_ne!(cluster_parent(&nodvox, &projects), home);
+    }
+
+    #[test]
+    fn a_blocked_folder_shows_why_and_a_cautioned_one_shows_the_caution() {
+        use sweeploom_core::{
+            ActivityEvidence, Blocker, CandidateId, CandidateKind, CandidateOwner,
+            DeletionStrategy, ProjectId, RebuildAssessment, SafetyAssessment, UserPolicy, Warning,
+        };
+        let make = |safety| Candidate {
+            id: CandidateId(1),
+            kind: CandidateKind::BuildArtifact,
+            owner: CandidateOwner::Project(ProjectId(PathBuf::from("/dev/app"))),
+            path: PathBuf::from("/dev/app/target"),
+            logical_bytes: 1,
+            allocated_bytes: None,
+            file_count: 1,
+            activity: ActivityEvidence::default(),
+            safety,
+            rebuild: RebuildAssessment::default(),
+            deletion: DeletionStrategy::PermanentGenerated,
+            evidence: Vec::new(),
+            user_policy: UserPolicy::Default,
+        };
+        let blocked = Chip::of(&make(SafetyAssessment::blocked(Blocker::RecentWrite)));
+        assert_eq!(
+            blocked.map(|chip| chip.label()).as_deref(),
+            Some("Blocked: files were written in the last 15 minutes, a build may be running")
+        );
+        let mut safety = SafetyAssessment::safe();
+        safety.warnings.push(Warning::UncommittedChanges(69));
+        let warned = Chip::of(&make(safety));
+        assert_eq!(
+            warned.map(|chip| chip.label()).as_deref(),
+            Some("Warning: uncommitted changes in project")
+        );
+        assert_eq!(Chip::of(&make(SafetyAssessment::safe())), None);
+    }
+
+    #[test]
+    fn last_use_reads_as_an_age_and_is_absent_when_unknown() {
+        let now = UNIX_EPOCH + std::time::Duration::from_secs(10 * 86_400);
+        let a_day_ago = now - std::time::Duration::from_secs(86_400 + 60);
+        assert_eq!(
+            used_text(Some(a_day_ago), now).as_deref(),
+            Some("used 1 d ago")
+        );
+        assert_eq!(used_text(Some(now), now).as_deref(), Some("used just now"));
+        assert_eq!(used_text(None, now), None);
     }
 }

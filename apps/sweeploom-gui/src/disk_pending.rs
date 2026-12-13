@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use sweeploom_core::Candidate;
+use sweeploom_core::{Candidate, CandidateOwner, Warning};
 use sweeploom_exec::TrashTarget;
 
 use super::sizes::{Size, Sizes};
@@ -20,6 +20,8 @@ pub(super) struct Dialog {
     pub explainer: String,
     pub glyph: TabGlyph,
     pub confirm: String,
+    /// Cautions to read before confirming, such as uncommitted changes in a project.
+    pub notes: Vec<String>,
     pub rows: Vec<(PathBuf, Size)>,
 }
 
@@ -39,6 +41,7 @@ impl Pending {
                     explainer: "Permanently deletes these generated files; they will need rebuilding. Safety checks run again first.".to_owned(),
                     glyph: TabGlyph::Alert,
                     confirm: "Delete generated files".to_owned(),
+                    notes: clean_notes(items),
                     rows: items
                         .iter()
                         .map(|item| {
@@ -57,6 +60,7 @@ impl Pending {
                         explainer: crate::platform::trash_explainer(crate::platform::NOW),
                         glyph: TabGlyph::Trash,
                         confirm: format!("Move to {}", crate::platform::trash_name()),
+                        notes: Vec::new(),
                         rows: items
                             .iter()
                             .map(|item| item.path.clone())
@@ -68,6 +72,34 @@ impl Pending {
             }
         }
     }
+}
+
+/// One sentence per project and Git caution, so the user reads what a dirty
+/// worktree means before confirming. Output is regenerable; source is not touched.
+fn clean_notes(items: &[Candidate]) -> Vec<String> {
+    let mut notes: Vec<String> = Vec::new();
+    for item in items {
+        let project = match &item.owner {
+            CandidateOwner::Project(id) => id.0.file_name().map_or_else(
+                || "The project".to_owned(),
+                |name| name.to_string_lossy().into_owned(),
+            ),
+            _ => "The project".to_owned(),
+        };
+        for warning in &item.safety.warnings {
+            let git = matches!(
+                warning,
+                Warning::UncommittedChanges(_)
+                    | Warning::DirtyGitWorktree
+                    | Warning::GitStateUnknown
+            );
+            let text = warning.note(&project);
+            if git && !notes.contains(&text) {
+                notes.push(text);
+            }
+        }
+    }
+    notes
 }
 
 #[cfg(test)]
@@ -94,5 +126,55 @@ mod tests {
         assert_eq!(dialog.rows[0].1, Size::Known(1_000_000));
         assert!(dialog.rows[0].0.ends_with("old.zip"));
         std::fs::remove_dir_all(home).unwrap();
+    }
+
+    fn generated(project: &str, warnings: Vec<Warning>) -> Candidate {
+        let mut safety = sweeploom_core::SafetyAssessment::safe();
+        safety.warnings = warnings;
+        Candidate {
+            id: sweeploom_core::CandidateId(1),
+            kind: sweeploom_core::CandidateKind::BuildArtifact,
+            owner: CandidateOwner::Project(sweeploom_core::ProjectId(
+                PathBuf::from("/dev").join(project),
+            )),
+            path: PathBuf::from("/dev").join(project).join("target"),
+            logical_bytes: 4_100_000_000,
+            allocated_bytes: None,
+            file_count: 1,
+            activity: sweeploom_core::ActivityEvidence::default(),
+            safety,
+            rebuild: sweeploom_core::RebuildAssessment::default(),
+            deletion: sweeploom_core::DeletionStrategy::PermanentGenerated,
+            evidence: Vec::new(),
+            user_policy: sweeploom_core::UserPolicy::Default,
+        }
+    }
+
+    #[test]
+    fn a_clean_confirmation_tells_the_user_what_the_dirty_worktree_means() {
+        let item = generated("weavatrix-rust", vec![Warning::UncommittedChanges(69)]);
+        let (dialog, busy) = Pending::Clean(vec![item]).dialog();
+        assert!(!busy);
+        assert_eq!(
+            dialog.notes,
+            [
+                "weavatrix-rust has 69 uncommitted changes. Build output is regenerable; your source files are not touched."
+            ]
+        );
+        assert_eq!(dialog.confirm, "Delete generated files");
+    }
+
+    #[test]
+    fn a_clean_confirmation_without_cautions_has_no_notes_and_each_project_speaks_once() {
+        let (plain, _) = Pending::Clean(vec![generated("a", Vec::new())]).dialog();
+        assert!(plain.notes.is_empty());
+        let twice = vec![
+            generated("a", vec![Warning::UncommittedChanges(2)]),
+            generated("a", vec![Warning::UncommittedChanges(2)]),
+            generated("b", vec![Warning::GitStateUnknown]),
+        ];
+        let (dialog, _) = Pending::Clean(twice).dialog();
+        assert_eq!(dialog.notes.len(), 2);
+        assert!(dialog.notes[1].starts_with("b: Git state could not be read"));
     }
 }

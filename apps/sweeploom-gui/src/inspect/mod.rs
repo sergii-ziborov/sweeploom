@@ -27,6 +27,8 @@ mod fixtures;
 mod ghost;
 mod header;
 mod header_model;
+#[cfg(any(test, debug_assertions))]
+mod hooks;
 mod io_graph;
 mod io_series;
 mod io_track;
@@ -35,6 +37,7 @@ mod modal;
 mod over;
 mod overview_process;
 mod parts;
+mod rewind_view;
 mod scope;
 mod view;
 
@@ -48,6 +51,8 @@ mod disk_tree_tests;
 mod render_disk_tests;
 #[cfg(test)]
 mod render_tests;
+#[cfg(test)]
+mod rewind_tests;
 #[cfg(test)]
 mod tests;
 
@@ -146,6 +151,8 @@ pub(crate) struct Inspect {
     open: Option<Open>,
     disk: disk_job::DiskJob,
     io: io_track::IoTrack,
+    /// Window and tab titles of the open session. Dropped when the modal closes.
+    pub(crate) titles: crate::open_titles::OpenTitles,
 }
 
 impl Open {
@@ -184,16 +191,6 @@ impl Inspect {
         self.open = Some(next);
     }
 
-    /// Open a process that already ended. History only lists live processes today,
-    /// so the first caller is the Network package's flow rows.
-    #[cfg(any(test, debug_assertions))]
-    pub(crate) fn open_ghost(&mut self, key: ProcessKey, ghost: Ghost, from: Option<egui::Id>) {
-        self.open(Subject::Process(key), InspectTab::Overview, from);
-        if let Some(open) = &mut self.open {
-            open.ghost = Some(ghost);
-        }
-    }
-
     /// Open the Network tab with one flow selected.
     pub(crate) fn open_flow(
         &mut self,
@@ -207,7 +204,8 @@ impl Inspect {
         }
     }
 
-    /// Open the Network tab with a filter such as `port:5173`.
+    /// Open the Network tab with a filter such as `port:5173`. Listening
+    /// sockets are shown: the filter is how a listener is reached.
     pub(crate) fn open_filtered(
         &mut self,
         subject: Subject,
@@ -217,16 +215,7 @@ impl Inspect {
         self.open(subject, InspectTab::Network, from);
         if let Some(open) = &mut self.open {
             open.net.filter = filter;
-        }
-    }
-
-    /// Open the Network tab on the Map view (shot tour only: a map click now
-    /// opens the node modal).
-    #[cfg(debug_assertions)]
-    pub(crate) fn open_map(&mut self, subject: Subject, from: Option<egui::Id>) {
-        self.open(subject, InspectTab::Network, from);
-        if let Some(open) = &mut self.open {
-            open.net.view = crate::netview::ModalView::Map;
+            open.net.listeners = true;
         }
     }
 
@@ -235,6 +224,7 @@ impl Inspect {
         self.open = None;
         self.disk = disk_job::DiskJob::default();
         self.io = io_track::IoTrack::default();
+        self.titles.clear();
     }
 
     pub(crate) fn is_open(&self) -> bool {
@@ -282,15 +272,5 @@ impl Inspect {
         self.open
             .as_ref()
             .map_or_else(Vec::new, |open| scope::keys(open, app))
-    }
-
-    /// Test and shot hook: seed a Disk tab listing. A refused listing also seeds
-    /// readable I/O, so the tiles show the case where only the files are denied.
-    #[cfg(debug_assertions)]
-    pub(crate) fn inject_fake_disk(&mut self, key: ProcessKey, entry: DiskEntry) {
-        if matches!(entry.listing, sweeploom_procio::Listing::Denied(_)) {
-            fixtures::seed_io(&mut self.io, key, Instant::now());
-        }
-        self.disk.inject(key, entry);
     }
 }

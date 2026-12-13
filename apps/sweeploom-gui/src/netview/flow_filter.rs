@@ -86,8 +86,9 @@ impl Needle {
             Self::Pid(pid) => row.pid == *pid,
             Self::Text(text) => {
                 let hay = format!(
-                    "{} {} {} {} {} {} {} {}",
+                    "{} {} {} {} {} {} {} {} {}",
                     row.process,
+                    row.hosted.join(" "),
                     row.pid,
                     row.service,
                     row.local,
@@ -113,6 +114,7 @@ mod tests {
     use sweeploom_core::{NetState, ProcessKey};
 
     use super::super::flow_history::FlowKey;
+    use super::super::flow_last::{Last, LastKind};
     use super::*;
 
     fn row(process: &str, remote: &str, host: &str) -> FlowRow {
@@ -129,6 +131,11 @@ mod tests {
                 remote: Some(remote_addr),
             },
             no: 1,
+            last: Last {
+                at: SystemTime::UNIX_EPOCH,
+                kind: LastKind::Open,
+            },
+            hosted: Vec::new(),
             owner: ProcessKey {
                 pid: 7,
                 started_at_unix_ms: 1,

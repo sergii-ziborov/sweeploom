@@ -81,6 +81,14 @@ fn header(ui: &mut egui::Ui, app: &SweepLoomApp, width: f32, vital: Vital) -> bo
     );
     left.set_clip_rect(text);
     left.label(RichText::new(vital.title()).size(17.0).strong());
+    let subtitle = if let Some(at) = crate::rewind::shown_at(app) {
+        format!(
+            "Live · timeline paused at {} · {subtitle}",
+            crate::rewind::hms(at)
+        )
+    } else {
+        subtitle
+    };
     left.add(
         egui::Label::new(RichText::new(subtitle).size(13.0).color(theme::muted(ui))).truncate(),
     );

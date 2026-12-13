@@ -29,6 +29,12 @@ pub(super) struct Fake {
     pub vitals: bool,
     /// Fake disk activity: counters, 28 days of hours and a backup at 02:00.
     pub activity: bool,
+    /// Made-up browser, Electron and editor sessions with window and tab titles.
+    pub inspector: bool,
+    /// A demo machine for the Ports tab: listeners and a Windows Firewall policy.
+    pub ports: bool,
+    /// A made-up ten minutes of history for the rewind timeline.
+    pub rewind: bool,
 }
 
 impl Fake {
@@ -49,6 +55,9 @@ impl Fake {
             sync: has("sync"),
             vitals: has("vitals"),
             activity: has("activity"),
+            inspector: has("inspector"),
+            ports: has("ports"),
+            rewind: has("rewind"),
         }
     }
 }
@@ -112,14 +121,7 @@ mod tests {
             Fake::parse("net"),
             Fake {
                 net: true,
-                disk: false,
-                trash: false,
-                watch: false,
-                disks: false,
-                vault: false,
-                sync: false,
-                vitals: false,
-                activity: false,
+                ..Fake::default()
             }
         );
         assert_eq!(
@@ -127,15 +129,10 @@ mod tests {
             Fake {
                 net: true,
                 disk: true,
-                trash: false,
-                watch: false,
-                disks: false,
-                vault: false,
-                sync: false,
-                vitals: false,
-                activity: false,
+                ..Fake::default()
             }
         );
+        assert!(Fake::parse("inspector").inspector && !Fake::parse("inspector").net);
         assert!(Fake::parse("trash").trash && !Fake::parse("trash").net);
         assert!(Fake::parse("watch").watch && !Fake::parse("watch").net);
         assert!(Fake::parse("disks").disks && !Fake::parse("disks").disk);
@@ -146,6 +143,8 @@ mod tests {
         assert!(Fake::parse("vitals").vitals && !Fake::parse("vitals").activity);
         assert!(Fake::parse("activity").activity && !Fake::parse("activity").vitals);
         assert!(Fake::parse("net,disk,disks,watch,vault,sync,vitals,activity").activity);
+        assert!(Fake::parse("ports").ports && !Fake::parse("ports").net);
+        assert!(Fake::parse("rewind").rewind && !Fake::parse("rewind").net);
         assert_eq!(Fake::parse("network"), Fake::default());
     }
 }

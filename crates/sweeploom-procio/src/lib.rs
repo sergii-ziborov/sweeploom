@@ -178,7 +178,10 @@ pub fn io_totals_many(keys: &[ProcessKey]) -> Vec<(ProcessKey, Result<IoTotals, 
 mod budget;
 #[allow(dead_code)]
 mod paths;
+mod sign;
 mod watch;
+
+pub use sign::{Signature, signature};
 
 #[cfg(target_os = "linux")]
 mod linux;

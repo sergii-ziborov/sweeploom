@@ -27,6 +27,8 @@ pub fn ui_sessions(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         app.node_versions
             .poll(&snapshot.processes, snapshot.captured_at, ui.ctx());
     }
+    let rewound = app.rewind.is_rewound();
+    session_plan::lock(ui.ctx(), rewound);
     sync_board(app);
     widgets::caption(ui, &app.session_board.caption);
     ui.add_space(theme::MD);
@@ -47,6 +49,11 @@ pub fn ui_sessions(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         session_plan::controls(app, ui);
     });
     session_plan::extras(app, ui);
+    if rewound && !app.rewind.is_rewound() {
+        // A click went back to live: the board was built for the moment shown.
+        ui.ctx().request_repaint();
+        return;
+    }
     if app.group_raw {
         session_raw::draw(app, ui);
         return;
@@ -121,17 +128,35 @@ fn cursor_keys(
     Some(rows[next].0)
 }
 
+/// The selected session did not run at the moment shown: a ghost row above the table.
+fn ghost(app: &mut SweepLoomApp, ui: &mut egui::Ui, id: sweeploom_core::SessionId) {
+    let name = crate::rewind::live_session(app, id)
+        .map_or_else(|| "session".to_owned(), |live| live.label().to_owned());
+    let subject = sweeploom_rewind::Subject::Session(id);
+    if let Some(crate::rewind::GhostAct::Jump(at)) =
+        crate::rewind::ghost_row(ui, app, &subject, &name)
+    {
+        crate::rewind::seek(app, at);
+    }
+}
+
 fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let mut sort = app.sorts.session;
     let before = app.selected_session;
     let mut selected = before;
-    if selected.is_some_and(|id| {
+    let absent = selected.is_some_and(|id| {
         !app.session_board.rows.iter().any(|row| {
             app.sessions
                 .get(row.index)
                 .is_some_and(|session| session.id == id)
         })
-    }) {
+    });
+    if absent && app.rewind.is_rewound() {
+        // The selection survives scrubbing: say what it was at this moment.
+        if let Some(id) = selected {
+            ghost(app, ui, id);
+        }
+    } else if absent {
         selected = None;
     }
     let jump = cursor_keys(app, ui.ctx(), &mut selected);

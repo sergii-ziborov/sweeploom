@@ -13,11 +13,8 @@ impl SweepLoomApp {
             return;
         }
         self.project_sizes.invalidate();
-        let processes = self
-            .snapshot
-            .as_ref()
-            .map(|item| item.processes.clone())
-            .unwrap_or_default();
+        // The review marks what is in use from live processes (D4).
+        let processes = crate::rewind::live_processes(self).unwrap_or_default();
         let (root, inventory) = self.inventory.as_ref().map_or((None, Vec::new()), |item| {
             (Some(item.root.clone()), item.projects.clone())
         });

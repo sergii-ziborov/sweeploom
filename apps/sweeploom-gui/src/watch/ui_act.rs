@@ -32,13 +32,23 @@ pub(super) fn apply(app: &mut SweepLoomApp, ctx: &egui::Context, act: Act) {
         Act::Inspect(key) => app
             .inspect
             .open(Subject::Process(key), InspectTab::Overview, None),
-        Act::Connections(filter) => {
+        Act::Connections(filter, listeners) => {
             app.go(Dest::Screen(Nav::Network));
             app.net.ui.filter = filter;
+            app.net.ui.listeners |= listeners;
             crate::top_tabs::pick(app, TabKey::Network(NetView::Flows));
         }
         Act::Reveal(path) => app.reveal_paths(&[path]),
         Act::Copy(text) => ctx.copy_text(text),
+        Act::Session(id) => app
+            .inspect
+            .open(Subject::Session(id), InspectTab::Overview, None),
+        Act::Toggle(key) => {
+            let open = &mut app.watch.ui.open_groups;
+            if !open.remove(&key) {
+                open.insert(key);
+            }
+        }
     }
 }
 
@@ -82,10 +92,24 @@ mod tests {
     fn show_connections_goes_to_flows_with_a_filter() {
         let (mut app, _) = app_with_alert();
         let ctx = egui::Context::default();
-        apply(&mut app, &ctx, Act::Connections("updater.exe".to_owned()));
+        apply(
+            &mut app,
+            &ctx,
+            Act::Connections("updater.exe".to_owned(), false),
+        );
         assert_eq!(app.nav, Nav::Network);
         assert_eq!(app.net.view, NetView::Flows);
         assert_eq!(app.net.ui.filter, "updater.exe");
+        assert!(!app.net.ui.listeners);
+        apply(
+            &mut app,
+            &ctx,
+            Act::Connections("updater.exe".to_owned(), true),
+        );
+        assert!(
+            app.net.ui.listeners,
+            "a listener alert must show its listener"
+        );
     }
 
     #[test]

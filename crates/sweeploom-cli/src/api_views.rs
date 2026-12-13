@@ -119,6 +119,16 @@ pub struct CandidateView {
     pub selected: bool,
     /// Blocked by safety.
     pub blocked: bool,
+    /// Short reason, present only when blocked: cargo.exe is using it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Every blocker in words. Filled by explain_candidate.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blockers: Vec<String>,
+    /// Every non-blocking caution in words, such as uncommitted changes in project.
+    /// Filled by explain_candidate.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
     /// Deletion strategy label.
     pub deletion: String,
 }

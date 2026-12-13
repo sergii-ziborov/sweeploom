@@ -24,8 +24,9 @@ pub(crate) fn modal_tab(
     scope: &[ProcessKey],
 ) -> Option<Action> {
     let keys: HashSet<ProcessKey> = scope.iter().copied().collect();
-    let ctx =
-        NetCtx::new(&app.net.flows, app.snapshot.as_ref(), Some(&keys)).with_watch(&app.watch);
+    let ctx = NetCtx::new(&app.net.flows, app.snapshot.as_ref(), Some(&keys))
+        .with_watch(&app.watch)
+        .with_rewind(app);
     let place = Place {
         table: "flows-modal",
         panel: "flow-detail",

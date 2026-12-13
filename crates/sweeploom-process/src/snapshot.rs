@@ -265,6 +265,10 @@ fn os_name(name: &OsStr) -> String {
 
 impl ProcessSnapshotSet {
     /// Resolve parent keys using pid + start time from the same snapshot.
+    ///
+    /// A process that started after the child cannot be its parent: the real
+    /// parent exited and the OS gave its pid to someone else. That parent stays
+    /// unknown instead of pointing at the stranger.
     pub fn resolve_parents(&mut self) {
         let by_pid: HashMap<u32, ProcessKey> = self
             .processes
@@ -275,7 +279,10 @@ impl ProcessSnapshotSet {
             if let Some(parent) = process.parent
                 && parent.started_at_unix_ms == 0
             {
-                process.parent = by_pid.get(&parent.pid).copied();
+                let child = process.key.started_at_unix_ms;
+                process.parent = by_pid.get(&parent.pid).copied().filter(|found| {
+                    child == 0 || found.started_at_unix_ms == 0 || found.started_at_unix_ms <= child
+                });
             }
         }
     }

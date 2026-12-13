@@ -1,0 +1,20 @@
+[package]
+name = "sweeploom-rewind"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+publish = false
+description = "In-memory rewind timeline for SweepLoom's live views"
+
+[lints]
+workspace = true
+
+[dependencies]
+sweeploom-core = { workspace = true }
+sweeploom-process = { workspace = true }
+sweeploom-session = { workspace = true }
+crossbeam-channel = { workspace = true }

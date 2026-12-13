@@ -7,6 +7,7 @@ members = [
     "crates/sweeploom-session",
     "crates/sweeploom-network",
     "crates/sweeploom-procio",
+    "crates/sweeploom-tabs",
     "crates/sweeploom-osv",
     "crates/sweeploom-storage",
     "crates/sweeploom-rules",
@@ -26,6 +27,7 @@ members = [
     "crates/sweeploom-oskit",
     "crates/sweeploom-hostperf",
     "crates/sweeploom-watchos",
+    "crates/sweeploom-rewind",
     "crates/sweeploom-cli",
     "apps/sweeploom-gui",
 ]
@@ -47,6 +49,7 @@ sweeploom-process = { path = "crates/sweeploom-process", version = "0.1.0" }
 sweeploom-session = { path = "crates/sweeploom-session", version = "0.1.0" }
 sweeploom-network = { path = "crates/sweeploom-network", version = "0.1.0" }
 sweeploom-procio = { path = "crates/sweeploom-procio", version = "0.1.0" }
+sweeploom-tabs = { path = "crates/sweeploom-tabs", version = "0.1.0" }
 sweeploom-osv = { path = "crates/sweeploom-osv", version = "0.1.0" }
 sweeploom-storage = { path = "crates/sweeploom-storage", version = "0.1.0" }
 sweeploom-rules = { path = "crates/sweeploom-rules", version = "0.1.0" }
@@ -66,6 +69,7 @@ sweeploom-drivesync = { path = "crates/sweeploom-drivesync", version = "0.1.0" }
 sweeploom-oskit = { path = "crates/sweeploom-oskit", version = "0.1.0" }
 sweeploom-hostperf = { path = "crates/sweeploom-hostperf", version = "0.1.0" }
 sweeploom-watchos = { path = "crates/sweeploom-watchos", version = "0.1.0" }
+sweeploom-rewind = { path = "crates/sweeploom-rewind", version = "0.1.0" }
 
 weavatrix-scan = { version = "0.5.3", default-features = false }
 weavatrix-git = { version = "0.3.4", default-features = false }

@@ -212,7 +212,7 @@ pub(super) fn about(app: &SweepLoomApp, ui: &mut egui::Ui, tier: Tier) {
             let config = crate::format::short_path(&app.locations.app_config);
             line(ui, "Config", &config);
             if !crate::edition::STORE {
-                if let Some(snapshot) = &app.snapshot {
+                if let Some(snapshot) = crate::rewind::live(app).snapshot {
                     let count = snapshot.processes.len().to_string();
                     line(ui, "Observed processes", &count);
                 }

@@ -41,6 +41,43 @@ fn masquerade_stays_quiet_for_common_python_installs_and_fires_for_fake_os_folde
 }
 
 #[test]
+fn signed_per_user_installs_are_expected_places_and_unsigned_copies_still_alert() {
+    // OneDrive and its helpers install per user, in any profile's Local folder;
+    // the test checker calls every path valid unless it says "unsigned".
+    for (name, exe) in [
+        ("OneDrive.exe", r"%L%\Microsoft\OneDrive\OneDrive.exe"),
+        (
+            "FileCoAuth.exe",
+            r"%L%\Microsoft\OneDrive\26.218.1108.0006\FileCoAuth.exe",
+        ),
+        (
+            "OneDrive.exe",
+            r"C:\Users\other\AppData\Local\Microsoft\OneDrive\OneDrive.exe",
+        ),
+        (
+            "FileCoAuth.exe",
+            r"D:\Users\demo\AppData\Local\Microsoft\OneDrive\26.1\FileCoAuth.exe",
+        ),
+        ("Teams.exe", r"%L%\Microsoft\Teams\current\Teams.exe"),
+        ("slack.exe", r"%L%\Programs\slack\slack.exe"),
+    ] {
+        let app = proc(15, name, Some(exe));
+        assert_eq!(once(&[app]).fired("app.masquerade"), None, "{exe}");
+    }
+    for exe in [
+        r"%L%\Microsoft\OneDrive\unsigned\OneDrive.exe",
+        r"C:\Users\other\AppData\Local\Microsoft\OneDrive\unsigned\FileCoAuth.exe",
+    ] {
+        let name = exe.rsplit('\\').next().unwrap_or(exe);
+        let bench = once(&[proc(16, name, Some(exe))]);
+        assert_eq!(bench.fired("app.masquerade"), Some(Severity::High), "{exe}");
+    }
+    // The same names elsewhere in the profile are still a masquerade.
+    let temp = proc(17, "OneDrive.exe", Some(r"%L%\Temp\OneDrive.exe"));
+    assert_eq!(once(&[temp]).fired("app.masquerade"), Some(Severity::High));
+}
+
+#[test]
 fn claude_code_shell_commands_are_not_policy_bypass_alerts() {
     use sweeploom_core::ProcessSafetyClass::Agent;
     let bypass = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command x";

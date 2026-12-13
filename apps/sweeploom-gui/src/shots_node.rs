@@ -46,6 +46,14 @@ fn node_connections(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourP
     open(app, picks, Showcase::Dest, NodeTab::Connections, true);
 }
 
+fn node_link(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    open(app, picks, Showcase::Link, NodeTab::Details, true);
+}
+
+fn node_link_connections(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    open(app, picks, Showcase::Link, NodeTab::Connections, true);
+}
+
 /// The Inspector on Network > Map with a destination node over it.
 fn inspect_node(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
     seed_net(app, picks, false);
@@ -77,6 +85,18 @@ pub(super) fn list() -> Vec<ShotSpec> {
         shot("map-node-other", net, node_other, 3, true),
         sized(
             shot("map-node-connections", net, node_connections, 3, true),
+            880.0,
+            600.0,
+        ),
+        sized(
+            shot("map-node-app-880", net, node_app, 3, true),
+            880.0,
+            600.0,
+        ),
+        shot("map-link-details", net, node_link, 3, true),
+        shot("map-link-connections", net, node_link_connections, 3, true),
+        sized(
+            shot("map-link-details-880", net, node_link, 3, true),
             880.0,
             600.0,
         ),

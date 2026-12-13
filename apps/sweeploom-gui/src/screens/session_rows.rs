@@ -217,6 +217,7 @@ fn cmp_bucket(
             ))
         }
         Col::Size => sum_rss(left_idx, rows).cmp(&sum_rss(right_idx, rows)),
+        Col::Pid | Col::Started => std::cmp::Ordering::Equal,
     }
 }
 
@@ -227,6 +228,7 @@ fn cmp_row(left: &SessionRow, right: &SessionRow, sort: Sort) -> std::cmp::Order
         Col::Cpu => left.cpu.total_cmp(&right.cpu),
         Col::Status | Col::Safety => left.status.cmp(&right.status),
         Col::Size => left.rss.cmp(&right.rss),
+        Col::Pid | Col::Started => std::cmp::Ordering::Equal,
     }
 }
 
