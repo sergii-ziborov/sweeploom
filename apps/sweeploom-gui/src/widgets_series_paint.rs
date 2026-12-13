@@ -130,14 +130,16 @@ fn grid(
     for (t, label) in t_ticks(chart.t0, chart.t1, plot.width()) {
         let x = x_of(t);
         painter.vline(x, plot.y_range(), faint);
-        painter.text(
-            pos2(x, plot.bottom() + 3.0),
-            Align2::CENTER_TOP,
-            label,
-            font.clone(),
-            theme::muted(ui),
-        );
+        let galley = painter.layout_no_wrap(label, font.clone(), theme::muted(ui));
+        let left = tick_left(x, galley.size().x, plot.left(), plot.right());
+        painter.galley(pos2(left, plot.bottom() + 3.0), galley, theme::muted(ui));
     }
+}
+
+/// The left edge of a time label of `width` centred on `x`, pushed inside `left..right` so a
+/// tick at the plot's edge is never cut by the card.
+pub(super) fn tick_left(x: f32, width: f32, left: f32, right: f32) -> f32 {
+    (x - width / 2.0).min(right - width).max(left)
 }
 
 /// Points of one run, with a bucket's minimum and maximum kept when the run is denser than the plot.

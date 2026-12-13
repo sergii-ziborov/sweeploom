@@ -2,8 +2,7 @@
 //! (Add-on M0), filled in by package D4; the signatures did not change. A recorder thread (`recorder`) reads the disks' counters and keeps a fast ring (2 minutes), a
 //! minute ring (24 h) and an hour ring (28 days) per disk, saved in `app_data/metrics/` (`store`).
 //! The screen copies them once a frame (`lifecycle`) and draws toolbar, KPIs, chart, heatmap and
-//! panes (`view`). Pure parts: `series`, `heat_model`, `forecast`. `for_tests` and `fake` use
-//! `fake_history` with no thread.
+//! panes (`view`). Pure: `series`, `heat_model`, `forecast`; `for_tests`/`fake`: no thread.
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
@@ -200,6 +199,8 @@ pub(crate) struct ActivityNow {
     pub read_bps: f64,
     /// Total write rate.
     pub write_bps: f64,
+    /// Response of all disks, weighted by requests (as Disks › Activity shows it).
+    pub resp_ms: Option<f32>,
     /// The numbers are old (the recorder stopped or is paused).
     pub stale: bool,
 }

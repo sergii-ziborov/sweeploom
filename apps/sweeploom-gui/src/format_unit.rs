@@ -71,7 +71,10 @@ pub fn format_bytes_bound(bytes: u64, complete: bool) -> String {
 pub fn format_bytes_in(bytes: u64, unit: Unit) -> String {
     let value = bytes as f64;
     let (gb, mb, kb) = (unit.giga() as f64, unit.mega() as f64, unit.kilo() as f64);
-    if value >= gb {
+    let tb = gb * kb;
+    if value >= tb {
+        format!("{:.1} TB", value / tb)
+    } else if value >= gb {
         format!("{:.1} GB", value / gb)
     } else if value >= mb {
         format!("{:.1} MB", value / mb)
@@ -103,6 +106,9 @@ mod tests {
         assert_eq!(format_bytes_in(2_000_000_000, Unit::Binary), "1.9 GB");
         assert_eq!(format_bytes_in(1_073_741_824, Unit::Binary), "1.0 GB");
         assert_eq!(format_bytes_in(1_073_741_824, Unit::Decimal), "1.1 GB");
+        assert_eq!(format_bytes_in(2_000_000_000_000, Unit::Decimal), "2.0 TB");
+        assert_eq!(format_bytes_in(2_000_000_000_000, Unit::Binary), "1.8 TB");
+        assert_eq!(format_bytes_in(999_000_000_000, Unit::Decimal), "999.0 GB");
         assert_eq!(format_bytes_in(5 * 1_048_576, Unit::Binary), "5.0 MB");
         assert_eq!(format_bytes_in(5_000_000, Unit::Decimal), "5.0 MB");
         assert_eq!(format_bytes_in(40 * 1024, Unit::Binary), "40 KB");

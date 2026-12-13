@@ -78,7 +78,7 @@ pub(super) fn footer(app: &SweepLoomApp, vital: Vital, tab: Tab) -> (String, Vec
         ),
         Vital::Memory => (live, vec![sessions(SessionsView::AllApps)]),
         Vital::Disk => (
-            "Free space refreshes every 10 s while visible",
+            "Free space refreshes every 5 s while visible",
             vec![
                 Some(("Cleanup ›".into(), Dest::ProjectOutput)),
                 Some((

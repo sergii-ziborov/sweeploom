@@ -125,6 +125,35 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         + ui.spacing().item_spacing.y;
     let height = (ui.available_height() - caption_h).max(TABLE_ROW);
     let mut open = None;
+    // A box of exactly `height`, clipped: the table's row spacing can never paint into the caption.
+    let width = ui.available_width();
+    ui.allocate_ui_with_layout(
+        vec2(width, height),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            ui.set_min_height(height);
+            ui.set_max_height(height);
+            let clip = ui.max_rect().intersect(ui.clip_rect());
+            ui.set_clip_rect(clip);
+            list_box(ui, &list, height, &mut open);
+        },
+    );
+    ui.add(
+        egui::Label::new(
+            RichText::new(caption_text)
+                .size(CAPTION_SIZE)
+                .color(theme::muted(ui)),
+        )
+        .wrap(),
+    );
+    if let Some(key) = open {
+        let from = Some(egui::Id::new("disks-activity-apps"));
+        app.inspect
+            .open(Subject::Process(key), InspectTab::Disk, from);
+    }
+}
+
+fn list_box(ui: &mut egui::Ui, list: &[AppRow], height: f32, open: &mut Option<ProcessKey>) {
     if list.is_empty() {
         ui.add_sized(
             vec2(ui.available_width(), height),
@@ -164,27 +193,14 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                     });
                     row.col(|ui| {
                         if widgets::link_chip(ui, "Inspect").clicked() {
-                            open = Some(item.key);
+                            *open = Some(item.key);
                         }
                     });
                     if widgets::pointer(row.response()).clicked() {
-                        open = Some(item.key);
+                        *open = Some(item.key);
                     }
                 });
             });
-    }
-    ui.add(
-        egui::Label::new(
-            RichText::new(caption_text)
-                .size(CAPTION_SIZE)
-                .color(theme::muted(ui)),
-        )
-        .wrap(),
-    );
-    if let Some(key) = open {
-        let from = Some(egui::Id::new("disks-activity-apps"));
-        app.inspect
-            .open(Subject::Process(key), InspectTab::Disk, from);
     }
 }
 

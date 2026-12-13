@@ -1,7 +1,6 @@
 //! Overview KPI tiles: memory, CPU, disk, network, idle sessions and GPU. Each opens its metric
 //! modal; only the App Store edition's Folder access tile still links out.
 
-use sweeploom_core::Recommendation;
 use sweeploom_hostperf::Pressure;
 
 use super::Pick;
@@ -137,12 +136,6 @@ fn memory_card(app: &SweepLoomApp) -> Metric {
     ))
 }
 
-fn idle(app: &SweepLoomApp) -> impl Iterator<Item = &sweeploom_core::LiveSession> + Clone {
-    app.sessions
-        .iter()
-        .filter(|session| session.recommendation.recommendation != Recommendation::Keep)
-}
-
 fn cpu_card(app: &SweepLoomApp, cores: &cpu_cores::CoreHistory) -> Metric {
     let cpu = app
         .snapshot
@@ -176,26 +169,19 @@ fn cpu_card(app: &SweepLoomApp, cores: &cpu_cores::CoreHistory) -> Metric {
 }
 
 fn idle_card(app: &SweepLoomApp) -> Metric {
-    let stale = idle(app)
-        .filter(|session| {
-            matches!(
-                session.recommendation.recommendation,
-                Recommendation::Recommended | Recommendation::StronglyRecommended
-            )
-        })
-        .count();
-    let reclaimable = idle(app)
-        .map(|session| session.recommendation.estimated_reclaimable_rss)
-        .sum::<u64>();
-    let (value, sub, tone) = if stale == 0 {
-        ("None".into(), "nothing idle yet".into(), Tone::Ok)
-    } else {
+    // The same count as the Idle modal this tile opens.
+    let sum = crate::vitals::idle::summary(app);
+    let (value, sub) = if sum.count == 0 {
+        ("None".into(), "nothing idle yet".into())
+    } else if sum.recommended > 0 {
         (
-            format_bytes(reclaimable),
-            format!("{stale} idle to review"),
-            Tone::Caution,
+            format_bytes(sum.bytes),
+            format!("{} idle to review", sum.recommended),
         )
+    } else {
+        (format_bytes(sum.bytes), format!("{} optional", sum.count))
     };
+    let tone = sum.tone();
     metric(tile(
         Glyph::Sessions,
         "Idle sessions",

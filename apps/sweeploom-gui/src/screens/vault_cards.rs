@@ -43,7 +43,9 @@ fn pass_row(
     id: &str,
 ) -> egui::Response {
     ui.horizontal(|ui| {
-        let width = (ui.available_width() - 32.0).max(80.0);
+        // The box's own margin (4 a side, outside `desired_width`), the gap and the 24 px eye.
+        let eye = 24.0 + ui.spacing().item_spacing.x + 8.0 + 2.0;
+        let width = (ui.available_width() - eye).max(80.0);
         let response = ui.add_enabled(
             enabled,
             TextEdit::singleline(text)

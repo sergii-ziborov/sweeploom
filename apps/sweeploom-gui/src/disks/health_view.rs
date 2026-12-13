@@ -202,15 +202,18 @@ fn paint_tile(ui: &mut egui::Ui, rect: Rect, item: &Tile, sub: bool) {
 
 /// TRIM and the last optimize, in one line; the reasons replace it when the disk is not healthy.
 fn footer(ui: &mut egui::Ui, disk: &Disk, health: &DiskHealth) {
+    use crate::os_words::{CURRENT, Os};
     let trim = match health.trim_enabled_os.or(disk.trim) {
         Some(true) => "TRIM on",
         Some(false) => "TRIM off",
         None => "TRIM unknown",
     };
-    let mut text = if disk.media == Media::Hdd {
-        format!("{trim} \u{b7} fragmentation matters on a hard disk")
-    } else {
-        format!("{trim} \u{b7} Windows trims this SSD weekly")
+    // TRIM means nothing on a hard disk; the upkeep words name this OS only.
+    let mut text = match (disk.media == Media::Hdd, CURRENT) {
+        (true, _) => "Fragmentation matters on a hard disk".to_owned(),
+        (false, Os::Windows) => format!("{trim} \u{b7} Windows trims this SSD weekly"),
+        (false, Os::Mac) => format!("{trim} \u{b7} macOS trims this SSD"),
+        (false, Os::Linux) => trim.to_owned(),
     };
     let last = health
         .optimize

@@ -53,6 +53,7 @@ pub(super) fn now(app: &SweepLoomApp) -> ActivityNow {
     let act = &app.disks.activity;
     let clock = act.clock();
     let mut newest = 0;
+    let mut load: Vec<(&str, f64, f64)> = Vec::new();
     let disks: Vec<DiskNow> = act
         .series
         .iter()
@@ -63,6 +64,11 @@ pub(super) fn now(app: &SweepLoomApp) -> ActivityNow {
                 .next_back()
                 .or(rings.minute.iter().next_back())?;
             newest = newest.max(last.at);
+            load.push((
+                &rings.key,
+                f64::from(last.requests),
+                f64::from(last.resp_us),
+            ));
             let secs = f64::from(last.secs.max(1));
             let spark = rings
                 .fast
@@ -85,17 +91,22 @@ pub(super) fn now(app: &SweepLoomApp) -> ActivityNow {
         })
         .collect();
     let picked = series::pick(&act.series, None);
-    let (mut read_bps, mut write_bps) = (0.0, 0.0);
+    let (mut read_bps, mut write_bps, mut requests, mut waited) = (0.0, 0.0, 0.0, 0.0);
     for rings in picked {
         if let Some(d) = disks.iter().find(|d| d.key == rings.key) {
             read_bps += d.read_bps;
             write_bps += d.write_bps;
+        }
+        if let Some((_, n, us)) = load.iter().find(|l| l.0 == rings.key) {
+            requests += n;
+            waited += n * us;
         }
     }
     ActivityNow {
         stale: disks.is_empty() || clock.saturating_sub(newest) > 10,
         read_bps,
         write_bps,
+        resp_ms: (requests > 0.0).then(|| (waited / requests / 1000.0) as f32),
         disks,
     }
 }

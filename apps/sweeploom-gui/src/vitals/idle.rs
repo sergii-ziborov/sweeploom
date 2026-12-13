@@ -4,7 +4,7 @@
 use std::time::SystemTime;
 
 use eframe::egui;
-use sweeploom_core::{LiveSession, Recommendation};
+use sweeploom_core::{LiveSession, Recommendation, SessionActivity};
 
 use super::bodies::Head;
 use super::kit::{self, GAP};
@@ -29,28 +29,79 @@ pub(crate) fn idle(app: &SweepLoomApp) -> Vec<&LiveSession> {
 }
 
 fn reclaim(app: &SweepLoomApp) -> u64 {
-    idle(app)
-        .iter()
-        .map(|s| s.recommendation.estimated_reclaimable_rss)
-        .sum()
+    summary(app).bytes
+}
+
+/// What the Overview tile and this modal both say about idle sessions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Summary {
+    /// Every session not marked Keep.
+    pub count: usize,
+    /// Those SweepLoom recommends stopping (Recommended or stronger).
+    pub recommended: usize,
+    /// Memory stopping all of them could give back.
+    pub bytes: u64,
+}
+
+impl Summary {
+    /// Caution once any is recommended; optional ones alone are only worth a look.
+    pub(crate) const fn tone(self) -> Tone {
+        if self.recommended > 0 {
+            Tone::Caution
+        } else if self.count > 0 {
+            Tone::Neutral
+        } else {
+            Tone::Ok
+        }
+    }
+}
+
+/// The one definition of the idle count, shared by the tile and the modal.
+pub(crate) fn summary(app: &SweepLoomApp) -> Summary {
+    let list = idle(app);
+    Summary {
+        count: list.len(),
+        recommended: (list.iter())
+            .filter(|s| {
+                matches!(
+                    s.recommendation.recommendation,
+                    Recommendation::Recommended | Recommendation::StronglyRecommended
+                )
+            })
+            .count(),
+        bytes: (list.iter())
+            .map(|s| s.recommendation.estimated_reclaimable_rss)
+            .sum(),
+    }
 }
 
 pub(super) fn head(app: &SweepLoomApp) -> Head {
-    let list = idle(app);
+    let sum = summary(app);
     Head {
         glyph: Glyph::Sessions,
         subtitle: format!(
             "{} idle of {} sessions · {} could be freed",
-            list.len(),
+            sum.count,
             app.sessions.len(),
-            format_bytes(reclaim(app))
+            format_bytes(sum.bytes)
         ),
-        value: format_bytes(reclaim(app)),
-        tone: if list.is_empty() {
-            Tone::Ok
-        } else {
-            Tone::Caution
-        },
+        value: format_bytes(sum.bytes),
+        tone: sum.tone(),
+    }
+}
+
+/// What a session is doing, in plain words.
+const fn activity_words(activity: SessionActivity) -> &'static str {
+    match activity {
+        SessionActivity::Active => "Doing visible work",
+        SessionActivity::BackgroundActive => "Working in the background",
+        SessionActivity::Idle => "Idle",
+        SessionActivity::SleepingMemoryHeavy => "Idle and holding a lot of memory",
+        SessionActivity::RunawayCpu => "Using the CPU without a break",
+        SessionActivity::NetworkActive => "Busy on the network",
+        SessionActivity::LikelyForgotten => "Probably forgotten",
+        SessionActivity::OrphanCandidate => "Its parent app is gone",
+        SessionActivity::Unknown => "Activity unknown",
     }
 }
 
@@ -110,8 +161,8 @@ pub(super) fn body(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 },
                 spark: Vec::new(),
                 hover: format!(
-                    "{:?}\nCPU {:.1} % · {} listening ports",
-                    s.activity,
+                    "{}\nCPU {:.1} % · {} listening ports",
+                    activity_words(s.activity),
                     s.cpu_percent,
                     s.network.listening_ports.len()
                 ),

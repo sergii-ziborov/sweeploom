@@ -105,6 +105,9 @@ pub(super) fn history_chart(ui: &mut egui::Ui, range: &mut Range, rings: &Rings,
     widgets::row(ui, TITLE_H, |ui| {
         ui.label(RichText::new(title).size(13.5).strong());
         widgets::info_mark(ui, help);
+        if lines.len() > 1 {
+            super::legend::draw(ui, lines.iter().map(|s| (s.label, s.color, s.style)));
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let options = [Range::Week, Range::Day, Range::Recent].map(|r| (r, r.label()));
             let mut pick = *range;

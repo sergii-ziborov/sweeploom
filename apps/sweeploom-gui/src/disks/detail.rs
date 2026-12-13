@@ -35,7 +35,12 @@ fn partition_pills(part: &Partition) -> Vec<(String, Tone)> {
     let mut out = Vec::new();
     let volume = part.volume.as_ref();
     if volume.is_some_and(|v| v.flags.boot) {
-        out.push(("Windows".to_owned(), Tone::Info));
+        let word = match crate::os_words::CURRENT {
+            crate::os_words::Os::Windows => "Windows",
+            crate::os_words::Os::Mac => "System",
+            crate::os_words::Os::Linux => "Root",
+        };
+        out.push((word.to_owned(), Tone::Info));
     } else {
         out.push((part.kind.label().to_owned(), Tone::Neutral));
     }
@@ -146,7 +151,9 @@ fn partition(ui: &mut egui::Ui, app: &SweepLoomApp, tier: Tier, disk: &Disk, par
     if tier == Tier::Roomy {
         widgets::caption(ui, caption);
     }
-    if let PartKind::Foreign(_) = part.kind {
+    if let PartKind::Foreign(_) = part.kind
+        && cfg!(windows)
+    {
         let note = "Windows can't read this file system (Linux ext4 or similar).";
         widgets::caption(ui, note);
     }

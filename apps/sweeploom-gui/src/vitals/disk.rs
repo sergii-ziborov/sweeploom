@@ -32,11 +32,12 @@ pub(super) fn head(app: &SweepLoomApp) -> Head {
         Some((mount, total, free)) => (
             format!("{} free", format_bytes(*free)),
             format!(
-                "{} of {} free on {} · {} volumes",
+                "{} of {} free on {} · {} volume{}",
                 format_bytes(*free),
                 format_bytes(*total),
                 crate::format::short_path(mount),
-                app.volumes.len()
+                app.volumes.len(),
+                if app.volumes.len() == 1 { "" } else { "s" }
             ),
             if *free < LOW {
                 Tone::Warn

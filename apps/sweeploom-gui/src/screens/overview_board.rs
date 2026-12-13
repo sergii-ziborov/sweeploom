@@ -53,7 +53,8 @@ pub(super) fn memory_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, Vec
 }
 
 pub(super) fn disk_segments(app: &SweepLoomApp, ui: &egui::Ui) -> (String, Vec<Segment>) {
-    let Some((mount, total, avail)) = app.volumes.first() else {
+    // The volume of the home folder: the same one the Disk free tile and the Disk modal show.
+    let Some((mount, total, avail)) = crate::vitals::disk::home_volume(app) else {
         return ("No volume information".into(), Vec::new());
     };
     let used = total.saturating_sub(*avail);

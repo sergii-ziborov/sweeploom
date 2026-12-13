@@ -40,7 +40,8 @@ fn max_of(values: impl Iterator<Item = f32>) -> Option<f32> {
 
 fn kpi_row(ui: &mut egui::Ui, now: &ActivityNow) {
     let busy = max_of(now.disks.iter().filter_map(|d| d.busy_pct));
-    let resp = max_of(now.disks.iter().filter_map(|d| d.resp_ms));
+    // The same All-disks number as Disks › Activity: weighted by requests, not the slowest.
+    let resp = now.resp_ms;
     kit::kpis(
         ui,
         &[
@@ -65,7 +66,7 @@ fn kpi_row(ui: &mut egui::Ui, now: &ActivityNow) {
             kpi(
                 "Response",
                 resp.map_or("—".into(), |r| format!("{r:.1} ms")),
-                "slowest disk".into(),
+                "all disks".into(),
                 "Average time a request took. SSDs answer in well under a millisecond; tens of ms means waiting.",
             ),
         ],

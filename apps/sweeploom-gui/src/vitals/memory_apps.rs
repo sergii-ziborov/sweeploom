@@ -72,8 +72,9 @@ fn extra(app: &SweepLoomApp) -> HashMap<u32, ProcMem> {
         .unwrap_or_default()
 }
 
-/// Process rows in the order of `sort` (see `SORTS`), at most `limit`.
-fn process_rows(app: &SweepLoomApp, sort: usize, limit: usize) -> Vec<AppRow> {
+/// Process rows in the order of `sort` (see `SORTS`), at most `limit`; with `growing`, only those
+/// gaining more than 1 KiB/s.
+fn process_rows(app: &SweepLoomApp, sort: usize, limit: usize, growing: bool) -> Vec<AppRow> {
     let index = Index::new(app);
     let extra = extra(app);
     let key = |p: &&sweeploom_core::ProcessSnapshot| -> f64 {
@@ -85,7 +86,14 @@ fn process_rows(app: &SweepLoomApp, sort: usize, limit: usize) -> Vec<AppRow> {
             _ => p.rss_bytes as f64,
         }
     };
-    let mut list: Vec<_> = index.procs.iter().collect();
+    let mut list: Vec<_> = (index.procs.iter())
+        .filter(|p| {
+            !growing
+                || (extra.get(&p.pid))
+                    .and_then(|m| m.growth_bps)
+                    .is_some_and(|b| b > 1024.0)
+        })
+        .collect();
     list.sort_by(|a, b| key(b).total_cmp(&key(a)));
     list.iter()
         .take(limit)
@@ -182,7 +190,10 @@ pub(super) fn apps(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let (rows, cols) = if sessions {
         (session_rows(app), SESSION_COLS)
     } else {
-        (process_rows(app, app.vitals.view.sort, 200), PROCESS_COLS)
+        (
+            process_rows(app, app.vitals.view.sort, 200, false),
+            PROCESS_COLS,
+        )
     };
     app_table(
         app,
@@ -204,7 +215,14 @@ pub(super) fn suspects(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         );
     });
     ui.add_space(4.0);
-    let rows = process_rows(app, 3, 12);
+    let rows = process_rows(app, 3, 12, true);
+    if rows.is_empty() {
+        kit::empty(
+            ui,
+            "Nothing is growing right now. Processes whose private memory keeps rising show up here.",
+        );
+        return;
+    }
     app_table(
         app,
         ui,

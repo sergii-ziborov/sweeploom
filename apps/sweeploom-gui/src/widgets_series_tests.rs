@@ -216,3 +216,11 @@ fn a_chart_draws_inside_a_frame_and_reports_hover_and_clicks() {
         event.get()
     );
 }
+
+#[test]
+fn a_time_label_at_either_edge_stays_inside_the_plot() {
+    let at = super::paint::tick_left;
+    assert!((at(50.0, 20.0, 0.0, 100.0) - 40.0).abs() < 1e-6);
+    assert!((at(100.0, 30.0, 0.0, 100.0) - 70.0).abs() < 1e-6);
+    assert!(at(2.0, 30.0, 0.0, 100.0).abs() < 1e-6);
+}

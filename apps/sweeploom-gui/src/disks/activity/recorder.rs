@@ -2,7 +2,7 @@
 //! each disk's minute and hour rings.
 //!
 //! [`Core`] is the whole logic and has no thread, clock or window in it, so the tests drive it step by
-//! step; [`Handle`] wraps it in the thread `sweeploom-disk-activity`, which sleeps in `Gate::wait`
+//! step; `Handle` wraps it in the thread `sweeploom-disk-activity`, which sleeps in `Gate::wait`
 //! (1 s while Activity is open, a minute in the background, not at all when paused) and shares its
 //! rings with the screen through `Arc<Mutex<Shared>>`.
 

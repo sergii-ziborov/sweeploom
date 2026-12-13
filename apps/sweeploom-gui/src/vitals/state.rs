@@ -51,11 +51,43 @@ impl View {
 }
 
 impl Vitals {
-    /// Remember which processes are worth a memory read and the compressed store's size.
+    /// Remember which processes are worth a memory read and the compressed store's size: the
+    /// largest working sets, plus the largest private bytes and every grower seen last time, so a
+    /// process with little RAM but a growing private heap stays in the Private and Growth sorts.
     pub(super) fn take_sample(&mut self, snapshot: &ProcessSnapshotSet) {
         let mut procs: Vec<_> = snapshot.processes.iter().collect();
         procs.sort_by_key(|p| std::cmp::Reverse(p.rss_bytes));
-        self.pids = procs.iter().take(TRACKED).map(|p| p.pid).collect();
+        let mut pids: Vec<u32> = procs.iter().take(TRACKED).map(|p| p.pid).collect();
+        let alive: std::collections::HashSet<u32> = procs.iter().map(|p| p.pid).collect();
+        let mut known: Vec<(u32, u64, bool)> = (self.latest().iter())
+            .flat_map(|now| now.proc_mem.iter())
+            .filter(|m| alive.contains(&m.pid))
+            .map(|m| {
+                let growing = m.growth_bps.is_some_and(|b| b > 1024.0);
+                (m.pid, m.private_bytes.unwrap_or(0), growing)
+            })
+            .collect();
+        known.sort_by_key(|k| std::cmp::Reverse(k.1));
+        for (rank, (pid, _, growing)) in known.into_iter().enumerate() {
+            if (growing || rank < TRACKED) && !pids.contains(&pid) {
+                pids.push(pid);
+            }
+        }
+        // A few more each time, in turn, so a process with a small working set but a large or
+        // growing private heap is found within a few samples and then stays.
+        let mut rest: Vec<u32> = alive.into_iter().filter(|p| !pids.contains(p)).collect();
+        rest.sort_unstable();
+        if !rest.is_empty() {
+            let start = self.sweep % rest.len();
+            pids.extend(
+                rest.iter()
+                    .cycle()
+                    .skip(start)
+                    .take(TRACKED.min(rest.len())),
+            );
+            self.sweep = start + TRACKED;
+        }
+        self.pids = pids;
         self.compressed = snapshot
             .processes
             .iter()

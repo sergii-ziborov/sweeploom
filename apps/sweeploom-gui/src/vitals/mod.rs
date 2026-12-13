@@ -39,7 +39,8 @@ mod frame;
 mod gpu;
 mod gpu_apps;
 mod history;
-mod idle;
+pub(crate) mod idle;
+mod legend;
 // Frozen (M0): Vital::ALL and Focus::Process serve tests and callers outside package O.
 #[allow(dead_code)]
 mod kinds;
@@ -108,6 +109,8 @@ pub(crate) struct Vitals {
     extra: sampler::Extra,
     view: state::View,
     pids: Vec<u32>,
+    /// Where the round-robin read of the other processes goes on (see `take_sample`).
+    sweep: usize,
     compressed: Option<u64>,
     /// Disk › Activity asked the disk recorder for fast samples.
     fast: bool,
@@ -127,6 +130,7 @@ impl Vitals {
             extra: sampler::Extra::default(),
             view: state::View::default(),
             pids: Vec::new(),
+            sweep: 0,
             compressed: None,
             fast: false,
         }
