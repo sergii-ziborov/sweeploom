@@ -24,7 +24,7 @@ impl Drives {
         }
         match id {
             Some(id) => {
-                flow::request_sync(self, &id.0, true, false);
+                flow::request_sync(self, &id.0, true, None);
             }
             None => {
                 let ids: Vec<String> = self
@@ -34,7 +34,7 @@ impl Drives {
                     .map(|row| row.id.0)
                     .collect();
                 for id in ids {
-                    flow::request_sync(self, &id, false, false);
+                    flow::request_sync(self, &id, false, None);
                 }
             }
         }

@@ -48,12 +48,13 @@ pub(super) enum Cmd {
         job: Job,
         target: Target,
     },
-    /// Run jobs in order. `held` plans were already made and approved in a preview.
+    /// Run jobs in order. `approved` names the one job whose held plan the person saw and
+    /// approved in its preview; every other plan that needs a review is held again.
     Sync {
         drive: String,
         jobs: Vec<(Job, Option<Plan>)>,
         target: Target,
-        approved: bool,
+        approved: Option<String>,
         low_priority: bool,
     },
     /// List connected volumes that could become drives.

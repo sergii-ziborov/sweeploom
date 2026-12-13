@@ -26,6 +26,7 @@ fn drive(id: &str, name: &str, state: RowState, armed: bool) -> DriveRow {
         name: name.to_owned(),
         letter: None,
         present: true,
+        sure: true,
         state,
         armed,
         attention: false,

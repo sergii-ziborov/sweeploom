@@ -25,13 +25,27 @@ pub fn replace_file(final_: &Path, part: &Path, backup: Option<&Path>) -> io::Re
     }
 }
 
+/// Bytes free for this user on the volume that holds `path` (`GetDiskFreeSpaceExW`).
+/// Other systems: `u64::MAX`, unknown.
+pub fn free_space(path: &Path) -> io::Result<u64> {
+    #[cfg(windows)]
+    {
+        win::free(path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Ok(u64::MAX)
+    }
+}
+
 #[cfg(windows)]
 mod win {
     use std::io;
     use std::path::Path;
     use std::ptr::{null, null_mut};
 
-    use windows_sys::Win32::Storage::FileSystem::ReplaceFileW;
+    use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, ReplaceFileW};
 
     use crate::win_volume::wide;
 
@@ -58,6 +72,21 @@ mod win {
             Err(io::Error::last_os_error())
         } else {
             Ok(())
+        }
+    }
+
+    pub(super) fn free(path: &Path) -> io::Result<u64> {
+        let name = wide(&path.to_string_lossy());
+        let mut available = 0_u64;
+        // SAFETY: `name` is NUL terminated and outlives the call; the one out slot is a live
+        // u64; the two other out pointers are null, which the API allows.
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(name.as_ptr(), &raw mut available, null_mut(), null_mut())
+        };
+        if ok == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(available)
         }
     }
 }

@@ -17,6 +17,9 @@ pub(crate) struct DriveRow {
     pub letter: Option<char>,
     /// The drive is connected.
     pub present: bool,
+    /// Present and surely the configured drive (marker, or serial confirmed by the person):
+    /// the only state in which Preview or Run may touch it.
+    pub sure: bool,
     /// What it is doing.
     pub state: RowState,
     /// Armed to lock this PC when removed.

@@ -1,61 +1,18 @@
-//! The file system the worker writes to and the paths of a job on a drive.
-//!
-//! **Interim:** `target_fs` is where the engine's `StdFs` (B1), wrapped by `fs_win` (B2) for
-//! `ReplaceFileW`, plugs in. Until then every operation answers `Unsupported`, so nothing can be
-//! written to a drive by accident.
+//! The file system the worker writes to and the paths of a job on a drive: the engine's
+//! `StdFs` (B1) wrapped by `fs_win::WinFs` (B2) for `ReplaceFileW` and the real free space.
 
-use std::io;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use sweeploom_drivesync::{Entry, Meta, TargetFs, TargetFsKind, WriteSync};
+use sweeploom_drivesync::{StdFs, TargetFs, TargetFsKind};
 
+use super::super::fs_win::WinFs;
 use super::Target;
-
-/// Refuses every operation.
-struct UnwiredFs;
-
-fn no<T>() -> io::Result<T> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "the drive file system is not wired in yet",
-    ))
-}
-
-impl TargetFs for UnwiredFs {
-    fn create_part(&self, _: &Path) -> io::Result<Box<dyn WriteSync>> {
-        no()
-    }
-    fn rename(&self, _: &Path, _: &Path) -> io::Result<()> {
-        no()
-    }
-    fn replace_with_backup(&self, _: &Path, _: &Path, _: &Path) -> io::Result<()> {
-        no()
-    }
-    fn remove_file(&self, _: &Path) -> io::Result<()> {
-        no()
-    }
-    fn create_dir_all(&self, _: &Path) -> io::Result<()> {
-        no()
-    }
-    fn metadata(&self, _: &Path) -> io::Result<Meta> {
-        no()
-    }
-    fn read_dir(&self, _: &Path) -> io::Result<Vec<Entry>> {
-        no()
-    }
-    fn free_space(&self, _: &Path) -> io::Result<u64> {
-        no()
-    }
-    fn set_mtime(&self, _: &Path, _: SystemTime) -> io::Result<()> {
-        no()
-    }
-}
 
 /// The file system every worker command uses.
 pub(super) fn target_fs() -> Arc<dyn TargetFs> {
-    Arc::new(UnwiredFs)
+    Arc::new(WinFs::new(StdFs))
 }
 
 /// The engine's file system family for a name such as "exFAT".
@@ -88,13 +45,24 @@ mod tests {
     }
 
     #[test]
-    fn the_interim_file_system_writes_nothing() {
+    fn the_file_system_lists_a_folder_and_knows_its_free_space() {
+        let dir = std::env::temp_dir().join(format!("sl-target-fs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), b"x").unwrap();
         let fs = target_fs();
-        let path = Path::new("x");
-        assert_eq!(
-            fs.create_dir_all(path).unwrap_err().kind(),
-            io::ErrorKind::Unsupported
-        );
-        assert!(fs.create_part(path).is_err() && fs.remove_file(path).is_err());
+        let names: Vec<String> = fs
+            .read_dir(&dir)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(names, ["a.txt"]);
+        let free = fs.free_space(&dir.join("not-made-yet")).unwrap();
+        assert!(free > 0);
+        if cfg!(windows) {
+            assert!(free < u64::MAX, "the real number, not unknown");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

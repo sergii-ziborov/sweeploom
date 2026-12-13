@@ -84,7 +84,7 @@ fn a_sync_of_a_drive_that_is_not_there_is_refused_with_a_toast() {
 fn a_drive_without_a_known_volume_or_folders_is_refused() {
     let mut drives = live_drives();
     drives.guids.clear();
-    flow::request_sync(&mut drives, "d-backup", true, false);
+    flow::request_sync(&mut drives, "d-backup", true, None);
     assert!(
         drives
             .ui
@@ -96,13 +96,13 @@ fn a_drive_without_a_known_volume_or_folders_is_refused() {
     );
     drives.guids.insert("d-backup".into(), "g".into());
     drives.cfg.drives[0].jobs.clear();
-    flow::request_sync(&mut drives, "d-backup", true, false);
+    flow::request_sync(&mut drives, "d-backup", true, None);
     assert_eq!(
         drives.ui.toast.as_ref().unwrap().text,
         "Add a folder to sync first."
     );
     drives.cfg.drives[0].root_dir = "C:\\".into();
-    flow::request_sync(&mut drives, "d-backup", true, false);
+    flow::request_sync(&mut drives, "d-backup", true, None);
     assert!(
         drives
             .ui
@@ -117,7 +117,7 @@ fn a_drive_without_a_known_volume_or_folders_is_refused() {
 #[test]
 fn stop_drops_a_queued_sync() {
     let mut drives = live_drives();
-    flow::request_sync(&mut drives, "d-backup", false, false);
+    flow::request_sync(&mut drives, "d-backup", false, None);
     assert!(drives.worker.queued("d-backup"));
     drives.stop(&DriveId("d-backup".into()));
     assert!(!drives.worker.queued("d-backup"));

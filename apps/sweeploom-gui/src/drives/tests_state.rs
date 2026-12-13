@@ -33,6 +33,7 @@ pub(super) fn hub_row(state: RowState) -> DriveRow {
         name: "old".into(),
         letter: Some('E'),
         present: true,
+        sure: true,
         state,
         armed: false,
         attention: false,

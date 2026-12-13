@@ -40,7 +40,7 @@ pub use attrs::{BackgroundIo, background_io, set_hidden};
 #[cfg(all(feature = "real-lock", not(test)))]
 pub use lock::lock_workstation;
 pub use poll::poll_mounts;
-pub use replace::replace_file;
+pub use replace::{free_space, replace_file};
 
 /// What `identify` learns about one volume.
 #[derive(Clone, Debug, PartialEq, Eq)]

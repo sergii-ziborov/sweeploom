@@ -23,12 +23,15 @@ pub(super) fn prepare(drives: &Drives, id: &str) -> Result<(DriveConfig, Target)
         .drive(id)
         .cloned()
         .ok_or("This drive is not set up.")?;
-    if !drives
-        .rows()
-        .iter()
-        .any(|row| row.id.0 == id && row.present)
-    {
+    let rows = drives.rows();
+    let Some(row) = rows.iter().find(|row| row.id.0 == id && row.present) else {
         return Err(format!("Connect {} first.", drive.name));
+    };
+    if !row.sure {
+        return Err(format!(
+            "SweepLoom is not sure this is {}. Answer the question on its row first.",
+            drive.name
+        ));
     }
     if config_rules::problem(&drive).is_some() {
         return Err("Fix the settings of this drive first.".to_owned());
@@ -58,9 +61,14 @@ pub(super) fn refusal(drives: &Drives, id: &str) -> Option<String> {
     }
 }
 
-/// Queue a sync of one drive. `front` puts it first; `approved` lets plans that need a review run.
-/// False when nothing was queued.
-pub(super) fn request_sync(drives: &mut Drives, id: &str, front: bool, approved: bool) -> bool {
+/// Queue a sync of one drive. `front` puts it first; `approved` names the one job whose held
+/// plan was reviewed and may run. False when nothing was queued.
+pub(super) fn request_sync(
+    drives: &mut Drives,
+    id: &str,
+    front: bool,
+    approved: Option<&str>,
+) -> bool {
     if drives.worker.busy_drive() == Some(id) || (drives.worker.queued(id) && !front) {
         return false;
     }
@@ -84,7 +92,7 @@ pub(super) fn request_sync(drives: &mut Drives, id: &str, front: bool, approved:
             let plan = held
                 .iter()
                 .position(|(held, _)| held.id == job.id)
-                .filter(|_| approved);
+                .filter(|_| approved == Some(job.id.as_str()));
             (job.clone(), plan.map(|at| held.swap_remove(at).1))
         })
         .collect::<Vec<_>>();
@@ -101,7 +109,7 @@ pub(super) fn request_sync(drives: &mut Drives, id: &str, front: bool, approved:
             drive: id.to_owned(),
             jobs,
             target,
-            approved,
+            approved: approved.map(str::to_owned),
             low_priority,
         },
         front,

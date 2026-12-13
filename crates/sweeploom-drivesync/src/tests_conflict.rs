@@ -166,14 +166,14 @@ fn a_dst_shift_on_fat32_changes_nothing() {
         (0, 0, 0)
     );
     let off = FlakyFs {
-        mtime_shift: 3599,
+        mtime_shift: 3597,
         ..FlakyFs::default()
     };
     let p = f.plan(&job, &off).unwrap();
     assert_eq!(
         p.warnings.len(),
         5,
-        "a 3599 s shift counts as changed on the drive"
+        "a shift 3 s off the hour counts as changed on the drive"
     );
 }
 

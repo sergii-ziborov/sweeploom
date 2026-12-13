@@ -50,7 +50,7 @@ fn copy_new_skip_unchanged_update_changed_and_copy_never_deletes() {
     assert_eq!(f.target("d/b.txt").unwrap(), b"two", "Copy never deletes");
     let archived = f.archived();
     assert_eq!(archived.len(), 1);
-    assert!(archived[0].0.ends_with("/Work/a.txt"));
+    assert!(archived[0].0.ends_with("/Work ~j-work/a.txt"));
     assert_eq!(archived[0].1, b"one");
 }
 
@@ -79,7 +79,7 @@ fn mirror_moves_deleted_files_into_the_archive() {
     assert_eq!(f.names(""), ["a.txt", "c.txt"]);
     let archived = f.archived();
     assert_eq!(archived.len(), 1, "moved, never unlinked");
-    assert!(archived[0].0.ends_with("/Work/b.txt"));
+    assert!(archived[0].0.ends_with("/Work ~j-work/b.txt"));
     assert_eq!(archived[0].1, b"b.txt");
     assert!(
         r.archive_dir

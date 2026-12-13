@@ -33,7 +33,8 @@ pub(crate) fn to_secs(t: SystemTime) -> i64 {
 }
 
 /// True when two modification times count as the same on `fs` (B.4.1): 2 s on FAT32, 10 ms on
-/// exFAT, exact elsewhere, and on FAT32 and exFAT also an exact ±3600 s shift (DST or time zone).
+/// exFAT, exact elsewhere, and on FAT32 and exFAT also a ±3600 s shift (DST or time zone)
+/// within the same tolerance: a FAT time is rounded, so the shift is rarely exact.
 pub(crate) fn same_mtime(a: SystemTime, b: SystemTime, fs: TargetFsKind) -> bool {
     let d = (i128::from(to_ns(a)) - i128::from(to_ns(b))).abs();
     let fat = matches!(fs, TargetFsKind::Fat32 | TargetFsKind::ExFat);
@@ -42,7 +43,7 @@ pub(crate) fn same_mtime(a: SystemTime, b: SystemTime, fs: TargetFsKind) -> bool
         TargetFsKind::ExFat => SEC / 100,
         _ => 0,
     };
-    d <= tol || (fat && d == 3600 * SEC)
+    d <= tol || (fat && (d - 3600 * SEC).abs() <= tol)
 }
 
 /// Year, month, day of a day number counted from 1970-01-01.
@@ -217,7 +218,14 @@ mod tests {
         assert!(same_mtime(t, plus(2), TargetFsKind::Fat32));
         assert!(!same_mtime(t, plus(3), TargetFsKind::Fat32));
         assert!(same_mtime(plus(3600), t, TargetFsKind::Fat32));
-        assert!(!same_mtime(plus(3599), t, TargetFsKind::Fat32));
+        assert!(
+            same_mtime(plus(3599), t, TargetFsKind::Fat32),
+            "DST within 2 s"
+        );
+        assert!(!same_mtime(plus(3597), t, TargetFsKind::Fat32));
+        let source = t + Duration::from_millis(1300);
+        assert!(same_mtime(source, plus(3602), TargetFsKind::Fat32));
+        assert!(!same_mtime(plus(3599), t, TargetFsKind::Ntfs));
         assert!(same_mtime(
             t,
             t + Duration::from_millis(10),

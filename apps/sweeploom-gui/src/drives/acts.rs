@@ -38,6 +38,22 @@ pub(super) fn add_drive(drives: &mut Drives, added: Added) {
         toast(drives, "At most 16 drives can be set up.", Tone::Caution);
         return;
     }
+    let marker = &added.config.key.marker;
+    let twin = drives
+        .cfg
+        .drives
+        .iter()
+        .find(|drive| drive.key.marker == *marker && !marker.is_nil());
+    if let Some(twin) = twin {
+        // A copied or imaged stick carries the marker of the drive it was copied from; two
+        // drives with one marker would bind as each other.
+        let text = format!(
+            "This drive is a copy of \u{201c}{}\u{201d}: it carries the same mark. Delete the .sweeploom-sync folder on it, then add it again.",
+            twin.name
+        );
+        toast(drives, text, Tone::Warn);
+        return;
+    }
     let id = added.config.id.clone();
     let name = added.config.name.clone();
     drives.guids.insert(id.clone(), added.guid);
@@ -111,8 +127,9 @@ fn open_preview(drives: &mut Drives, id: &str, job: &str) {
 fn run_plan(drives: &mut Drives, id: &str, job: Job, plan: Plan) {
     let held = drives.held.entry(id.to_owned()).or_default();
     held.retain(|(old, _)| old.id != job.id);
+    let approved = job.id.clone();
     held.push((job, plan));
-    flow::request_sync(drives, id, true, true);
+    flow::request_sync(drives, id, true, Some(&approved));
 }
 
 fn open_report(drives: &mut Drives, id: &str, job: Option<String>) {
@@ -208,6 +225,7 @@ fn drive_act(d: &mut Drives, act: Act) {
         Act::SyncAll => d.sync_now(None),
         Act::Sync(id) => d.sync_now(Some(&id)),
         Act::Stop(id) => d.stop(&id),
+        Act::Confirm(id) => d.link.confirm(id),
         Act::AddFolder(id) => open_editor(d, &id.0, None),
         Act::EditJob(id, job) => open_editor(d, &id.0, Some(&job)),
         Act::PreviewJob(id, job) => open_preview(d, &id.0, &job),

@@ -121,7 +121,7 @@ fn job_menu(ui: &mut egui::Ui, view: &View, row: &DriveRow, job: &Job, acts: &mu
         pick(
             ui,
             "Preview\u{2026}",
-            row.present,
+            row.present && row.sure,
             Act::PreviewJob(id.clone(), job.id.clone()),
         );
         let report = Act::Report(id.clone(), Some(job.id.clone()));

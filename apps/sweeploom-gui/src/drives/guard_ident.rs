@@ -53,8 +53,18 @@ impl Guard {
         self.backend.guid_of(folder)
     }
 
+    /// Find the vault folder's volume again: the vault drive may have arrived after start,
+    /// or under a letter another stick held then. A failed lookup keeps the last answer, so
+    /// removing that drive still clears the session.
+    pub(super) fn refresh_vault_volume(&mut self) {
+        if let Some(guid) = self.vault_guid() {
+            self.vault_volume = Some(guid);
+        }
+    }
+
     /// A volume appeared.
     pub(super) fn arrived(&mut self, guid: String, now: Instant) {
+        self.refresh_vault_volume();
         self.push(Out::Vault(VaultSignal::VolumeArrived(guid.clone())));
         self.vols.entry(guid).or_insert(Vol::Settling {
             arrived: now,
@@ -122,7 +132,10 @@ impl Guard {
             return;
         }
         let ident = match self.backend.identify(guid) {
-            Ok(ident) => ident,
+            Ok(ident) => {
+                self.refresh_vault_volume();
+                ident
+            }
             Err(_) if locked_before => return self.retry(guid, arrived, now + LOCK_RECHECK),
             Err(_) if age < SETTLE_MAX => return self.retry(guid, arrived, now + RETRY),
             Err(_) => {

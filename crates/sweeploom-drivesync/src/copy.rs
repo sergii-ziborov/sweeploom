@@ -161,7 +161,13 @@ fn may_overwrite(cx: &Cx<'_>, st: &St, rel: &RelPath) -> io::Result<bool> {
 /// A free archive path for `rel` in this run, with its folder created.
 fn archive_path(cx: &Cx<'_>, rel: &RelPath) -> io::Result<PathBuf> {
     let stamp = cx.stamp.archive();
-    let path = archive::free_path_for(cx.fs, &cx.roots.meta, &stamp, &cx.job.name, rel)?;
+    let path = archive::free_path_for(
+        cx.fs,
+        &cx.roots.meta,
+        &stamp,
+        &archive::job_key(cx.job),
+        rel,
+    )?;
     if let Some(dir) = path.parent() {
         cx.fs.create_dir_all(dir)?;
     }

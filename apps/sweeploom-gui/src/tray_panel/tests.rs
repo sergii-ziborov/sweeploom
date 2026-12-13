@@ -21,6 +21,7 @@ pub(super) fn drive(id: &str, name: &str, armed: bool) -> DriveRow {
         name: name.to_owned(),
         letter: Some('E'),
         present: true,
+        sure: true,
         state: RowState::Idle { last: None },
         armed,
         attention: false,

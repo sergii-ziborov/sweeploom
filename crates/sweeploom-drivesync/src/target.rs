@@ -161,6 +161,6 @@ fn finish_ok(r: &Recover<'_>, rel: &RelPath, part: &Meta, man: &Manifest) -> boo
     };
     let complete =
         !src.is_dir && src.size == part.size && same_mtime(src.mtime, part.mtime, r.roots.fs);
-    let old = archive::path_for(&r.roots.meta, &man.run, &r.job.name, rel);
+    let old = archive::path_for(&r.roots.meta, &man.run, &archive::job_key(r.job), rel);
     complete && old.is_ok_and(|p| r.fs.metadata(&p).is_ok())
 }

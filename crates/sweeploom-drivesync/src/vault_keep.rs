@@ -80,6 +80,15 @@ pub(crate) fn to_delete(backups: &[(Backup, Option<String>)], now_secs: i64) -> 
     let mut keep: HashSet<&str> = HashSet::new();
     let verified = || backups.iter().filter(|(b, _)| b.state == State::Verified);
     keep.extend(verified().take(KEEP_RECENT).map(|(b, _)| b.name.as_str()));
+    // The 5 most recent copies stay whatever their state: while copies are not yet
+    // confirmed, unverified ones must not wipe the recent history.
+    keep.extend(
+        backups
+            .iter()
+            .filter(|(b, _)| b.state != State::Damaged)
+            .take(KEEP_RECENT)
+            .map(|(b, _)| b.name.as_str()),
+    );
     let this_week = iso_week(now_secs);
     for w in 0..KEEP_WEEKS {
         let week = this_week - 7 * w;

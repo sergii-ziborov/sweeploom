@@ -87,6 +87,7 @@ pub(super) fn row_of(drives: &Drives, drive: &DriveConfig) -> DriveRow {
             name: drive.name.clone(),
             letter: None,
             present: false,
+            sure: false,
             state: RowState::Absent,
             armed: false,
             attention: false,

@@ -175,9 +175,12 @@ pub(crate) fn journal_line(key: &str, e: &ManEntry) -> Option<String> {
     ))
 }
 
-/// Fold journal lines into the manifest (later lines win). Torn or unsafe lines are ignored.
+/// Fold journal lines into the manifest (later lines win). Torn or unsafe lines are ignored:
+/// only lines that end in a newline count, since a yank mid-append can leave a last line
+/// whose fields all parse but whose final number was cut short.
 pub(crate) fn merge_journal(man: &mut Manifest, text: &str) {
-    for line in text.lines() {
+    let whole = text.rfind('\n').map_or("", |end| &text[..end]);
+    for line in whole.lines() {
         let f: Vec<&str> = line.split('\t').collect();
         if f.len() != 5 || !RelPath(f[0].to_owned()).is_safe() {
             continue;
@@ -222,7 +225,8 @@ mod tests {
         j.write_all(journal_line("b/c.txt", &entry(2)).unwrap().as_bytes())
             .unwrap();
         j.write_all(b"../evil\t1\t1\t1\t1\n").unwrap();
-        j.write_all(b"torn\t1\t").unwrap();
+        // Every field parses, but the last number was cut short by a yank: no newline, no entry.
+        j.write_all(b"torn\t1\t10\t1\t2").unwrap();
         drop(j);
         let back = load(&StdFs, &meta, "j-1").unwrap();
         assert!(back.warn.is_none() && back.journal);

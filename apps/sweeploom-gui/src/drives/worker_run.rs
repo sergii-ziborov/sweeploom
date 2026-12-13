@@ -33,7 +33,7 @@ pub(super) fn execute(cmd: Cmd, io: &Io) {
             low_priority,
         } => {
             let _background = low_priority.then(sweeploom_devices::background_io);
-            sync(io, &drive, jobs, &target, approved);
+            sync(io, &drive, jobs, &target, approved.as_deref());
             io.send(Msg::Idle { drive });
         }
         Cmd::Volumes { taken } => io.send(Msg::Volumes(volumes::list(&taken))),
@@ -76,7 +76,13 @@ fn plan_of(job: &Job, target: &Target, cancel: &AtomicBool) -> Result<Plan, Stri
         .map_err(|error| message(&error))
 }
 
-fn sync(io: &Io, drive: &str, jobs: Vec<(Job, Option<Plan>)>, target: &Target, approved: bool) {
+fn sync(
+    io: &Io,
+    drive: &str,
+    jobs: Vec<(Job, Option<Plan>)>,
+    target: &Target,
+    approved: Option<&str>,
+) {
     let target_fs = fs::target_fs();
     for (job, held) in jobs {
         if io.cancel.load(Ordering::SeqCst) {
@@ -98,6 +104,8 @@ fn sync(io: &Io, drive: &str, jobs: Vec<(Job, Option<Plan>)>, target: &Target, a
                 continue;
             }
         };
+        // Only the plan the person saw, of the job they approved: never a fresh one.
+        let seen = held.is_some() && approved == Some(job.id.as_str());
         let plan = match held.map_or_else(
             || sweeploom_drivesync::plan(&job, &roots, &*target_fs, &io.cancel),
             Ok,
@@ -108,7 +116,7 @@ fn sync(io: &Io, drive: &str, jobs: Vec<(Job, Option<Plan>)>, target: &Target, a
                 continue;
             }
         };
-        if plan.review.is_some() && !approved {
+        if plan.review.is_some() && !seen {
             io.send(Msg::Held {
                 drive: drive.to_owned(),
                 job,

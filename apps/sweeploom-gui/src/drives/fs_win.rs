@@ -83,8 +83,20 @@ impl<F: TargetFs> TargetFs for WinFs<F> {
         self.inner.read_dir(path)
     }
 
+    /// The real number from the OS (the engine's `StdFs` only knows "unknown"), asked of the
+    /// nearest folder that exists, so a target folder not made yet still gets an answer.
     fn free_space(&self, path: &Path) -> io::Result<u64> {
-        self.inner.free_space(path)
+        let mut last = None;
+        for at in path.ancestors().filter(|at| !at.as_os_str().is_empty()) {
+            match sweeploom_devices::free_space(at) {
+                Ok(free) => return Ok(free),
+                Err(error) => last = Some(error),
+            }
+        }
+        match last {
+            Some(error) => Err(error),
+            None => self.inner.free_space(path),
+        }
     }
 
     fn set_mtime(&self, path: &Path, mtime: SystemTime) -> io::Result<()> {

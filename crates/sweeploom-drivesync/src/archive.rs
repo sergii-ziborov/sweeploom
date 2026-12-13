@@ -16,7 +16,17 @@ pub(crate) fn root(meta: &Path) -> PathBuf {
     meta.join("archive")
 }
 
-/// Where the old copy of `rel` goes in run `stamp` of job `job_name`.
+/// The archive folder of a job inside a run: its name for people, its id so two jobs with
+/// the same name never share one key space when the archive is pruned (B.4.8 #11).
+pub(crate) fn job_key(job: &crate::types::Job) -> String {
+    if job.id.is_empty() {
+        job.name.clone()
+    } else {
+        format!("{} ~{}", job.name, job.id)
+    }
+}
+
+/// Where the old copy of `rel` goes in run `stamp` of job `job_name` (see [`job_key`]).
 pub(crate) fn path_for(
     meta: &Path,
     stamp: &str,

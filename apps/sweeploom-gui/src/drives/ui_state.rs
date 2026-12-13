@@ -100,6 +100,8 @@ pub(super) enum Act {
     SyncAll,
     Sync(DriveId),
     Stop(DriveId),
+    /// "Use this drive for 'X'?" answered yes.
+    Confirm(DriveId),
     AddFolder(DriveId),
     EditJob(DriveId, String),
     PreviewJob(DriveId, String),

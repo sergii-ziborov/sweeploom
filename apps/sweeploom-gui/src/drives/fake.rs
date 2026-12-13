@@ -72,6 +72,7 @@ fn row(id: &str, name: &str, letter: Option<char>, state: RowState, armed: bool)
         name: name.to_owned(),
         letter,
         present: letter.is_some(),
+        sure: letter.is_some(),
         state,
         armed,
         attention: false,

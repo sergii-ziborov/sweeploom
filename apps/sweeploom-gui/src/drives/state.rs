@@ -255,6 +255,7 @@ impl DriveState {
             name: key.name.clone(),
             letter: self.letter(),
             present: self.phase != Phase::Absent,
+            sure: self.identified(),
             state,
             armed: self.armed,
             attention: unconfirmed || matches!(self.run, Run::NeedsReview | Run::Failed),

@@ -67,6 +67,13 @@ impl Link {
         }
     }
 
+    /// "Use this drive?" answered yes: the guard writes the marker and treats the drive as sure.
+    pub(super) fn confirm(&self, id: DriveId) {
+        if let Some(hub) = &self.hub {
+            hub.confirm(id);
+        }
+    }
+
     /// Device events for another part of the app; the guard thread is the only watcher.
     pub(super) fn subscribe(&mut self) -> Receiver<DeviceEvent> {
         let (tx, rx) = unbounded();
@@ -217,7 +224,7 @@ fn apply(drives: &mut Drives, pulled: Pulled) {
     for run in pulled.runs {
         drives.set_guid(&run.drive, &run.guid_path);
         let id = run.drive.0;
-        if !flow::request_sync(drives, &id, false, false) {
+        if !flow::request_sync(drives, &id, false, None) {
             drives.link.report(&id, RunStatus::Finished { done: false });
         }
     }

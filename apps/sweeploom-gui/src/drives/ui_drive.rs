@@ -186,6 +186,10 @@ fn buttons(
                 && row.state != RowState::Locked
                 && row.state != RowState::Settling;
             let has_jobs = drive.jobs.iter().any(|job| job.enabled);
+            if ready && !row.sure && widgets::button(ui, "Use this drive", true).clicked() {
+                acts.push(Act::Confirm(row.id.clone()));
+            }
+            let ready = ready && row.sure;
             if widgets::button(ui, "Sync now", ready && has_jobs).clicked() {
                 acts.push(Act::Sync(row.id.clone()));
             }
