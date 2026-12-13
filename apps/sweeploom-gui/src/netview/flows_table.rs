@@ -141,7 +141,7 @@ pub(crate) fn draw(
 
 /// What the cells of one frame share.
 fn env_of<'a>(ctx: &'a NetCtx<'a>, merged: bool, opts: &Opts) -> Env<'a> {
-    let now = std::time::SystemTime::now();
+    let now = ctx.view_now();
     Env {
         now,
         sample: ctx.history.now().unwrap_or(now),

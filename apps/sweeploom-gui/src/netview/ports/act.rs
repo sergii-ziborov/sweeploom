@@ -1,4 +1,8 @@
 //! What the buttons of the Ports tab do, and the stop confirmation.
+//!
+//! The rows may come from a past moment (`present` false). Nothing that stops
+//! a process or changes a rule runs from such a row: the click goes back to
+//! live first and the user chooses again against what is open now.
 
 use eframe::egui::Ui;
 use sweeploom_network::{StopAccess, stop_access};
@@ -9,6 +13,12 @@ use super::detail::{self, Event};
 use super::row::Row;
 use super::screen::Act;
 use super::stop_dialog::{self, Info, Outcome};
+use crate::netview::ctx::NetCtx;
+
+/// Said when a click that acts was held back because the screen shows a past moment.
+pub(super) const BACK_TO_LIVE: &str = "Back to live. Check the process and confirm again.";
+/// Said when an elevated action was held back for the same reason.
+pub(super) const CHOOSE_AGAIN: &str = "Back to live. Check the port and choose the action again.";
 
 pub(super) fn stop_of(row: &Row, fake: bool) -> Result<(), actions::Refusal> {
     // Demo rows have no real process behind them.
@@ -27,31 +37,54 @@ pub(super) fn stop_of(row: &Row, fake: bool) -> Result<(), actions::Refusal> {
     )
 }
 
-pub(super) fn react(ui: &Ui, row: &Row, event: Event, state: &mut PortsState) -> Option<Act> {
+pub(super) fn react(
+    ui: &Ui,
+    row: &Row,
+    event: Event,
+    state: &mut PortsState,
+    ctx: &NetCtx,
+) -> Option<Act> {
+    let present = ctx.at.is_none();
     match event {
         Event::Inspect => Some(Act::Inspect(row.id.owner, row.port())),
         Event::Alert(id) => Some(Act::Alert(id)),
         Event::Rule => Some(Act::Rule),
         Event::Copy => {
-            ui.ctx().copy_text(detail::copy_text(row));
+            ui.ctx()
+                .copy_text(detail::copy_text_at(row, ctx.copy_suffix()));
             state.note = Some("Copied.".to_owned());
             None
         }
+        // A past row is only a pointer: back to live, then the live row decides.
+        Event::Stop if !present => Some(Act::StopLive(row.id)),
         Event::Stop => {
             state.stop = Some(row.id);
             None
         }
         Event::Elevated(action) => {
-            state.note = Some(elevated(action, row));
-            None
+            state.note = Some(elevated(action, row, present));
+            (!present).then_some(Act::Resume)
         }
     }
 }
 
 /// Run an elevated action through the helper. Only reachable once a helper
-/// reports itself ready; until then the buttons are disabled.
-fn elevated(action: Action, row: &Row) -> String {
-    let helper = NoHelper;
+/// reports itself ready; until then the buttons are disabled. Refuses from a
+/// past moment.
+pub(super) fn elevated(action: Action, row: &Row, present: bool) -> String {
+    elevated_with(&NoHelper, action, row, present)
+}
+
+/// [elevated] through helper.
+pub(super) fn elevated_with(
+    helper: &dyn ElevatedActions,
+    action: Action,
+    row: &Row,
+    present: bool,
+) -> String {
+    if !present {
+        return CHOOSE_AGAIN.to_owned();
+    }
     let target = Target {
         proto: row.proto(),
         port: row.port(),
@@ -68,14 +101,13 @@ fn elevated(action: Action, row: &Row) -> String {
     done.unwrap_or_else(|text| text)
 }
 
-/// The stop confirmation, when one is open.
-pub(super) fn dialog(ui: &Ui, state: &mut PortsState, all: &[Row]) {
-    let Some(id) = state.stop else {
-        return;
-    };
+/// The stop confirmation, when one is open. Confirming from a past moment goes
+/// back to live and stops nothing.
+pub(super) fn dialog(ui: &Ui, state: &mut PortsState, all: &[Row], present: bool) -> Option<Act> {
+    let id = state.stop?;
     let Some(row) = all.iter().find(|row| row.id == id) else {
         state.stop = None;
-        return;
+        return None;
     };
     let polite = sweeploom_platform::ProcessControlCapabilities::host().graceful_stop;
     let info = Info {
@@ -89,11 +121,15 @@ pub(super) fn dialog(ui: &Ui, state: &mut PortsState, all: &[Row]) {
         polite,
     };
     match stop_dialog::show(ui.ctx(), &info) {
-        Outcome::Open => {}
-        Outcome::Cancel => state.stop = None,
+        Outcome::Open => None,
+        Outcome::Cancel => {
+            state.stop = None;
+            None
+        }
         Outcome::Confirm => {
             state.stop = None;
-            state.note = Some(stop(row, state.fake.is_some()));
+            state.note = Some(stop(row, state.fake.is_some(), present));
+            (!present).then_some(Act::Resume)
         }
     }
 }
@@ -106,14 +142,14 @@ fn port_line(row: &Row) -> String {
 }
 
 /// Stop the process again after re-checking that it is still allowed.
-pub(super) fn stop(row: &Row, fake: bool) -> String {
+/// Refuses from a past moment (`present` false), where the row says nothing
+/// about what runs now.
+pub(super) fn stop(row: &Row, fake: bool, present: bool) -> String {
+    if !present {
+        return BACK_TO_LIVE.to_owned();
+    }
     if fake {
         return "Demo data: no process was stopped.".to_owned();
-    }
-    // The row may come from a past moment. Stopping is a present-tense action
-    // (the screen cannot resume from here; R3b replaces this with the guard).
-    if crate::rewind::spawns_held() {
-        return "Go back to live first, then confirm the stop again.".to_owned();
     }
     if let Err(refusal) = stop_of(row, false) {
         return refusal.text();

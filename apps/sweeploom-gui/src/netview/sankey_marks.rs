@@ -5,8 +5,9 @@ use eframe::egui::{Pos2, Rect, Stroke, Ui, pos2};
 
 use super::ctx::NetCtx;
 use super::sankey_paint::Scene;
+use super::watch_at::WatchAt;
 use crate::theme;
-use crate::watch::{Mark, Watch};
+use crate::watch::Mark;
 
 /// Dot radius.
 pub(crate) const RADIUS: f32 = 4.0;
@@ -28,7 +29,7 @@ fn union(names: &[String], mark: impl Fn(&str) -> Option<Mark>) -> Option<Mark> 
 
 /// Marker of node `at`. An `Other` node takes the strongest of its members.
 #[must_use]
-pub(crate) fn mark_of(watch: &Watch, scene: &Scene, at: usize) -> Option<Mark> {
+pub(crate) fn mark_of(watch: &WatchAt, scene: &Scene, at: usize) -> Option<Mark> {
     let node = &scene.model.nodes[at];
     let one = |name: &str| match node.col {
         0 => watch.mark_app(name),
@@ -45,9 +46,9 @@ pub(crate) fn mark_of(watch: &Watch, scene: &Scene, at: usize) -> Option<Mark> {
 /// Markers of every node, in node order. Empty without Watch.
 #[must_use]
 pub(crate) fn marks(ctx: &NetCtx<'_>, scene: &Scene) -> Vec<Option<Mark>> {
-    match ctx.watch {
+    match ctx.alerts() {
         Some(watch) => (0..scene.model.nodes.len())
-            .map(|at| mark_of(watch, scene, at))
+            .map(|at| mark_of(&watch, scene, at))
             .collect(),
         None => Vec::new(),
     }

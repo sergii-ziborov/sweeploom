@@ -151,6 +151,8 @@ fn cached_scene(
     loopback: bool,
     paused: bool,
 ) -> Arc<Scene> {
+    // A past moment never freezes: every moment is rebuilt.
+    let paused = ctx.local_pause(paused);
     let key = SceneKey {
         epoch: ctx.history.epoch,
         scope: ctx.scope_hash,

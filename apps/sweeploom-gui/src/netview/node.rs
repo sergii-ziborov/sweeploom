@@ -182,7 +182,8 @@ pub(crate) fn show_node(ctx: &egui::Context, app: &mut SweepLoomApp) {
     let actions = {
         let scope: Option<HashSet<ProcessKey>> = keys.as_ref().map(|k| k.iter().copied().collect());
         let net = NetCtx::new(&app.net.flows, app.snapshot.as_ref(), scope.as_ref())
-            .with_watch(&app.watch);
+            .with_watch(&app.watch)
+            .with_rewind(app);
         let paused = match origin {
             Origin::Screen => app.net.ui.paused,
             Origin::Inspector => app.inspect.net().is_some_and(|net| net.paused),

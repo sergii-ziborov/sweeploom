@@ -16,6 +16,7 @@ const FILES: &[&str] = &[
     "screens/settings_panes.rs",
     "watch/ui_report.rs",
     "chrome.rs",
+    "netview/ports/inputs.rs",
 ];
 
 fn mentions(line: &str, field: &str) -> bool {

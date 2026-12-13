@@ -13,8 +13,9 @@ use super::flow_tint::{self, Tint, TintInput};
 use super::flows_cols::Slot;
 use super::fmt;
 use super::service_names;
+use super::watch_at::WatchAt;
 use crate::theme;
-use crate::watch::{AlertBrief, AlertId, Watch};
+use crate::watch::{AlertBrief, AlertId};
 use crate::widgets;
 
 /// Inputs that are the same for every row of a frame.
@@ -198,7 +199,7 @@ fn row_group(row: &FlowRow) -> Option<String> {
 
 /// The alert to show for a row: the highest severity, then the newest, among
 /// the alerts about this connection (its destination), not every alert of its app.
-fn top_alert(watch: &Watch, row: &FlowRow) -> Option<AlertBrief> {
+fn top_alert(watch: &WatchAt, row: &FlowRow) -> Option<AlertBrief> {
     watch.flow_alert(row.owner, row.key.remote, row_group(row).as_deref())
 }
 
@@ -206,7 +207,7 @@ fn top_alert(watch: &Watch, row: &FlowRow) -> Option<AlertBrief> {
 /// Hover names the alert; a click opens it.
 fn marker(
     ui: &mut Ui,
-    watch: &Watch,
+    watch: &WatchAt,
     row: &FlowRow,
     tone: theme::Tone,
     alert: &mut Option<AlertId>,
@@ -234,10 +235,10 @@ fn process_cell(
     alert: &mut Option<AlertId>,
 ) -> bool {
     ui.spacing_mut().item_spacing.x = 6.0;
-    if let Some(watch) = env.ctx.watch
+    if let Some(watch) = env.ctx.alerts()
         && let Some(mark) = watch.mark_flow_to(row.owner, row.key.remote, row_group(row).as_deref())
     {
-        marker(ui, watch, row, mark.severity.tone(), alert);
+        marker(ui, &watch, row, mark.severity.tone(), alert);
     }
     // The icon and the name are one link: a hand, an underline and a tooltip say so.
     let start = ui.cursor().min;

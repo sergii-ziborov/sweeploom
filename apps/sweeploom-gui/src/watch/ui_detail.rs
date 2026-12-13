@@ -26,6 +26,8 @@ pub(super) struct Env<'a> {
     pub back: bool,
     /// The running agent session the alert's origin belongs to.
     pub session: Option<sweeploom_core::SessionId>,
+    /// Ends a copied report made at a past moment.
+    pub suffix: Option<String>,
 }
 
 /// The file "Reveal file" opens: the alert's target, else its program.
@@ -190,7 +192,11 @@ fn actions(ui: &mut egui::Ui, alert: &Alert, env: &Env, act: &mut Option<Act>) {
             *act = Some(Act::Reveal(path));
         }
         if widgets::button(ui, "Copy report", true).clicked() {
-            *act = Some(Act::Copy(report(alert, env.home, env.now)));
+            let mut text = report(alert, env.home, env.now);
+            if let Some(suffix) = &env.suffix {
+                text.push_str(&format!("\n{suffix}"));
+            }
+            *act = Some(Act::Copy(text));
         }
         if alert.state.is_dismissed() {
             if widgets::button(ui, "Restore", true).clicked() {
@@ -203,13 +209,21 @@ fn actions(ui: &mut egui::Ui, alert: &Alert, env: &Env, act: &mut Option<Act>) {
     });
 }
 
-/// Draw the detail card of `alert` into `size`.
+/// Room between the end of the scrolling body and the line above the buttons.
+const FOOT_GAP: f32 = 8.0;
+
+/// Draw the detail card of `alert` into `size`: the body scrolls, the buttons
+/// stay at the bottom. The buttons take what they need and the body gets the
+/// rest, so the two never overlap. The footer's height is measured and kept for
+/// the next frame (the first frame uses an estimate).
 pub(super) fn show(ui: &mut egui::Ui, alert: &Alert, env: &Env, size: Vec2) -> Option<Act> {
     let mut act = None;
     panel(ui, size, |ui, inner| {
-        let rows = button_rows(alert, inner.x);
-        let scroll = (inner.y - rows * 32.0 - 12.0).max(60.0);
-        egui::ScrollArea::vertical()
+        let key = ui.id().with(("watch-footer", inner.x as i32));
+        let guess = button_rows(alert, inner.x) * 34.0 + FOOT_GAP + 12.0;
+        let footer = ui.data(|data| data.get_temp::<f32>(key)).unwrap_or(guess);
+        let scroll = (inner.y - footer).max(60.0);
+        let body_view = egui::ScrollArea::vertical()
             .id_salt("watch-detail")
             .max_height(scroll)
             .auto_shrink([false, false])
@@ -217,10 +231,48 @@ pub(super) fn show(ui: &mut egui::Ui, alert: &Alert, env: &Env, size: Vec2) -> O
                 ui.set_width(ui.available_width());
                 body(ui, alert, env, &mut act);
             });
+        ui.add_space(FOOT_GAP);
         ui.separator();
+        let buttons_top = ui.cursor().top();
         actions(ui, alert, env, &mut act);
+        let used = ui.min_rect().bottom() - body_view.inner_rect.bottom();
+        #[cfg(test)]
+        ui.data_mut(|data| {
+            let rects = (
+                body_view.inner_rect.bottom(),
+                buttons_top,
+                ui.min_rect().bottom(),
+            );
+            data.insert_temp(
+                egui::Id::new("watch-detail-rects"),
+                (rects, ui.max_rect().bottom()),
+            );
+        });
+        if (used - footer).abs() > 0.5 {
+            ui.data_mut(|data| data.insert_temp(key, used));
+            ui.ctx().request_repaint();
+        }
     });
     act
+}
+/// The card of an alert that fired after the moment the timeline shows: when it
+/// fired, and a way there. True when the way was taken.
+pub(super) fn late(ui: &mut egui::Ui, alert: &Alert, env: &Env, size: Vec2) -> (Option<Act>, bool) {
+    let (mut act, mut jump) = (None, false);
+    panel(ui, size, |ui, _| {
+        if env.back && widgets::pointer(ui.link("\u{2039} All alerts")).clicked() {
+            act = Some(Act::Back);
+        }
+        ui.add(egui::Label::new(RichText::new(&alert.title).size(16.0).strong()).wrap());
+        ui.add_space(theme::SM);
+        let when = crate::rewind::hms(alert.first_seen);
+        let tone = theme::tone(ui, Tone::Caution);
+        let text = format!("Fired at {when}, after the moment shown.");
+        ui.add(egui::Label::new(RichText::new(text).size(13.0).color(tone)).wrap());
+        ui.add_space(theme::SM);
+        jump = widgets::link_chip(ui, "Jump \u{203a}").clicked();
+    });
+    (act, jump)
 }
 
 /// A quiet card for the empty right pane.

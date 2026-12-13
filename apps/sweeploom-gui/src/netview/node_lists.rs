@@ -28,7 +28,7 @@ pub(super) fn alerts(ui: &mut Ui, view: &View<'_>, actions: &mut Vec<NodeAction>
         .net
         .history
         .now()
-        .unwrap_or_else(std::time::SystemTime::now);
+        .unwrap_or_else(|| view.net.view_now());
     fit::trailing(ui, 0.0, |ui, body| {
         widgets::table(ui, &format!("node-alerts-{}", view.open.serial))
             .striped(false)

@@ -8,9 +8,9 @@ use eframe::egui::{self, RichText, Ui};
 use sweeploom_core::NetProto;
 
 use super::actions::{Action, HELPER_TIP, Refusal};
+use super::detail_facts::{self, Shape};
 use super::row::Row;
 use super::table::exposure_tone;
-use crate::netview::fmt;
 use crate::theme;
 use crate::watch::{AlertBrief, AlertId};
 use crate::widgets;
@@ -51,7 +51,18 @@ pub(super) fn watch_state(row: &Row, alert: Option<AlertBrief>, rule_on: bool) -
 }
 
 impl WatchState {
-    fn text(&self) -> String {
+    /// The state in a few words, for the narrow band.
+    pub(super) fn short(&self) -> String {
+        match self {
+            Self::Alert(_, title) => title.clone(),
+            Self::RuleOff => format!("{RULE} is off"),
+            Self::LocalPort => "Not watched: local only".to_owned(),
+            Self::UdpPort => "Not watched: UDP".to_owned(),
+            Self::Quiet => "Watched, no alert".to_owned(),
+        }
+    }
+
+    pub(super) fn text(&self) -> String {
         match self {
             Self::Alert(_, title) => title.clone(),
             Self::RuleOff => format!(
@@ -78,6 +89,8 @@ pub(super) struct Facts<'a> {
     /// The elevated helper can be reached.
     pub helper: bool,
     pub note: Option<&'a str>,
+    /// The table shows a past moment: the firewall rules are still today's.
+    pub rewound: bool,
 }
 
 /// What the user asked for.
@@ -107,20 +120,26 @@ pub(super) fn copy_text(row: &Row) -> String {
     )
 }
 
-/// Draw the pane.
-pub(super) fn draw(ui: &mut Ui, facts: &Facts) -> Option<Event> {
-    let row = facts.row;
-    title(ui, row);
+/// [`copy_text`] with the moment it was copied at, when the table shows a past one.
+pub(super) fn copy_text_at(row: &Row, suffix: Option<&str>) -> String {
+    let text = copy_text(row);
+    match suffix {
+        Some(suffix) => format!("{text}\n{suffix}"),
+        None => text,
+    }
+}
+
+/// Draw the pane in `shape`.
+pub(super) fn draw(ui: &mut Ui, facts: &Facts, shape: Shape) -> Option<Event> {
+    title(ui, facts.row);
     ui.add_space(6.0);
-    let mut event = actions(ui, facts);
+    let mut event = actions(ui, facts, shape);
     if let Some(note) = facts.note {
         ui.add_space(4.0);
         widgets::action_note(ui, Some(note));
     }
-    ui.add_space(8.0);
-    reasons(ui, row);
-    ui.add_space(8.0);
-    if let Some(found) = grid(ui, facts) {
+    ui.add_space(if shape == Shape::Roomy { 8.0 } else { 6.0 });
+    if let Some(found) = detail_facts::body(ui, facts, shape) {
         event = Some(found);
     }
     event
@@ -137,10 +156,18 @@ fn title(ui: &mut Ui, row: &Row) {
     });
 }
 
-fn actions(ui: &mut Ui, facts: &Facts) -> Option<Event> {
+fn actions(ui: &mut Ui, facts: &Facts, shape: Shape) -> Option<Event> {
     let mut event = None;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+        if shape == Shape::Strip {
+            // The band is short: smaller buttons, so they share one row.
+            ui.spacing_mut().button_padding = egui::vec2(8.0, 2.0);
+            ui.spacing_mut().interact_size.y = 24.0;
+            ui.style_mut()
+                .text_styles
+                .insert(egui::TextStyle::Button, egui::FontId::proportional(12.5));
+        }
         if widgets::button(ui, Action::Inspect.label(), true).clicked() {
             event = Some(Event::Inspect);
         }
@@ -150,6 +177,13 @@ fn actions(ui: &mut Ui, facts: &Facts) -> Option<Event> {
         if !crate::edition::STORE {
             let allowed = facts.stop.is_ok();
             let stop = widgets::danger_button(ui, Action::StopProcess.label(), allowed);
+            let stop = if facts.rewound && allowed {
+                stop.on_hover_text(
+                    "Acts on the process as it is now. SweepLoom goes back to live first.",
+                )
+            } else {
+                stop
+            };
             if allowed && stop.clicked() {
                 event = Some(Event::Stop);
             } else if let Err(refusal) = &facts.stop {
@@ -170,7 +204,8 @@ fn actions(ui: &mut Ui, facts: &Facts) -> Option<Event> {
             }
         }
     });
-    if let Err(refusal) = &facts.stop {
+    // The band has no room for the caption: the disabled button says it on hover.
+    if let (Err(refusal), false) = (&facts.stop, shape == Shape::Strip) {
         ui.add_space(4.0);
         widgets::caption(ui, format!("Stop process is off: {}", refusal.text()));
     }
@@ -190,93 +225,6 @@ fn disabled_tip(action: Action, facts: &Facts) -> String {
     } else {
         HELPER_TIP.to_owned()
     }
-}
-
-fn reasons(ui: &mut Ui, row: &Row) {
-    ui.label(
-        RichText::new("Why this verdict")
-            .size(12.5)
-            .color(theme::muted(ui)),
-    );
-    for reason in &row.assessment.reasons {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            ui.label(RichText::new("\u{2022}").color(theme::muted(ui)));
-            ui.add(egui::Label::new(reason).wrap());
-        });
-    }
-}
-
-fn name(ui: &mut Ui, label: &str) {
-    ui.label(RichText::new(label).size(12.5).color(theme::muted(ui)));
-}
-
-fn value(ui: &mut Ui, label: &str, text: &str) {
-    name(ui, label);
-    ui.add(egui::Label::new(text).wrap());
-    ui.end_row();
-}
-
-fn grid(ui: &mut Ui, facts: &Facts) -> Option<Event> {
-    let row = facts.row;
-    let mut event = None;
-    egui::Grid::new("ports-facts")
-        .num_columns(2)
-        .spacing([14.0, 5.0])
-        .show(ui, |ui| {
-            name(ui, "Process");
-            let label = format!("{} \u{00b7} pid {}", row.shown, row.pid);
-            if widgets::pointer(ui.link(label)).clicked() {
-                event = Some(Event::Inspect);
-            }
-            ui.end_row();
-            value(
-                ui,
-                "Bound to",
-                &format!("{} ({})", row.bind_text(), row.scope().label()),
-            );
-            value(ui, "Firewall", &row.verdict.explain());
-            value(
-                ui,
-                "Service",
-                row.known.unwrap_or("No well-known service for this port"),
-            );
-            value(ui, "First seen", &first_line(row, facts.now));
-            value(ui, "Connections", &row.connections.to_string());
-            if let Some(exe) = &row.exe {
-                value(ui, "Program", &exe.display().to_string());
-            }
-            if let Some(state) = &facts.watch {
-                event = watch_row(ui, state).or(event.take());
-            }
-        });
-    event
-}
-
-fn first_line(row: &Row, now: SystemTime) -> String {
-    let age = fmt::age(fmt::since(row.first_seen, now));
-    if row.preexisting {
-        format!("\u{2264} {age} ago (open before SweepLoom started watching)")
-    } else {
-        format!("{age} ago")
-    }
-}
-
-fn watch_row(ui: &mut Ui, state: &WatchState) -> Option<Event> {
-    let mut event = None;
-    name(ui, "Watch");
-    ui.vertical(|ui| {
-        ui.add(egui::Label::new(state.text()).wrap());
-        let (label, found) = match state {
-            WatchState::Alert(id, _) => ("Open the alert", Event::Alert(*id)),
-            _ => ("Open the rule", Event::Rule),
-        };
-        if widgets::pointer(ui.link(label)).clicked() {
-            event = Some(found);
-        }
-    });
-    ui.end_row();
-    event
 }
 
 #[cfg(test)]

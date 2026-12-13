@@ -78,7 +78,7 @@ fn demo_rows_never_reach_a_real_process() {
         .iter()
         .find(|row| row.port() == 5173)
         .expect("node row");
-    let note = act::stop(node, true);
+    let note = act::stop(node, true, true);
     assert!(note.contains("Demo data"), "{note}");
 }
 
