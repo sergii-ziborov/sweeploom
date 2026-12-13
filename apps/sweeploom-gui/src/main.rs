@@ -65,6 +65,7 @@ fn main() -> eframe::Result<()> {
     if let Some(code) = sweeploom_disks::helper::run_from_args(std::env::args_os()) {
         std::process::exit(code);
     }
+    sweeploom_vault::set_default_seal(quick_fill_job::seal());
     #[cfg(feature = "mas")]
     if let Some(dir) = iconset_dir() {
         if let Err(error) = iconset::write(&dir) {

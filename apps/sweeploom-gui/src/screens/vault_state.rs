@@ -159,12 +159,13 @@ impl VaultScreen {
         self.loaded = false;
     }
 
-    /// Lock the vault now. Does nothing when it is already locked.
+    /// Lock the vault now. The session file is always cleared, even when this screen shows
+    /// Locked: another process (the CLI, a second window) may have unlocked it.
     pub(crate) fn lock_now(&mut self, why: LockReason) {
+        self.api.lock();
         if !self.unlocked {
             return;
         }
-        self.api.lock();
         self.forget();
         self.lock_note = match why {
             LockReason::User | LockReason::Quit => None,

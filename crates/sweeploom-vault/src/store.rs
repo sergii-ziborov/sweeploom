@@ -88,7 +88,7 @@ pub(crate) mod lock;
 #[path = "store_write.rs"]
 pub(crate) mod write;
 
-pub(crate) use write::{load, mutate};
+pub(crate) use write::{free_trashed_name, load, mutate};
 
 /// Path of the vault file inside `folder`.
 #[must_use]
@@ -208,13 +208,13 @@ pub fn create_passkey(
 
 fn insert(folder: &Path, dek: &Dek, entry: Entry) -> Result<()> {
     mutate(folder, dek, |entries| {
-        if entries.iter().any(|one| one.item.name == entry.item.name) {
+        if !free_trashed_name(entries, &entry.item.name) {
             return Err(Error::Exists);
         }
         entries.push(entry);
         Ok(())
-    })
-    .map(|_| ())
+    })?;
+    Ok(())
 }
 
 /// Names, kinds, titles, tags and public passkey fields. Trashed items are left out.

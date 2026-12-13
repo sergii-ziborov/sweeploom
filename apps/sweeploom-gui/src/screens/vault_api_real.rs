@@ -97,6 +97,11 @@ impl VaultApi for RealApi {
         let _ = Layout::current().touch();
     }
 
+    fn renew_idle(&self, idle: Option<Duration>) -> Res<()> {
+        let (folder, dek) = self.open()?;
+        self.start(&folder, &dek, idle)
+    }
+
     fn summaries(&self, now_ms: i64, old_days: u32) -> Res<Vec<ItemSummary>> {
         let (folder, dek) = self.open()?;
         Ok(sweeploom_vault::summaries(&folder, &dek, now_ms, old_days)?)
@@ -168,8 +173,17 @@ impl VaultApi for RealApi {
             sweeploom_vault::change_passphrase(&folder, &dek, new, super::params(), rotate)?;
         match rotated.new_dek {
             Some(fresh) => {
-                let _ = Layout::current().clear_session();
-                self.start(&folder, &fresh, None)?;
+                // Keep the auto-lock limit of the session being replaced; `None` would
+                // mean "never".
+                let layout = Layout::current();
+                let idle = layout
+                    .session_info()
+                    .ok()
+                    .flatten()
+                    .filter(|info| info.idle_s > 0)
+                    .map(|info| Duration::from_secs(u64::from(info.idle_s)));
+                let _ = layout.clear_session();
+                self.start(&folder, &fresh, idle)?;
                 Ok(true)
             }
             None => Ok(false),

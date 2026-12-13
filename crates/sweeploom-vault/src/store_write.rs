@@ -31,6 +31,14 @@ pub(crate) fn load(folder: &Path, dek: &Dek) -> Result<Vec<Entry>> {
     Ok(open_body(&body::read_file(folder)?, dek)?.entries)
 }
 
+/// A trashed item does not hold on to its name: `vault rm x` then `vault put-token x`
+/// replaces it, as before items went to the trash. The trashed copy is dropped. True when
+/// no live item has the name.
+pub(crate) fn free_trashed_name(entries: &mut Vec<Entry>, name: &str) -> bool {
+    entries.retain(|one| one.item.name != name || one.item.trashed_ms.is_none());
+    !entries.iter().any(|one| one.item.name == name)
+}
+
 /// Load, change, and write back. Returns the version 1 backup when this write upgraded the file.
 pub(crate) fn mutate(
     folder: &Path,
@@ -52,8 +60,14 @@ pub(crate) fn mutate_shared(
     let base = file.revision;
     let parsed = open_body(&file, dek)?;
     let mut entries = parsed.entries;
+    let before = body_v2::encode(&entries)?;
     change(&mut entries)?;
     let plain = body_v2::encode(&entries)?;
+    if plain == before {
+        // Nothing changed: no new revision, no rewrite of a synced file, and no silent
+        // format upgrade on a read-mostly path such as the purge after unlock.
+        return Ok(None);
+    }
     let (nonce, sealed) = crypto::seal(dek.as_bytes(), &plain)?;
     let backup = if file.version < VERSION || parsed.schema < body_v2::SCHEMA {
         Some(backup_v1(folder)?)

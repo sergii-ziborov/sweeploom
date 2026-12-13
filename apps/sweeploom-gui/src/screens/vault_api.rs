@@ -51,6 +51,12 @@ pub(crate) trait VaultApi: Send + Sync {
     fn lock(&self);
     /// Record use (rate limited by the crate).
     fn touch(&self);
+    /// Start a new session with the same key and a new auto-lock limit, so a tighter
+    /// setting applies now rather than at the next unlock. Nothing when locked.
+    fn renew_idle(&self, idle: Option<Duration>) -> Res<()> {
+        let _ = idle;
+        Ok(())
+    }
     /// Items without secrets.
     fn summaries(&self, now_ms: i64, old_days: u32) -> Res<Vec<ItemSummary>>;
     /// One full item.

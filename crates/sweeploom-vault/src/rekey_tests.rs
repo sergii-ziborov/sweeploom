@@ -113,7 +113,16 @@ fn a_new_key_also_reseals_waiting_outboxes() {
                     .is_some_and(|name| name.to_string_lossy().starts_with("pre-rekey-"))
         })
         .expect("pre-rekey directory");
-    assert!(open_sealed(&saved.join("outbox").join("work.bin"), &dek).is_ok());
+    assert!(
+        !saved.join("outbox").exists(),
+        "local outbox content never goes into the vault folder"
+    );
+    let left = std::fs::read_dir(&boxes).unwrap().flatten();
+    assert!(
+        left.map(|e| e.file_name().to_string_lossy().into_owned())
+            .all(|name| !name.starts_with("pre-rekey-")),
+        "the outbox copies under the retired key are gone after success"
+    );
     let drained = crate::drain_outbox(&folder, &new, &outbox).unwrap();
     assert_eq!(drained.expect("outbox drains").action, "push");
     let _ = std::fs::remove_dir_all(root);

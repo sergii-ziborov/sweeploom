@@ -70,6 +70,9 @@ pub use sweeploom_ai::{
 
 /// Run the `sweeploom` CLI.
 pub fn run_cli(args: impl Iterator<Item = String>) {
+    if cfg!(windows) {
+        sweeploom_vault::set_default_seal(Box::new(cmd_vault::seal::DpapiSeal));
+    }
     let mut args = args.peekable();
     let cmd = args.next().unwrap_or_else(|| "help".to_owned());
     match cmd.as_str() {

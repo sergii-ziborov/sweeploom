@@ -92,8 +92,16 @@ pub(crate) fn settings_vault(app: &mut SweepLoomApp, ui: &mut egui::Ui, tier: Ti
             "When the vault locks itself, and how it opens.",
         ),
         |ui| {
+            if combo(
+                ui,
+                "Auto-lock after",
+                &mut app.prefs.vault.vault_idle_min,
+                &IDLE,
+            ) {
+                save = true;
+                app.vault.renew_idle(app.prefs.vault.vault_idle_min);
+            }
             let prefs = &mut app.prefs.vault;
-            save |= combo(ui, "Auto-lock after", &mut prefs.vault_idle_min, &IDLE);
             if cfg!(windows) {
                 let label = format!("Lock when {}", os_words::os_lock());
                 let hint = "The vault locks at once, even while a dialog is open.";

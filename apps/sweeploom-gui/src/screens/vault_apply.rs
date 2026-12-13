@@ -20,7 +20,11 @@ impl VaultScreen {
                 pins,
                 slot,
                 candidates,
-            } => self.on_loaded(ctx, (folder, probe, session), (pins, slot, candidates)),
+                old,
+            } => {
+                self.banners.on_format(folder.as_deref(), old);
+                self.on_loaded(ctx, (folder, probe, session), (pins, slot, candidates));
+            }
             Done::Opened {
                 created,
                 hello_failed,
@@ -200,6 +204,7 @@ impl VaultScreen {
     }
 
     fn on_summaries(&mut self, ctx: &egui::Context, list: Vec<sweeploom_vault::ItemSummary>) {
+        self.banners.check_upgrade();
         self.data.summaries = list;
         self.data.loading = false;
         self.data.ready = true;

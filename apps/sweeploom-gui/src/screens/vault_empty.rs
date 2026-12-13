@@ -24,6 +24,9 @@ pub(crate) struct Banners {
     pub(super) rewrite: bool,
     /// An import finished: how many logins it made.
     pub(super) import_done: Option<usize>,
+    /// The open vault is still format 1: its folder and how many upgrade backups it had,
+    /// so the first write that upgrades it shows the Migrated banner whatever wrote it.
+    pub(super) v1: Option<(PathBuf, usize)>,
     /// Which of several banners shows.
     pub(super) index: usize,
 }
@@ -58,6 +61,32 @@ impl Banners {
             out.push(Kind::Import);
         }
         out
+    }
+
+    /// What the load found about the format: an older SweepLoom wrote version 1 back over
+    /// an upgraded file (`rewrite`), and which folder to watch for the upgrade.
+    pub(super) fn on_format(
+        &mut self,
+        folder: Option<&std::path::Path>,
+        old: Option<Vec<PathBuf>>,
+    ) {
+        self.v1 = None;
+        if let (Some(folder), Some(backups)) = (folder, old) {
+            self.rewrite |= !backups.is_empty();
+            self.v1 = Some((folder.to_path_buf(), backups.len()));
+        }
+    }
+
+    /// After a write: a new upgrade backup means this build just upgraded the file.
+    pub(super) fn check_upgrade(&mut self) {
+        let Some((folder, count)) = &self.v1 else {
+            return;
+        };
+        let now = super::restore::v1_backups(folder);
+        if now.len() > *count {
+            self.migrated = now.last().cloned();
+            self.v1 = None;
+        }
     }
 
     /// Drop one kind.

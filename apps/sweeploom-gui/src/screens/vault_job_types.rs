@@ -151,6 +151,8 @@ pub(in crate::screens::vault) enum Done {
         pins: Vec<String>,
         slot: bool,
         candidates: Vec<Candidate>,
+        /// Format 1 file: the upgrade backups already in the folder.
+        old: Option<Vec<PathBuf>>,
     },
     Candidates(Vec<Candidate>),
     Opened {

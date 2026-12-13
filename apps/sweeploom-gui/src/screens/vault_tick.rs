@@ -64,6 +64,18 @@ impl VaultScreen {
         }
     }
 
+    /// The auto-lock setting changed: while unlocked, start a session with the new limit
+    /// now, so a tighter limit holds for MCP and the CLI too, not only from the next unlock.
+    pub(crate) fn renew_idle(&mut self, minutes: u32) {
+        if !self.unlocked {
+            return;
+        }
+        let idle = (minutes > 0).then(|| Duration::from_secs(u64::from(minutes) * 60));
+        if self.api.renew_idle(idle).is_ok() {
+            self.next_check = None;
+        }
+    }
+
     fn on_signal(&mut self, ctx: &egui::Context, signal: VaultSignal, prefs: &Prefs) {
         let os_lock = prefs.vault.vault_lock_on_os_lock;
         match signal {

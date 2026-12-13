@@ -68,7 +68,11 @@ pub(crate) fn restore(folder: &Path, file: &Path, pass: &str) -> Res<()> {
     let temp = folder.join("vault.slv.json.restore.tmp");
     let write = || -> std::io::Result<()> {
         std::fs::copy(file, &temp)?;
-        std::fs::File::open(&temp)?.sync_all()?;
+        // FlushFileBuffers needs a handle with write access on Windows.
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&temp)?
+            .sync_all()?;
         std::fs::rename(&temp, &target)
     };
     write().map_err(|error| {
@@ -76,6 +80,25 @@ pub(crate) fn restore(folder: &Path, file: &Path, pass: &str) -> Res<()> {
         drop(error);
         Fail::other("The file could not be put in place.")
     })
+}
+
+/// When the vault file in `folder` is still format version 1: the upgrade backups already
+/// in the folder (A.3). Backups next to a version 1 file mean an older SweepLoom wrote the
+/// file back after the upgrade.
+pub(crate) fn old_format(folder: &Path) -> Option<Vec<std::path::PathBuf>> {
+    let bytes = std::fs::read(sweeploom_vault::vault_file(folder)).ok()?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    (value.get("version")?.as_u64()? == 1).then(|| v1_backups(folder))
+}
+
+/// `vault.slv.v1-backup*.json` in `folder`, oldest first.
+pub(crate) fn v1_backups(folder: &Path) -> Vec<std::path::PathBuf> {
+    let mut found: Vec<_> = scan(folder)
+        .into_iter()
+        .filter(|item| item.name.starts_with("vault.slv.v1-backup"))
+        .collect();
+    found.sort_by_key(|item| item.modified_ms);
+    found.into_iter().map(|item| item.path).collect()
 }
 
 pub(super) fn size_text(bytes: u64) -> String {

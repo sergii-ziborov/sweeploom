@@ -74,7 +74,7 @@ fn rotate_key(
     stamp: &str,
 ) -> Result<Dek> {
     let saved = folder.join(format!("pre-rekey-{stamp}"));
-    let pins = sealed_files(folder, old, &saved)?;
+    let pins = sealed_files(folder, old, &saved, stamp)?;
     for one in &pins {
         write::copy_private(&one.path, &one.copy)?;
     }
@@ -83,7 +83,17 @@ fn rotate_key(
         folder, &mut file, &parsed, old, &new, passphrase, params, &pins,
     );
     match result.and_then(|()| verify(folder, &new, &pins)) {
-        Ok(()) => Ok(new),
+        Ok(()) => {
+            // The outbox copies are local content sealed with the key being retired: they go
+            // now. The copies of the folder's own pins files stay with the vault backup.
+            for one in pins.iter().filter(|one| one.outbox) {
+                let _ = std::fs::remove_file(&one.copy);
+                if let Some(dir) = one.copy.parent() {
+                    let _ = std::fs::remove_dir(dir);
+                }
+            }
+            Ok(new)
+        }
         Err(error) => {
             restore(folder, backup, &pins)?;
             Err(error)
@@ -100,8 +110,9 @@ struct Sealed {
 }
 
 /// The pins index and blobs in the vault folder, plus the pins outboxes in app data
-/// (snapshots waiting for the folder) that the old key opens.
-fn sealed_files(folder: &Path, old: &Dek, saved: &Path) -> Result<Vec<Sealed>> {
+/// (snapshots waiting for the folder) that the old key opens. Outbox copies stay in app
+/// data next to their originals, never in the (synced, removable) vault folder.
+fn sealed_files(folder: &Path, old: &Dek, saved: &Path, stamp: &str) -> Result<Vec<Sealed>> {
     let mut out: Vec<Sealed> = pins_files(folder)?
         .into_iter()
         .map(|path| Sealed {
@@ -112,8 +123,12 @@ fn sealed_files(folder: &Path, old: &Dek, saved: &Path) -> Result<Vec<Sealed>> {
         .collect();
     for path in outbox_files(old) {
         let name = path.file_name().unwrap_or_default().to_owned();
+        let dir = path
+            .parent()
+            .unwrap_or(saved)
+            .join(format!("pre-rekey-{stamp}"));
         out.push(Sealed {
-            copy: saved.join("outbox").join(name),
+            copy: dir.join(name),
             path,
             outbox: true,
         });

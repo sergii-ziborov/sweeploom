@@ -97,6 +97,7 @@ pub fn put_login(
     let sequence = clean_sequence(input.sequence.as_deref())?;
     let now = files::now_ms();
     store::mutate(folder, dek, |entries| {
+        store::free_trashed_name(entries, name);
         let at = match entries.iter().position(|entry| entry.item.name == name) {
             None => {
                 entries.push(Entry {

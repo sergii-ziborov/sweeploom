@@ -14,8 +14,23 @@ pub fn set_app_data_override(path: Option<PathBuf>) {
 
 use crate::Result;
 use crate::files;
-use crate::seal::PlainSeal;
+use crate::seal::{PlainSeal, SessionSeal};
 use crate::store::Dek;
+
+static DEFAULT_SEAL: std::sync::OnceLock<Box<dyn SessionSeal>> = std::sync::OnceLock::new();
+
+/// Register the seal this process writes and reads sessions with (DPAPI on Windows), so
+/// every reader that uses the default ([`Layout::load_session`], the pins writers) agrees
+/// with the GUI and CLI and never re-saves a session unsealed. The first call wins.
+pub fn set_default_seal(seal: Box<dyn SessionSeal>) {
+    let _ = DEFAULT_SEAL.set(seal);
+}
+
+/// The registered seal, or [`PlainSeal`] when none was registered.
+#[must_use]
+pub fn default_seal() -> &'static dyn SessionSeal {
+    DEFAULT_SEAL.get().map_or(&PlainSeal, AsRef::as_ref)
+}
 
 /// Paths for the folder pointer, the session key, and pending approvals.
 pub struct Layout {
@@ -62,20 +77,21 @@ impl Layout {
         files::replace(&self.root.join("vault-folder"), &bytes)
     }
 
-    /// Write the session with the default seal ([`PlainSeal`]) and the default idle limit
+    /// Write the session with the default seal ([`default_seal`]) and the default idle limit
     /// (30 minutes). GUI and CLI use [`save_session_with`](Self::save_session_with).
     pub fn save_session(&self, folder: &Path, dek: &Dek) -> Result<()> {
         self.save_session_with(
-            &PlainSeal,
+            default_seal(),
             folder,
             dek,
             Some(std::time::Duration::from_secs(30 * 60)),
         )
     }
 
-    /// The unlocked session, read with the default seal ([`PlainSeal`]), after the idle check.
+    /// The unlocked session, read with the default seal ([`default_seal`]), after the idle
+    /// check.
     pub fn load_session(&self) -> Result<Option<(PathBuf, Dek)>> {
-        self.load_session_with(&PlainSeal)
+        self.load_session_with(default_seal())
     }
 
     /// Directory of approval requests.

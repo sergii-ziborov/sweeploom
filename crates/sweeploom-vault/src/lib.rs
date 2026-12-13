@@ -48,7 +48,7 @@ pub use login::{
 pub use pins::{PinView, SyncBatch, format_report, list_pins, store_pin, sync_pins};
 pub use prf_sheet::{PrfOverride, bind_platform_prf, set_prf_override, unlock_platform_prf};
 pub use seal::{PlainSeal, SessionSeal};
-pub use session::{Layout, set_app_data_override};
+pub use session::{Layout, default_seal, set_app_data_override, set_default_seal};
 pub use session_v2::SessionInfo;
 pub use snap::{SyncReport, drain_outbox, enqueue, set_pin, sync_repo};
 pub use store::{

@@ -84,8 +84,13 @@ fn load(api: &dyn VaultApi) -> Done {
         (Some(Probe::NoFile), Some(dir)) => api.candidates(dir),
         _ => Vec::new(),
     };
+    let old = folder
+        .as_deref()
+        .filter(|_| probe == Some(Probe::Present))
+        .and_then(super::super::restore::old_format);
     Done::Loaded {
         probe: probe.unwrap_or(Probe::Present),
+        old,
         folder,
         session,
         pins: api.pins().unwrap_or_default(),

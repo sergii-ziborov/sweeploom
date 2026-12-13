@@ -38,17 +38,26 @@ pub(super) fn sync(name: Option<&String>) -> sweeploom_vault::Result<()> {
     Ok(())
 }
 
+/// Sync again each time the vault disk returns. The key is never kept between attaches:
+/// the session is read again each time, so Lock, the idle limit, the guard clearing the
+/// session and a key rotation all take effect here too.
 pub(super) fn watch() -> sweeploom_vault::Result<()> {
-    let (folder, dek) = open_session()?;
+    let (folder, _) = open_session()?;
     println!("watching {}", folder.display());
     let mut attached = false;
     loop {
         let ready = vault_file(&folder).is_file();
         if ready && !attached {
             println!("vault disk attached");
-            let batch = sync_pins(&folder, &dek, None)?;
-            for report in &batch.reports {
-                show(report);
+            match open_session() {
+                Ok((now_folder, dek)) if now_folder == folder => {
+                    let batch = sync_pins(&folder, &dek, None)?;
+                    for report in &batch.reports {
+                        show(report);
+                    }
+                }
+                Ok(_) => println!("the vault folder changed; waiting"),
+                Err(_) => println!("vault locked; waiting"),
             }
         } else if !ready && attached {
             println!("vault disk detached");
