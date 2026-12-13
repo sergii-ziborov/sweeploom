@@ -136,7 +136,7 @@ pub(super) fn draw(
         }
     }
     let scroll_to = follow(ui, view, selected, scroll_to);
-    let now = SystemTime::now();
+    let now = ctx.view_now();
     let body_h = (height - HEADER_H - 4.0).max(ROW_H * 2.0);
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;

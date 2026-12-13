@@ -8,11 +8,10 @@ use eframe::egui;
 use super::ctx::NetCtx;
 use super::node::{Cooked, NodeOpen, NodeRef};
 use super::node_facts;
-use super::node_link as link;
 use crate::watch::{AlertBrief, Query};
 /// Watch alerts about a node: an Other node takes the union over its members.
 fn alerts_of(ctx: &NetCtx<'_>, node: &NodeRef) -> Vec<AlertBrief> {
-    let Some(watch) = ctx.watch else {
+    let Some(watch) = ctx.alerts() else {
         return Vec::new();
     };
     let mut all = match node {
@@ -21,7 +20,7 @@ fn alerts_of(ctx: &NetCtx<'_>, node: &NodeRef) -> Vec<AlertBrief> {
         NodeRef::Dest { group } => watch.alerts_for(Query::Dest(group)),
         NodeRef::Link {
             app, service, dest, ..
-        } => link::alerts(watch, app, service, dest.as_deref()),
+        } => watch.link_alerts(app, service, dest.as_deref()),
         NodeRef::Other { col, members, .. } => members
             .iter()
             .flat_map(|name| {
@@ -53,6 +52,7 @@ pub(super) fn cooked(
     open: &NodeOpen,
     paused: bool,
 ) -> Arc<Cooked> {
+    let paused = net.local_pause(paused);
     let slot = egui::Id::new(("sweeploom-node-facts", open.serial));
     let key = (net.history.epoch, net.scope_hash, open.loopback);
     let hit = egui_ctx.data(|data| data.get_temp::<Cached>(slot));

@@ -10,15 +10,20 @@ use sweeploom_network::Firewall;
 mod act;
 mod actions;
 mod detail;
+mod detail_facts;
 #[cfg(any(test, debug_assertions))]
 pub(crate) mod fixtures;
+mod ghost;
 mod inputs;
 mod row;
 mod screen;
+mod screen_rows;
 mod stop_dialog;
 mod table;
 mod table_keys;
 
+#[cfg(debug_assertions)]
+pub(crate) use ghost::select_for_shot;
 pub(crate) use row::Filter;
 pub(crate) use row::Input;
 use row::{RowId, SortKey};
@@ -81,5 +86,7 @@ impl PortsState {
     }
 }
 
+#[cfg(test)]
+mod rewind_tests;
 #[cfg(test)]
 mod screen_tests;

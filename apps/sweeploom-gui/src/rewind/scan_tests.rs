@@ -19,6 +19,7 @@ const FILES: &[&str] = &[
     // R3a: D10, D11 (the Inspector's jobs and its rewound state).
     "inspect/disk.rs",
     "inspect/rewind_view.rs",
+    "netview/ports/inputs.rs",
 ];
 
 fn mentions(line: &str, field: &str) -> bool {

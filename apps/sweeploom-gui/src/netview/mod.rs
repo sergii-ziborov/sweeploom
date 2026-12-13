@@ -33,6 +33,7 @@ mod node_rows;
 mod node_showcase;
 mod node_text;
 mod ports;
+mod rewind_ghost;
 mod sankey_assemble;
 mod sankey_click;
 mod sankey_draw;
@@ -47,6 +48,7 @@ mod screen_flows;
 mod screen_map;
 mod service_names;
 mod toolbar;
+mod watch_at;
 
 #[cfg(test)]
 mod contract_tests;
@@ -77,6 +79,8 @@ mod node_render_tests;
 #[cfg(test)]
 mod node_tests;
 #[cfg(test)]
+mod rewind_net_tests;
+#[cfg(test)]
 mod sankey_hover_tests;
 #[cfg(test)]
 mod sankey_tests;
@@ -97,6 +101,8 @@ pub(crate) use node_showcase::Showcase;
 // The Watch contract (W.6) names `NodeRef`; nothing outside netview needs it yet.
 #[allow(unused_imports)]
 pub(crate) use node::{NodeOpen, NodeRef, NodeTab, node_open, show_node};
+#[cfg(debug_assertions)]
+pub(crate) use ports::select_for_shot as ports_select_for_shot;
 pub(crate) use ports::ui as ui_ports;
 #[cfg(debug_assertions)]
 pub(crate) use ports::{Filter as PortsFilter, fixtures::fake as fake_ports};

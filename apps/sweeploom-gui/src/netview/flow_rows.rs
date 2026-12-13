@@ -135,7 +135,8 @@ struct Cached {
 }
 
 /// Rows for `query`. Rebuilt when the epoch, scope, filter or sort changes. A
-/// paused view keeps the set it already has.
+/// paused view keeps the set it already has, except while the timeline shows
+/// a past moment: every moment is rebuilt.
 pub(crate) fn rows_for(
     ui: &egui::Ui,
     id: egui::Id,
@@ -143,6 +144,7 @@ pub(crate) fn rows_for(
     query: &Query,
     paused: bool,
 ) -> Arc<RowSet> {
+    let paused = ctx.local_pause(paused);
     let hit = ui.data(|data| data.get_temp::<Cached>(id));
     if let Some(hit) = hit {
         let fresh =

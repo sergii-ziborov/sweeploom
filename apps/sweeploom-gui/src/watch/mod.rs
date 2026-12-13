@@ -41,6 +41,7 @@ mod store;
 mod types;
 mod ui_act;
 mod ui_alerts;
+mod ui_alerts_at;
 mod ui_detail;
 mod ui_groups;
 mod ui_list;
@@ -61,6 +62,8 @@ pub(crate) mod demo;
 pub(crate) mod demo_agents;
 #[cfg(test)]
 mod fixtures;
+#[cfg(test)]
+mod rewind_ui_tests;
 #[cfg(test)]
 mod rules_tests;
 #[cfg(test)]

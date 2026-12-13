@@ -5,7 +5,6 @@ use super::flow_filter::term;
 use super::node_facts::NodeFacts;
 use super::node_rows::{Row, addresses, few, row};
 use super::node_text::{self, plural};
-use crate::watch::{AlertBrief, Watch};
 
 /// `node.exe -> HTTPS -> your-server.de`, or without the last hop.
 pub(super) fn title(app: &str, service: &str, dest: Option<&str>) -> String {
@@ -116,40 +115,4 @@ pub(super) fn filter(
         Some(dest) => format!("{who} {} {}", term(service), term(dest)),
         None => format!("{who} {}", term(service)),
     }
-}
-
-fn norm(name: &str) -> String {
-    let lower = name.to_lowercase();
-    lower.strip_suffix(".exe").unwrap_or(&lower).to_owned()
-}
-
-/// Watch alerts that touch the link: its app and, for a stage-2 band, its
-/// destination; for a stage-1 band, its service. Open alerts only.
-pub(super) fn alerts(
-    watch: &Watch,
-    app: &str,
-    service: &str,
-    dest: Option<&str>,
-) -> Vec<AlertBrief> {
-    let name = norm(app);
-    let mut found: Vec<&crate::watch::Alert> = watch
-        .alerts()
-        .iter()
-        .filter(|alert| !alert.state.is_dismissed() && norm(&alert.actor.name) == name)
-        .filter(|alert| match dest {
-            Some(dest) => alert.dest.as_deref() == Some(dest),
-            None => alert.service.as_deref() == Some(service),
-        })
-        .collect();
-    found.sort_by(|a, b| (b.severity.cmp(&a.severity)).then_with(|| b.last_seen.cmp(&a.last_seen)));
-    found
-        .into_iter()
-        .take(8)
-        .map(|alert| AlertBrief {
-            id: alert.id,
-            severity: alert.severity,
-            title: alert.title.clone(),
-            last_seen: alert.last_seen,
-        })
-        .collect()
 }
