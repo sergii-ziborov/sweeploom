@@ -1,9 +1,8 @@
 //! The encoded, tiered store.
 //!
 //! Frames are interned (`dict.rs`), delta-encoded into chunks (`tiers.rs`) and
-//! kept in two tiers: the newest `fast_span` as sampled, older ones merged to
-//! one frame per 5-s bucket (`merge.rs`). The window and the memory cap
-//! evict from the old end. Reading is in `tiered_read.rs`.
+//! kept as sampled in the fast tier or merged into five-second buckets in the slow tier.
+//! The window and the memory cap evict from the old end.
 
 use std::collections::VecDeque;
 use std::time::{Duration, SystemTime};
@@ -58,13 +57,10 @@ impl TieredStore {
 
     /// The key of a static id (for decoding).
     pub(crate) fn key_of(&self, sid: u32) -> ProcessKey {
-        self.dict.procs.get(sid).map_or(
-            ProcessKey {
-                pid: 0,
-                started_at_unix_ms: 0,
-            },
-            |entry| entry.key,
-        )
+        self.dict
+            .procs
+            .get(sid)
+            .map_or_else(|| ProcessKey::new(0, None), |entry| entry.key)
     }
 
     /// Chunks held: one keyframe each.
@@ -204,6 +200,34 @@ impl TieredStore {
             .map_or(0, |chunk| chunk.len() - chunk.skip.min(chunk.len()))
     }
 
+    fn fit_cap(&mut self, cap: usize) -> usize {
+        // Free the decoded state and compact the current buffers before dropping history.
+        for tier in [&mut self.slow, &mut self.fast] {
+            if let Some(chunk) = tier.back_mut() {
+                chunk.seal();
+            }
+        }
+        self.collect();
+        if self.bytes() <= cap {
+            return 0;
+        }
+        let mut removed = 0;
+        let target = cap / 10 * 9;
+        while self.keyframes() > 1 && self.bytes() > target {
+            removed += self.drop_oldest();
+            self.collect();
+        }
+        if self.bytes() > cap {
+            // Even one snapshot can be bigger than the cap. Drop it and all
+            // dictionary capacity rather than retaining an oversized buffer.
+            removed += self.drop_oldest();
+            let step = self.step_ns;
+            self.clear();
+            self.step_ns = step;
+        }
+        removed
+    }
+
     /// Free dictionary entries no stored frame uses.
     fn collect(&mut self) {
         let floor = (self.slow.iter().chain(&self.fast))
@@ -240,12 +264,13 @@ impl Store for TieredStore {
         let (hidden, mut dropped) = self.hide_before(newest.saturating_sub(dur_ns(config.window)));
         out.frames += hidden;
         if self.bytes() > config.cap_bytes {
-            let target = config.cap_bytes / 10 * 9;
-            while self.bytes() > target && self.keyframes() > 0 {
-                out.frames += self.drop_oldest();
-                self.collect();
+            let capped = self.fit_cap(config.cap_bytes);
+            out.frames += capped;
+            if capped > 0 {
+                out.cut_by_cap = self
+                    .oldest()
+                    .or_else(|| Some(crate::convert::time_of(newest)));
             }
-            out.cut_by_cap = self.oldest();
             dropped = false;
         }
         if dropped {

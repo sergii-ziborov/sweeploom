@@ -3977,6 +3977,7 @@ name = "sweeploom-rewind"
 version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
+ "miniz_oxide 0.8.9",
  "sweeploom-core",
  "sweeploom-process",
  "sweeploom-session",

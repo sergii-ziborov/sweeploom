@@ -171,7 +171,7 @@ fn background(
                     addr(20 + (i % 40) as u8, (i % 250) as u8, 443),
                     "edge.example.net",
                     3_000,
-                    (off + 700) as u64,
+                    u64::try_from(off.saturating_add(700)).unwrap_or(0),
                 ));
             }
             let look = Look {

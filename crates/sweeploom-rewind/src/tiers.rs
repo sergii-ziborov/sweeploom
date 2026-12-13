@@ -5,6 +5,7 @@
 //! tier or older than the window. They stay in the buffer, because the frames
 //! after them are deltas against them, until the whole chunk goes.
 
+use std::borrow::Cow;
 use std::mem::size_of;
 
 use sweeploom_core::ProcessKey;
@@ -15,6 +16,8 @@ use crate::varint::Reader;
 /// One keyframe and its deltas.
 pub(crate) struct Chunk {
     buf: Vec<u8>,
+    /// Uncompressed length when a sealed chunk is compressed.
+    inflated_len: Option<usize>,
     /// Unix ns of each frame.
     pub at: Vec<u64>,
     off: Vec<u32>,
@@ -31,6 +34,7 @@ impl Chunk {
     pub(crate) fn start(state: State, serial: u32) -> Self {
         let mut chunk = Self {
             buf: Vec::new(),
+            inflated_len: None,
             at: Vec::new(),
             off: Vec::new(),
             serial: Vec::new(),
@@ -60,11 +64,26 @@ impl Chunk {
 
     /// Stop taking frames and give back spare capacity.
     pub(crate) fn seal(&mut self) {
-        self.open = None;
+        if self.open.take().is_none() {
+            return;
+        }
+        let compressed = miniz_oxide::deflate::compress_to_vec(&self.buf, 1);
+        if compressed.len() < self.buf.len() {
+            self.inflated_len = Some(self.buf.len());
+            self.buf = compressed;
+        }
         self.buf.shrink_to_fit();
         self.at.shrink_to_fit();
         self.off.shrink_to_fit();
         self.serial.shrink_to_fit();
+    }
+
+    fn payload(&self) -> Option<Cow<'_, [u8]>> {
+        let Some(len) = self.inflated_len else {
+            return Some(Cow::Borrowed(&self.buf));
+        };
+        let bytes = miniz_oxide::inflate::decompress_to_vec_with_limit(&self.buf, len).ok()?;
+        (bytes.len() == len).then_some(Cow::Owned(bytes))
     }
 
     /// Frames stored, hidden ones included.
@@ -103,7 +122,10 @@ impl Chunk {
         visit: &mut dyn FnMut(usize, &State),
     ) -> bool {
         let mut state = State::default();
-        let mut r = Reader::new(&self.buf);
+        let Some(bytes) = self.payload() else {
+            return false;
+        };
+        let mut r = Reader::new(&bytes);
         for index in 0..=upto.min(self.len().saturating_sub(1)) {
             if !decode(&mut r, &mut state, key_of) {
                 return false;
@@ -130,10 +152,13 @@ impl Chunk {
 
     /// Headers of frames `from..=upto`, oldest first. Reads only the headers.
     pub(crate) fn heads(&self, from: usize, upto: usize) -> Vec<Head> {
+        let Some(bytes) = self.payload() else {
+            return Vec::new();
+        };
         let mut head = Head::default();
         let mut out = Vec::with_capacity(upto.saturating_sub(from) + 1);
         for index in 0..=upto.min(self.len().saturating_sub(1)) {
-            let mut r = Reader::at(&self.buf, self.off[index] as usize);
+            let mut r = Reader::at(&bytes, self.off[index] as usize);
             decode_head(&mut r, &mut head);
             if r.bad {
                 break;

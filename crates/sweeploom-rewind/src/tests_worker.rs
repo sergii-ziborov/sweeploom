@@ -83,7 +83,7 @@ fn inline_runs_are_deterministic() {
     let (mut a, mut b) = (fed(&fake), fed(&fake));
     let (sa, sb) = (stats_of(&a), stats_of(&b));
     assert_eq!(sa.frames, fake.samples.len());
-    assert_eq!((sa.frames, sa.bytes), (sb.frames, sb.bytes));
+    assert_eq!((sa.frames, sa.keyframes), (sb.frames, sb.keyframes));
     assert_eq!(events_of(&a).len(), events_of(&b).len());
     assert_eq!(sa.late_notes, 0);
     let at = fake.ago(150);

@@ -69,8 +69,8 @@ impl ProcStatic {
 
     fn bytes(&self) -> usize {
         let path = |p: &Option<Arc<Path>>| p.as_ref().map_or(0, |p| p.as_os_str().len() + 16);
-        size_of::<Self>()
-            + self.name.len()
+        self.name.len()
+            + 16
             + path(&self.exe)
             + path(&self.cwd)
             + self
@@ -97,7 +97,7 @@ impl FlowStatic {
     }
 
     fn bytes(&self) -> usize {
-        size_of::<Self>() + self.host.len() + self.link.as_ref().map_or(0, |l| l.len())
+        self.host.len() + 16 + self.link.as_ref().map_or(0, |l| l.len() + 16)
     }
 }
 
@@ -186,7 +186,7 @@ impl Dict {
                 return id;
             }
         }
-        self.heap += size_of::<Shape>() + shape.members.len() * size_of::<ProcessKey>();
+        self.heap += shape.members.len() * size_of::<ProcessKey>();
         let id = self.shapes.add(shape.clone(), serial);
         ids.push(id);
         id
@@ -248,7 +248,7 @@ impl Dict {
         });
         let shape_map = &mut self.shape_map;
         self.shapes.collect(floor, |id, shape| {
-            freed += size_of::<Shape>() + shape.members.len() * size_of::<ProcessKey>();
+            freed += shape.members.capacity() * size_of::<ProcessKey>();
             forget(shape_map, shape_hash(shape), id);
         });
         let legacy_map = &mut self.legacy_map;

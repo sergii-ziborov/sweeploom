@@ -61,7 +61,7 @@ fn control(app: &mut SweepLoomApp, ui: &mut egui::Ui, ctl: Ctl) -> bool {
 /// The bar toggle and Clear.
 fn bar(app: &mut SweepLoomApp, ui: &mut egui::Ui) -> bool {
     let mut show = app.prefs.rewind.show_bar;
-    let changed = widgets::check_label(ui, &mut show, "Show the timeline bar").changed();
+    let changed = ui.checkbox(&mut show, "Show the timeline bar").changed();
     app.prefs.rewind.show_bar = show;
     if widgets::button(ui, "Clear timeline", app.prefs.rewind.enabled).clicked() {
         crate::rewind::clear(app, ClearReason::User);

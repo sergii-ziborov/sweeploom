@@ -18,3 +18,4 @@ sweeploom-core = { workspace = true }
 sweeploom-process = { workspace = true }
 sweeploom-session = { workspace = true }
 crossbeam-channel = { workspace = true }
+miniz_oxide = "0.8.9"
