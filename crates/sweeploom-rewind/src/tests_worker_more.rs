@@ -27,16 +27,20 @@ fn a_process_tail_is_the_mean_peak_and_last_points_of_what_was_recorded() {
         .map(|p| (p.cpu_percent, p.rss_bytes))
         .collect();
     let tail = moment.procs.get(&key).expect("tail");
+    // The encoded store keeps CPU at 0.01 % and memory in KiB (spec 3.3).
+    let near = |a: f32, b: f32| (a - b).abs() <= 0.005 + 1e-4;
     let mean = values.iter().map(|v| f64::from(v.0)).sum::<f64>() / values.len() as f64;
-    assert!((f64::from(tail.avg_5m) - mean).abs() < 1e-3);
+    assert!((f64::from(tail.avg_5m) - mean).abs() < 0.006);
     assert_eq!(
         tail.peak_rss,
-        values.iter().map(|v| v.1).max().expect("peak")
+        values.iter().map(|v| v.1).max().expect("peak") / 1024 * 1024
     );
     assert_eq!(tail.samples as usize, values.len());
     let points: Vec<f32> = values.iter().map(|v| v.0).collect();
-    assert_eq!(tail.spark, points[points.len() - crate::TAIL_SPARK..]);
-    assert_eq!(tail.cpu_now, *points.last().expect("point"));
+    let want = &points[points.len() - crate::TAIL_SPARK..];
+    assert_eq!(tail.spark.len(), want.len());
+    assert!(tail.spark.iter().zip(want).all(|(a, b)| near(*a, *b)));
+    assert!(near(tail.cpu_now, *points.last().expect("point")));
     assert_eq!(moment.procs.len(), moment.snapshot.processes.len());
 }
 
