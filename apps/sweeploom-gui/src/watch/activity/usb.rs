@@ -161,7 +161,10 @@ impl Usb {
         if self.seen.contains_key(&key) {
             return Step::Done(None);
         }
+        // A script's exe is its host (wscript, python): catalog-signed system files read as
+        // unsigned, so the host is never checked (A.8).
         let signature = match (&proc.exe_c, &proc.exe) {
+            _ if wait.script => Some(Signature::Unknown),
             (Some(canon), Some(real)) => {
                 drives.want_sig(canon, real);
                 drives.signature(canon)

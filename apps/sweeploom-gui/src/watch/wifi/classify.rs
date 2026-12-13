@@ -48,7 +48,11 @@ fn within(at: Option<SystemTime>, now: SystemTime, span: Duration) -> bool {
 impl Classifier {
     /// The cause of a settled disconnect, first match wins.
     pub(super) fn cause(&self, gone: &Gone) -> Cause {
-        let local_code = gone.os_code.is_some_and(|c| LOCAL_CODES.contains(&c));
+        // The log's small codes (5: a policy turned auto connect off) are in their own space
+        // and all mean this computer; the text is localized, so it is only a fallback.
+        let local_code = (gone.os_code.iter().chain(&gone.log_code))
+            .any(|c| LOCAL_CODES.contains(c))
+            || gone.log_code.is_some_and(|c| (1..0x1_0000).contains(&c));
         let policy = (gone.os_text.as_deref()).is_some_and(|t| t.to_lowercase().contains("policy"));
         let linux = matches!(
             self.backend,
@@ -222,6 +226,9 @@ impl Classifier {
             gone.by_ap = gone.by_ap.or(by_ap);
             gone.reason = gone.reason.or(reason);
             gone.os_code = gone.os_code.or(os_code);
+            if os_text.is_some() {
+                gone.log_code = gone.log_code.or(os_code);
+            }
             gone.os_text = gone.os_text.take().or(os_text);
             return;
         }
@@ -232,9 +239,12 @@ impl Classifier {
             .collect();
         let own_frame =
             (self.frames.iter()).any(|(t, sa, _)| within(Some(*t), at, SETTLE) && sa.0 == [0; 6]);
+        // Windows tells the quality on connect and then only when it changes: its last
+        // reading holds until the next one. Elsewhere readings stream, so an old one is stale.
+        let windows = matches!(self.backend, Some(Backend::WindowsWlan));
         let signal = self
             .signal
-            .filter(|(t, _)| within(Some(*t), at, SIGNAL_AGE))
+            .filter(|(t, _)| windows || within(Some(*t), at, SIGNAL_AGE))
             .map(|(_, q)| q);
         self.pending.push(Gone {
             at,
@@ -244,6 +254,7 @@ impl Classifier {
             by_ap,
             reason: reason.or_else(|| mine.iter().find_map(|(_, _, r)| *r)),
             os_code,
+            log_code: os_code.filter(|_| os_text.is_some()),
             os_text,
             windows_first: within(self.disconnecting.take(), at, BEFORE),
             sa_own: own_frame,

@@ -106,6 +106,8 @@ pub(super) struct Drives {
     known: HashMap<String, Known>,
     sigs: HashMap<String, Signature>,
     want_roots: Vec<(String, PathBuf)>,
+    /// The real path of every root ever asked for, to ask again when its facts go stale.
+    paths: HashMap<String, PathBuf>,
     want_sigs: Vec<(String, PathBuf)>,
     sig_times: Vec<SystemTime>,
     mask: Option<u32>,
@@ -125,6 +127,7 @@ impl Drives {
             known: HashMap::new(),
             sigs: HashMap::new(),
             want_roots: Vec::new(),
+            paths: HashMap::new(),
             want_sigs: Vec::new(),
             sig_times: Vec::new(),
             mask: None,
@@ -153,7 +156,17 @@ impl Drives {
         if windows && real_root.len() == 2 {
             path = PathBuf::from(format!("{real_root}\\"));
         }
-        self.want_roots.push((canon, path));
+        self.paths.insert(canon.clone(), path);
+        self.ask_again(&canon);
+    }
+
+    /// Queue a root already asked for once, unless it is queued.
+    fn ask_again(&mut self, canon: &str) {
+        if let Some(path) = self.paths.get(canon)
+            && !self.want_roots.iter().any(|(c, _)| c == canon)
+        {
+            self.want_roots.push((canon.to_owned(), path.clone()));
+        }
     }
 
     /// Ask for the signature of an exe, once.
@@ -180,7 +193,17 @@ impl Drives {
     pub(super) fn tick(&mut self, now: SystemTime) -> bool {
         let before = self.removable();
         self.check_mask(now);
-        self.known.retain(|_, known| !old(now, known.at, TTL));
+        // Stale facts stay until the new answer, so a stick never drops out between the two.
+        let stale: Vec<String> = (self.known.iter_mut())
+            .filter(|(_, known)| old(now, known.at, TTL))
+            .map(|(root, known)| {
+                known.at = now;
+                root.clone()
+            })
+            .collect();
+        for root in stale {
+            self.ask_again(&root);
+        }
         if let Some(reply) = self.poll() {
             for (root, known) in reply.roots {
                 self.known.insert(root, Known { at: now, ..known });
@@ -205,7 +228,11 @@ impl Drives {
         if let Some(before) = self.mask.replace(mask)
             && before != mask
         {
-            self.known.clear();
+            // Letters moved: what a root is may have changed, so ask about each one again.
+            let roots: Vec<String> = self.known.drain().map(|(root, _)| root).collect();
+            for root in roots {
+                self.ask_again(&root);
+            }
             for bit in 0..26_u8 {
                 if mask & (1 << bit) != 0 && before & (1 << bit) == 0 {
                     self.arrived
@@ -267,25 +294,6 @@ impl Drives {
     }
 }
 
-/// The batch body (drive thread).
-fn run(probe: &dyn Probe, roots: &[(String, PathBuf)], sigs: &[(String, PathBuf)]) -> Reply {
-    let mut reply = Reply::default();
-    for (canon, real) in roots {
-        let own = probe.classify(real).ok();
-        let kind = match probe.devices(real) {
-            Ok(true) => DriveKind::Removable,
-            _ => own.as_ref().map_or(DriveKind::Unknown, |facts| facts.kind),
-        };
-        let known = Known {
-            kind,
-            volume: own.as_ref().map(|facts| facts.volume.clone()),
-            bus: own.as_ref().and_then(|facts| facts.bus),
-            at: SystemTime::UNIX_EPOCH,
-        };
-        reply.roots.push((canon.clone(), known));
-    }
-    for (canon, real) in sigs {
-        reply.sigs.push((canon.clone(), probe.signature(real)));
-    }
-    reply
-}
+#[path = "drives_run.rs"]
+mod batch;
+use batch::run;

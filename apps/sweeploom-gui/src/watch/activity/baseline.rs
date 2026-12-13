@@ -1,6 +1,7 @@
 //! Baselines of one app's rates (A.3 of the spec): a log space, six 4-hour buckets of local time
-//! plus one for the whole day, a winsorized running mean and variance, and a drift cap so a slow
-//! ramp cannot teach the baseline a new normal within a day.
+//! plus one for the whole day, a winsorized running mean and variance, and a drift cap on both so
+//! a slow ramp cannot teach the baseline a new normal within a day: the mean rises by at most
+//! ln 2 a day and the spread at most doubles (never past [`MAX_SD`] by growth).
 
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -19,11 +20,13 @@ pub(super) const READY_SLOT: u32 = 60;
 pub(super) const READY_ALL: u32 = 120;
 /// The smallest standard deviation, in log space.
 pub(super) const MIN_SD: f32 = 0.25;
+/// The spread a bucket may grow to by learning, in log space; a wider one learned elsewhere stays.
+pub(super) const MAX_SD: f32 = 1.0;
 const DAY_MS: u64 = 24 * 3600 * 1000;
 
-/// One bucket: count, mean, variance, and the mean at the start of the current day.
+/// One bucket: count, mean, variance, and the mean and variance at the start of the current day.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(from = "(u32, f32, f32, f32, u64)", into = "(u32, f32, f32, f32, u64)")]
+#[serde(from = "Raw", into = "(u32, f32, f32, f32, u64, f32)")]
 pub(super) struct Bucket {
     /// Points learned.
     pub n: u32,
@@ -35,10 +38,24 @@ pub(super) struct Bucket {
     pub day_mu: f32,
     /// When the current day started, unix ms.
     pub day_ms: u64,
+    /// `var` when the current day started.
+    pub day_var: f32,
 }
 
-impl From<(u32, f32, f32, f32, u64)> for Bucket {
-    fn from((n, mu, var, day_mu, day_ms): (u32, f32, f32, f32, u64)) -> Self {
+/// A bucket on disk: older files have no `day_var`, which then starts at `var`.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Raw {
+    Now(u32, f32, f32, f32, u64, f32),
+    Old(u32, f32, f32, f32, u64),
+}
+
+impl From<Raw> for Bucket {
+    fn from(raw: Raw) -> Self {
+        let (n, mu, var, day_mu, day_ms, day_var) = match raw {
+            Raw::Now(n, mu, var, day_mu, day_ms, day_var) => (n, mu, var, day_mu, day_ms, day_var),
+            Raw::Old(n, mu, var, day_mu, day_ms) => (n, mu, var, day_mu, day_ms, var),
+        };
         let ok = |v: f32| if v.is_finite() { v } else { 0.0 };
         Self {
             n,
@@ -46,13 +63,14 @@ impl From<(u32, f32, f32, f32, u64)> for Bucket {
             var: ok(var).max(0.0),
             day_mu: ok(day_mu),
             day_ms,
+            day_var: ok(day_var).max(0.0),
         }
     }
 }
 
-impl From<Bucket> for (u32, f32, f32, f32, u64) {
+impl From<Bucket> for (u32, f32, f32, f32, u64, f32) {
     fn from(b: Bucket) -> Self {
-        (b.n, b.mu, b.var, b.day_mu, b.day_ms)
+        (b.n, b.mu, b.var, b.day_mu, b.day_ms, b.day_var)
     }
 }
 
@@ -71,11 +89,13 @@ impl Bucket {
                 var: 0.0,
                 day_mu: y,
                 day_ms: now_ms,
+                day_var: 0.0,
             };
             return;
         }
         if now_ms.saturating_sub(self.day_ms) >= DAY_MS {
             self.day_mu = self.mu;
+            self.day_var = self.var;
             self.day_ms = now_ms;
         }
         self.n = self.n.saturating_add(1);
@@ -88,9 +108,14 @@ impl Bucket {
         if self.n <= READY_SLOT {
             // Still a running mean: the cap starts once the bucket can judge.
             self.day_mu = self.mu;
+            self.day_var = self.var;
             self.day_ms = now_ms;
         }
         self.mu = self.mu.min(self.day_mu + std::f32::consts::LN_2);
+        // Points held at the winsor edge add 9 var each, so without a cap the spread, and with
+        // it the spike line, would race upward under a ramp the mean cap already stopped.
+        let grown = (4.0 * self.day_var).min(self.day_var.max(MAX_SD * MAX_SD));
+        self.var = self.var.min(grown.max(MIN_SD * MIN_SD));
     }
 }
 

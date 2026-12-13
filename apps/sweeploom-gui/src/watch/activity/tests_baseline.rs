@@ -90,12 +90,38 @@ fn the_drift_cap_limits_a_slow_ramp_to_ln2_a_day() {
 }
 
 #[test]
+fn a_ramp_held_just_under_the_line_cannot_widen_the_spread() {
+    let mut bucket = Bucket::default();
+    for n in 0..2100_u64 {
+        bucket.update(if n % 2 == 0 { 0.9 } else { 1.1 }, n * MIN / 20);
+    }
+    let start = (bucket.mu, bucket.sd());
+    let typical = x_of(start.0, 1.0);
+    // Every point sits at the winsor edge: 2000 points of 30 s, all within the first day.
+    for n in 0..2000_u64 {
+        let y = bucket.mu + 3.0 * bucket.sd();
+        bucket.update(y, 2100 * MIN / 20 + n * MIN / 2);
+    }
+    assert!(bucket.sd() <= 2.0 * start.1 + 1e-4, "sd {}", bucket.sd());
+    let line = x_of(bucket.mu + 4.0 * bucket.sd(), 1.0);
+    assert!(line < 25.0 * typical, "line {line} typical {typical}");
+}
+
+#[test]
 fn bad_numbers_on_disk_are_cleaned_and_the_cap_keeps_the_newest() {
-    let b = Bucket::from((3, f32::NAN, -1.0, f32::INFINITY, 7));
+    let b: Bucket = serde_json::from_str("[3, 1.0, -1.0, 2.0, 7]").unwrap();
     assert_eq!(
-        (b.n, b.mu, b.var, b.day_mu, b.day_ms),
-        (3, 0.0, 0.0, 0.0, 7)
+        (b.n, b.var, b.day_mu, b.day_ms, b.day_var),
+        (3, 0.0, 2.0, 7, 0.0),
+        "an older file without day_var still loads"
     );
+    let b = Bucket::from(Raw::Now(3, f32::NAN, -1.0, f32::INFINITY, 7, f32::NAN));
+    assert_eq!(
+        (b.n, b.mu, b.var, b.day_mu, b.day_ms, b.day_var),
+        (3, 0.0, 0.0, 0.0, 7, 0.0)
+    );
+    let text = serde_json::to_string(&b).unwrap();
+    assert_eq!(serde_json::from_str::<Bucket>(&text).unwrap(), b);
     let mut bases = Bases::default();
     for n in 0..10_u64 {
         bases.get_mut(&format!("app{n}"), Metric::Write, n);

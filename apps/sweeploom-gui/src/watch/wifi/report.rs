@@ -71,20 +71,29 @@ fn title(f: &Fired, ssid: &str) -> String {
             f.link.iface
         ),
         Shape::Drops => format!("Wi-Fi '{ssid}' dropped {n} times in {m} min with a good signal"),
-        Shape::Twin => match f.security {
-            Some((before, after)) if before != after => format!(
-                "After a forced disconnect this computer joined '{ssid}' with weaker security ({} to {})",
+        // Windows cannot tell a driver fault from a forced drop, so it never claims "forced".
+        Shape::Twin => match (f.security, twin_cut()) {
+            (Some((before, after)), cut) if before != after => format!(
+                "After {cut} this computer joined '{ssid}' with weaker security ({} to {})",
                 security_text(before),
                 security_text(after)
             ),
-            Some(_) => format!(
-                "After a forced disconnect this computer joined '{ssid}' with weaker security (frame protection Required to Off)"
+            (Some(_), cut) => format!(
+                "After {cut} this computer joined '{ssid}' with weaker security (frame protection Required to Off)"
             ),
-            None => format!(
-                "After a forced disconnect this computer joined '{ssid}' through an access point it never used before"
+            (None, cut) => format!(
+                "After {cut} this computer joined '{ssid}' through an access point it never used before"
             ),
         },
         Shape::NoPmf => format!("'{ssid}' does not use management frame protection (802.11w)"),
+    }
+}
+
+const fn twin_cut() -> &'static str {
+    if cfg!(windows) {
+        "an unexplained disconnect"
+    } else {
+        "a forced disconnect"
     }
 }
 

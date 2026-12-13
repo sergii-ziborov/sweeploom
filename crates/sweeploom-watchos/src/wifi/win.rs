@@ -158,7 +158,7 @@ fn spawn_query(
         .name("sweeploom-wifi-q".to_owned())
         .spawn(move || {
             for (guid, name) in rx {
-                if let Some(event) = win_query::connected(&client, &guid, name) {
+                for event in win_query::connected(&client, &guid, name) {
                     emit(event);
                 }
             }
@@ -192,8 +192,19 @@ pub(super) fn start(_opts: Options, sink: Sink) -> io::Result<Handle> {
         })
     };
     let sources = w::WLAN_NOTIFICATION_SOURCE_ACM | w::WLAN_NOTIFICATION_SOURCE_MSM;
+    // The query thread first: once notifications are registered, a failure must undo them.
+    let thread = match spawn_query(client.clone(), rx) {
+        Ok(thread) => thread,
+        Err(e) => {
+            *shared() = None;
+            return Err(e);
+        }
+    };
     if let Err(e) = register(&client, sources) {
+        // Both senders gone (the state's and ours), so the query thread ends.
         *shared() = None;
+        drop(tx);
+        let _ = thread.join();
         return Err(e);
     }
     stamp(Event::Status(if ifaces.is_empty() {
@@ -212,7 +223,6 @@ pub(super) fn start(_opts: Options, sink: Sink) -> io::Result<Handle> {
         }
     }
     drop(tx);
-    let thread = spawn_query(client.clone(), rx)?;
     Ok(Handle::new(move || {
         drop(log);
         let _ = register(&client, w::WLAN_NOTIFICATION_SOURCE_NONE);

@@ -91,6 +91,9 @@ pub(crate) struct RawWlan {
 struct Link {
     told: bool,
     bssid: Option<Mac>,
+    /// Known to be down: a drop was told, and no `connected` came since. A teardown of a
+    /// failed attempt then is no new drop. Unknown at start counts as up.
+    down: bool,
 }
 
 /// Maps notifications to events, one link state per interface.
@@ -106,14 +109,21 @@ impl Mapper {
         let link = self.links.entry(iface.clone()).or_default();
         let bssid = raw.bssid.map(Mac).filter(|m| m.0 != [0; 6]);
         match (raw.source, raw.code) {
-            (SOURCE_MSM, msm::ASSOCIATED | msm::CONNECTED) => {
+            (SOURCE_MSM, msm::ASSOCIATED) => {
                 link.bssid = bssid.or(link.bssid);
+                Vec::new()
+            }
+            (SOURCE_MSM, msm::CONNECTED) => {
+                // Up again, also after an MSM-only reconnect that ACM never reported.
+                link.bssid = bssid.or(link.bssid);
+                (link.told, link.down) = (false, false);
                 Vec::new()
             }
             (SOURCE_ACM, acm::CONNECTION_COMPLETE) if raw.reason == reason::SUCCESS => {
                 *link = Link {
                     told: false,
                     bssid: link.bssid,
+                    down: false,
                 };
                 vec![Event::Connected {
                     iface,
@@ -125,10 +135,10 @@ impl Mapper {
             }
             (SOURCE_ACM, acm::DISCONNECTING) => vec![Event::Disconnecting { iface }],
             (SOURCE_MSM, msm::DISASSOCIATING | msm::DISCONNECTED) => {
-                if link.told {
+                if link.told || link.down {
                     return Vec::new();
                 }
-                link.told = true;
+                (link.told, link.down) = (true, true);
                 let gone = Event::Disconnected {
                     iface,
                     bssid: bssid.or(link.bssid),
@@ -141,7 +151,8 @@ impl Mapper {
             }
             (SOURCE_ACM, acm::DISCONNECTED) => {
                 let was = std::mem::take(link);
-                if was.told {
+                link.down = true;
+                if was.told || was.down {
                     return Vec::new();
                 }
                 vec![Event::Disconnected {

@@ -1,5 +1,4 @@
-//! Activity spikes, early warning and removable drives (Watch 2). Frozen contract (W2-0); package
-//! W2 filled in the bodies.
+//! Activity spikes, early warning and removable drives (Watch 2; contract W2-0, bodies W2).
 //!
 //! Points are built only from `Full` and `WatchOnly` samples, and the per-sample work does no
 //! file-system calls: drive facts and signatures come from their own thread, and the state file
@@ -113,10 +112,7 @@ pub(crate) struct Activity {
     offset: fn(SystemTime) -> i64,
     actors: HashMap<ProcessKey, String>,
     last_now: SystemTime,
-}
-
-const fn utc(_: SystemTime) -> i64 {
-    0
+    cadence: f32,
 }
 
 impl Activity {
@@ -146,10 +142,11 @@ impl Activity {
             offset: if real {
                 sweeploom_network::local_utc_offset_secs
             } else {
-                utc
+                |_| 0
             },
             actors: HashMap::new(),
             last_now: SystemTime::UNIX_EPOCH,
+            cadence: 0.0,
         };
         if let Some(path) = activity.saver.path().map(Path::to_path_buf) {
             let (file, note) = store::load(&path);
@@ -164,14 +161,6 @@ impl Activity {
     pub(crate) fn on_sample(&mut self, view: &SampleView<'_>) -> Vec<Finding> {
         self.facts.retain(|id, _| view.book.get(*id).is_some());
         self.charts.retain(|id, _| view.book.get(*id).is_some());
-        if view.info.kind == SampleKind::Background {
-            self.acc.break_point();
-            return Vec::new();
-        }
-        self.last_now = view.now;
-        self.actors = (view.procs.list.iter())
-            .map(|p| (p.key, p.actor_key.clone()))
-            .collect();
         let argv: HashMap<ProcessKey, &[String]> = (view.snapshot.processes.iter())
             .map(|p| (p.key, p.command.as_slice()))
             .collect();
@@ -181,12 +170,23 @@ impl Activity {
             places: view.places,
             argv: &argv,
         };
+        // First sightings run in the tray too; a gap is long against the slower of two cadences.
         let mut out = self.usb.sample(&look, &mut self.drives);
         if view.off.contains("app.usb_exec") {
             out.clear();
         }
+        let cadence = view.info.cadence.as_secs_f32();
+        let nominal = cadence.max(self.cadence).max(1.0);
+        self.cadence = cadence;
+        if view.info.kind == SampleKind::Background {
+            self.acc.break_point();
+            return out;
+        }
+        self.last_now = view.now;
+        self.actors = (view.procs.list.iter())
+            .map(|p| (p.key, p.actor_key.clone()))
+            .collect();
         let inputs = acc::inputs(view, &mut self.net);
-        let nominal = view.info.cadence.as_secs_f32().max(1.0);
         if view.gap > 3.0 * nominal {
             self.acc.break_point();
             return out;

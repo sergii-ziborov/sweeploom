@@ -1,5 +1,4 @@
-//! The shapes of `net.wifi_deauth` (B.4 of the spec): `unprot`, `frames`, `monitor`, `drops`,
-//! `twin` and `nopmf`. Pure: the classifier's output in, what fired out.
+//! `net.wifi_deauth` shapes (B.4): unprot, frames, monitor, drops, twin, nopmf. Pure.
 
 use std::time::{Duration, SystemTime};
 
@@ -158,15 +157,18 @@ impl Judge {
         if self.history.len() > 10 {
             self.history.remove(0);
         }
-        self.now.up = false;
+        // A drop is judged after it settles; by then the link may already be back. Its
+        // reports must keep refining that link, and it is no "before" for a twin.
+        let back = self.now.up && self.now.since.is_some_and(|since| since > gone.at);
+        self.now.up &= back;
         if !matches!(cause, Cause::ApFrames | Cause::Unexplained) {
             return None;
         }
-        self.forced = Some((gone.at, self.now.clone()));
-        let (count, span) = (
-            usize::from(limits.drops.0.max(1)),
-            Duration::from_secs(u64::from(limits.drops.1.max(1)) * 60),
-        );
+        if !back {
+            self.forced = Some((gone.at, self.now.clone()));
+        }
+        let count = usize::from(limits.drops.0.max(1));
+        let span = Duration::from_secs(u64::from(limits.drops.1.max(1)) * 60);
         if cause == Cause::Unexplained {
             self.drops.push(gone.at);
             keep_since(&mut self.drops, |x| *x, gone.at, span);
@@ -232,6 +234,10 @@ impl Judge {
             .map_or_else(|| iface.as_bytes().to_vec(), |s| s.0.clone());
         let hashed = if ssid.is_some() { bssid } else { None };
         let ms = crate::watch::memory::ms(at);
+        // One link, one verdict: of Windows' three reports of a join (ACM, the RSN element, the
+        // log's words) the first known security counts; a later, coarser one is no downgrade.
+        let settled = refine && self.now.security.is_some();
+        let security = if settled { Security::Unknown } else { security };
         let join = self.nets(|nets| {
             let join = nets.join(&key, hashed, security, pmf, ms);
             if refine {

@@ -152,7 +152,9 @@ pub(super) fn judge(track: &mut Track, ask: &Ask<'_>) -> (Option<Hit>, bool) {
     let was = std::mem::replace(&mut track.over, over);
     let climbed = std::mem::replace(&mut track.climb, false);
     if over {
-        let fast = ask.x >= (4.0 * r * typical).max(line);
+        // One point is enough only far past the line: for an app whose usual rate is about
+        // zero, `4 R typical` is about zero too, and every point over the line would count.
+        let fast = ask.x >= (4.0 * r * typical).max(4.0 * line);
         if was || fast {
             let z = (y_of(ask.x, ask.s) - base.mu) / base.sd();
             let hit = Hit::Spike {

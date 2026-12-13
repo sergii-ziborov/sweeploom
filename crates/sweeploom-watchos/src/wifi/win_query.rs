@@ -7,7 +7,7 @@ use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::NetworkManagement::WiFi as w;
 use windows_sys::core::GUID;
 
-use super::{Event, Mac, Pmf, Security, Ssid, ieee};
+use super::{Event, Mac, Pmf, Security, Ssid, Status, ieee};
 
 /// A wlanapi error code as a result.
 pub(super) fn result(err: u32) -> io::Result<()> {
@@ -87,7 +87,9 @@ impl Client {
     }
 
     /// The current connection: name, access point, security and whether it is encrypted.
-    fn current(&self, guid: &GUID) -> Option<(w::DOT11_SSID, [u8; 6], i32, bool)> {
+    /// The current connection: name, access point, algorithm, encrypted and signal quality, or
+    /// the wlanapi error code.
+    fn current(&self, guid: &GUID) -> Result<(w::DOT11_SSID, [u8; 6], i32, bool, u32), u32> {
         let (mut size, mut data, mut kind) = (0u32, std::ptr::null_mut(), 0);
         let op = w::wlan_intf_opcode_current_connection;
         // SAFETY: all out pointers are valid locals; the result is freed below.
@@ -110,7 +112,7 @@ impl Client {
                 // SAFETY: `data` came from wlanapi and is freed once.
                 unsafe { w::WlanFreeMemory(data) };
             }
-            return None;
+            return Err(if err == 0 { 13 } else { err });
         }
         // SAFETY: for this opcode wlanapi returns WLAN_CONNECTION_ATTRIBUTES (size checked).
         let out = unsafe {
@@ -122,11 +124,12 @@ impl Client {
                 assoc.dot11Bssid,
                 sec.dot11AuthAlgorithm,
                 sec.bSecurityEnabled != 0,
+                assoc.wlanSignalQuality,
             )
         };
         // SAFETY: `data` came from wlanapi and is freed once.
         unsafe { w::WlanFreeMemory(data) };
-        Some(out)
+        Ok(out)
     }
 
     /// The information elements of one access point from the cached BSS list.
@@ -207,18 +210,33 @@ pub(super) fn merge(auth: Security, ies: Option<&[u8]>) -> (Security, Pmf) {
     }
 }
 
-/// The full Connected event of a link that just came up.
-pub(super) fn connected(client: &Client, guid: &GUID, iface: String) -> Option<Event> {
-    let (ssid, bssid, auth, secure) = client.current(guid)?;
+/// The full Connected event of a link that just came up, then its signal quality: Windows tells
+/// the quality only when it changes, so a stable link would otherwise have none. With location
+/// access off (24H2 and later) the query is denied: then once the status that names are hidden.
+pub(super) fn connected(client: &Client, guid: &GUID, iface: String) -> Vec<Event> {
+    static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let (ssid, bssid, auth, secure, quality) = match client.current(guid) {
+        Ok(found) => found,
+        Err(5) if !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) => {
+            let why = "Windows location access for desktop apps is off";
+            return vec![Event::Status(Status::NamesHidden(why))];
+        }
+        Err(_) => return Vec::new(),
+    };
     let ies = client.ies(guid, &ssid, bssid, secure);
     let (security, pmf) = merge(security_of(auth, secure), ies.as_deref());
-    Some(Event::Connected {
+    let signal = Event::Signal {
+        iface: iface.clone(),
+        quality: u8::try_from(quality.min(100)).unwrap_or(100),
+    };
+    let up = Event::Connected {
         iface,
         ssid: ssid_of(&ssid).map(Ssid),
         bssid: Some(Mac(bssid)).filter(|m| m.0 != [0; 6]),
         security,
         pmf,
-    })
+    };
+    vec![up, signal]
 }
 
 #[cfg(test)]

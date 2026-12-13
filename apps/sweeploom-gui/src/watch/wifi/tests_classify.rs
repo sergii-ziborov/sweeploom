@@ -179,9 +179,10 @@ fn weak_signal_counts_except_on_linux_and_the_log_copy_merges() {
     ];
     assert_eq!(
         causes(&old, Some(Backend::WindowsWlan)),
-        [Cause::Unexplained],
-        "a stale reading"
+        [Cause::WeakSignal],
+        "Windows tells the quality only when it changes: the last reading holds"
     );
+    assert_eq!(causes(&old, None), [Cause::Unexplained], "a stale reading");
     let linux = [
         at(
             0,
@@ -270,4 +271,23 @@ fn a_muted_rule_says_nothing_and_off_stops_the_source() {
     wifi.set_enabled(false, None, Default::default());
     assert!(!wifi.is_enabled());
     assert!(wifi.poll(base(), &HashSet::new()).is_empty());
+}
+
+#[test]
+fn a_policy_code_in_the_log_is_local_even_after_the_driver_spoke_first() {
+    let win = Some(Backend::WindowsWlan);
+    let log = Event::Disconnected {
+        iface: IFACE.to_owned(),
+        bssid: None,
+        by_ap: None,
+        reason: None,
+        os_code: Some(5),
+        os_text: Some("Die Richtlinie hat die automatische Verbindung deaktiviert".to_owned()),
+    };
+    let events = [at(0, gone(Some(229_387), None, None)), at(1, log)];
+    assert_eq!(causes(&events, win), [Cause::Local]);
+    assert_eq!(
+        causes(&[at(0, gone(Some(229_387), None, None))], win),
+        [Cause::Unexplained]
+    );
 }

@@ -19,6 +19,8 @@ pub(super) struct Gone {
     pub reason: Option<u16>,
     pub os_code: Option<u32>,
     pub os_text: Option<String>,
+    /// The event log's own reason code (8003), kept apart: `os_code` keeps the first code seen.
+    pub log_code: Option<u32>,
     /// Windows said `disconnecting` first.
     pub windows_first: bool,
     /// A frame from this computer ended it.

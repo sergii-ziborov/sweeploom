@@ -176,6 +176,19 @@ fn an_acm_only_disconnect_still_counts_and_roam_signal_radio_map() {
     );
 }
 
+#[test]
+fn a_failed_attempt_after_a_drop_is_no_new_drop_and_an_msm_reconnect_rearms() {
+    let mut mapper = Mapper::default();
+    connect(&mut mapper);
+    assert_eq!(mapper.map(&raw(SOURCE_MSM, msm::DISCONNECTED)).len(), 1);
+    assert!(mapper.map(&raw(SOURCE_ACM, acm::DISCONNECTED)).is_empty());
+    assert!(
+        mapper.map(&raw(SOURCE_MSM, msm::DISASSOCIATING)).is_empty(),
+        "the teardown of a failed attempt"
+    );
+    mapper.map(&raw(SOURCE_MSM, msm::CONNECTED));
+    assert_eq!(mapper.map(&raw(SOURCE_MSM, msm::DISCONNECTED)).len(), 1);
+}
 #[cfg(windows)]
 #[test]
 fn the_numbers_are_those_of_windows_sys() {

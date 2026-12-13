@@ -16,11 +16,11 @@ pub(crate) const fn signature_of(code: i32) -> Signature {
         f::TRUST_E_NOSIGNATURE | f::TRUST_E_SUBJECT_FORM_UNKNOWN | f::TRUST_E_PROVIDER_UNKNOWN => {
             Signature::Unsigned
         }
-        f::TRUST_E_BAD_DIGEST
-        | f::TRUST_E_EXPLICIT_DISTRUST
-        | f::TRUST_E_SUBJECT_NOT_TRUSTED
-        | f::CERT_E_UNTRUSTEDROOT
-        | f::CERT_E_EXPIRED => Signature::Invalid,
+        // Tampered or distrusted on purpose. An expired certificate or a root this PC does not
+        // trust is common on honest software and says nothing about tampering: Unknown.
+        f::TRUST_E_BAD_DIGEST | f::TRUST_E_EXPLICIT_DISTRUST | f::TRUST_E_SUBJECT_NOT_TRUSTED => {
+            Signature::Invalid
+        }
         _ => Signature::Unknown,
     }
 }
@@ -68,6 +68,7 @@ mod tests {
         assert_eq!(signature_of(f::TRUST_E_NOSIGNATURE), Signature::Unsigned);
         assert_eq!(signature_of(f::TRUST_E_BAD_DIGEST), Signature::Invalid);
         assert_eq!(signature_of(f::CERT_E_CHAINING), Signature::Unknown);
+        assert_eq!(signature_of(f::CERT_E_EXPIRED), Signature::Unknown);
         let dir = std::env::temp_dir().join(format!("sl-sign-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         let plain = dir.join("plain.exe");

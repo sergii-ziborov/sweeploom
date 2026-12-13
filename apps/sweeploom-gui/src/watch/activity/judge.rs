@@ -92,6 +92,7 @@ impl Brain {
             bulk.extend(self.usb_bulk(proc, row, closed, ctx));
         }
         self.hist.prune(secs);
+        self.forget_gone(start_ms, ctx.now);
         self.storm(&mut cands, start_ms, ctx.offset);
         let mut out: Vec<Finding> = cands
             .into_iter()
@@ -241,6 +242,21 @@ impl Brain {
         self.bases.forget(actor);
         self.hist.forget(actor);
         self.tracks.retain(|(a, _), _| a != actor);
+    }
+
+    /// Drop the tracks and bulk counters of apps that left the history, once their cooldown
+    /// is over, so the maps stay as small as the history (temp-folder installers come and go).
+    fn forget_gone(&mut self, now_ms: u64, now: SystemTime) {
+        let hist = &self.hist;
+        let cool =
+            |at: Option<u64>| at.is_some_and(|at| now_ms.saturating_sub(at) < detect::COOLDOWN_MS);
+        self.tracks.retain(|(actor, _), t| {
+            hist.ring(actor).is_some() || cool(t.spike_ms) || cool(t.trend_ms)
+        });
+        let ten = Duration::from_secs(600);
+        self.bulk.retain(|actor, (_, at)| {
+            hist.ring(actor).is_some() || at.is_some_and(|at| !super::files::old(now, at, ten))
+        });
     }
 }
 
