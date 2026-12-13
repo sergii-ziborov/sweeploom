@@ -11,7 +11,6 @@ use crate::release;
 use crate::rpm;
 
 const MAX_PACKAGES: usize = 2000;
-const SENT: &str = "Only name, version, and ecosystem were sent to api.osv.dev.";
 const NOT_OSV: &str =
     "Homebrew formulae and Mac applications are not an OSV ecosystem and were not sent.";
 const UNKNOWN_OS: &str =
@@ -19,15 +18,22 @@ const UNKNOWN_OS: &str =
 
 pub(crate) fn local(home: &Path) -> (Vec<Package>, Vec<String>) {
     let mut packages = Vec::new();
-    let mut notes = vec![SENT.to_owned(), NOT_OSV.to_owned()];
+    let mut notes = Vec::new();
+    if cfg!(target_os = "macos") {
+        notes.push(NOT_OSV.to_owned());
+    }
     langs::collect(home, &mut packages);
     system(&mut packages, &mut notes);
+    (packages, notes)
+}
+
+pub(crate) fn limit(packages: Vec<Package>, notes: &mut Vec<String>) -> Vec<Package> {
     let mut packages = dedupe(packages);
     if packages.len() > MAX_PACKAGES {
         packages.truncate(MAX_PACKAGES);
         notes.push(format!("Stopped after {MAX_PACKAGES} packages."));
     }
-    (packages, notes)
+    packages
 }
 
 fn system(out: &mut Vec<Package>, notes: &mut Vec<String>) {

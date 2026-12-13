@@ -1,5 +1,5 @@
 //! The bar's small controls: glyph buttons, "Back to live" and the window chip.
-//! All are painted by hand so they fit the 24-px bar exactly.
+//! Controls keep the same position as the timeline changes mode.
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Shape, Stroke};
 
@@ -9,11 +9,11 @@ use crate::theme;
 use crate::widgets;
 
 /// Edge of a glyph button.
-pub(super) const BUTTON: f32 = 20.0;
+pub(super) const BUTTON: f32 = 26.0;
 /// Width of the window chip.
-pub(super) const CHIP_W: f32 = 56.0;
+pub(super) const CHIP_W: f32 = 64.0;
 /// Height of "Back to live" and the chip.
-pub(super) const CONTROL_H: f32 = 20.0;
+pub(super) const CONTROL_H: f32 = 26.0;
 
 /// What a glyph button shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub(super) enum Glyph {
     StepForward,
 }
 
-/// A 20 x 20 glyph button at `rect`. Disabled buttons draw faded and do not click.
+/// A 26 x 26 glyph button at `rect`. Disabled buttons draw faded and do not click.
 pub(super) fn glyph_button(
     ui: &mut egui::Ui,
     rect: Rect,

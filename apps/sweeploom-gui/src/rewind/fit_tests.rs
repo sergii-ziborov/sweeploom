@@ -1,5 +1,5 @@
 //! The page keeps its height with the bar on (spec 4.2), and the bar's
-//! controls fit its 24 px (spec 4.3).
+//! controls fit the same geometry in live and paused modes.
 
 use eframe::egui::{self, Pos2, Rect, Vec2, vec2};
 use sweeploom_rewind::{FakeShape, FakeTimeline};
@@ -171,7 +171,7 @@ fn the_rewound_right_group_fits_the_bar_at_880_and_1360() {
     for (page, wide) in [(620.0, false), (1100.0, true)] {
         let (live_w, text_w) = widths(wide);
         let bar = Rect::from_min_size(Pos2::ZERO, vec2(page, BAR_H));
-        let floor: f32 = if wide { 112.0 } else { 52.0 };
+        let floor: f32 = if wide { 136.0 } else { 64.0 };
         let readout_w = floor.max(text_w.ceil() + 2.0);
         let lay = layout(bar, true, (live_w, readout_w));
         assert_fits(&lay, bar, text_w, &format!("page {page}"));
@@ -179,15 +179,12 @@ fn the_rewound_right_group_fits_the_bar_at_880_and_1360() {
             live_w > 70.0 && live_w < 110.0,
             "Back to live is about 90 px: {live_w}"
         );
-        // The spec's track: 330 px at 880 (page 620), 750 at 1360 (page 1,100).
-        let want = if wide { 750.0 } else { 330.0 };
-        assert!(
-            (lay.track.width() - want).abs() <= 16.0,
-            "{}",
-            lay.track.width()
-        );
+        assert!(lay.track.width() >= if wide { 690.0 } else { 275.0 });
         let live = layout(bar, false, (live_w, readout_w));
         assert!(live.readout.is_none() && live.live.is_none());
-        assert!(live.track.width() > lay.track.width());
+        assert_eq!(
+            live.track, lay.track,
+            "pausing keeps the hit target in place"
+        );
     }
 }

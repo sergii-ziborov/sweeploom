@@ -30,6 +30,10 @@ pub struct Hit {
     pub summary: String,
     /// Database severity word when OSV provides one. Empty otherwise.
     pub severity: String,
+    /// Fixed releases for this package in the advisory's OSV ranges.
+    pub fixed: Vec<String>,
+    /// Whether the advisory record was retrieved.
+    pub detailed: bool,
 }
 
 /// Result of one check. `hits` is empty when OSV reports no advisory.

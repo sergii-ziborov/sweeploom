@@ -77,10 +77,8 @@ pub(crate) use transitions::{
     clear, guard_present, on_hidden, on_shown, pause, resume, seek, step, step_secs,
 };
 
-/// Height of the timeline bar. It replaces the page's 20-px top margin.
-pub(crate) const BAR_H: f32 = 24.0;
-/// Gap between the bar and the page.
-pub(crate) const BAR_GAP: f32 = 4.0;
+/// Height of the timeline. It replaces the page's vertical padding.
+pub(crate) const BAR_H: f32 = 36.0;
 
 /// Rewound apps in this process. Background jobs that spawn processes check it.
 static HELD: AtomicUsize = AtomicUsize::new(0);

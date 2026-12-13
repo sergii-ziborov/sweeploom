@@ -252,3 +252,15 @@ fn the_cache_key_changes_only_with_generation_width_or_window() {
     assert!(!Arc::ptr_eq(&cleared, &shorter), "another window");
     assert_eq!(shorter.bins.t1 - shorter.bins.t0, 300_000);
 }
+
+#[test]
+fn recent_timestamps_keep_millisecond_precision_on_the_axis() {
+    let start = 1_797_172_323_981;
+    let end = start + 12_000;
+    let chart = bins(&[], &[], (start, end), 400);
+    assert_eq!(chart.frac(start), 0.0);
+    assert_eq!(chart.frac(start + 6000), 0.5);
+    assert_eq!(chart.frac(end), 1.0);
+    assert!(chart.frac(start - 2000) < 0.0);
+    assert_eq!(chart.ms_at(0.5), start + 6000);
+}

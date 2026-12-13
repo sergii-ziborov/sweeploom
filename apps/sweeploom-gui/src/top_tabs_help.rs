@@ -13,7 +13,7 @@ const BROWSER: &str = "Process trees group a browser. Tabs is one process per ro
 const OVERVIEW: &str =
     "Live pressure across memory, CPU and disk. Click a tile or a session to open it.";
 const WATCH: &str = "Watch looks at traffic, apps and sensitive files while SweepLoom is open and raises an alert for patterns that are often malicious. It only observes and never stops anything. No alert does not mean safe.";
-const ADVISORIES: &str = "Known vulnerabilities from OSV for packages this machine can name. That covers system packages on Debian, Ubuntu, Alpine, AlmaLinux and Rocky, plus pip, npm, Cargo, RubyGems and Composer.";
+const ADVISORIES: &str = "Known vulnerabilities and fixes from OSV. Choose a project to check its locked dependencies, or check supported installed packages.";
 /// Names the file manager and the bin of this OS.
 fn ai() -> String {
     format!(

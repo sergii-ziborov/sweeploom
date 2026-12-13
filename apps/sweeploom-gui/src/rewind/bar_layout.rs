@@ -12,8 +12,8 @@ use crate::theme::{self, Tone};
 /// Left of the track: three buttons, two gaps and 8 px.
 const LEFT_W: f32 = 3.0 * BUTTON + 2.0 * 2.0 + 8.0;
 /// Least width of the readout on a wide page and on a narrow one.
-const READOUT_WIDE: f32 = 112.0;
-const READOUT_NARROW: f32 = 52.0;
+const READOUT_WIDE: f32 = 136.0;
+const READOUT_NARROW: f32 = 64.0;
 
 /// Where every part of the bar sits.
 pub(super) struct Layout {
@@ -33,21 +33,19 @@ pub(super) fn layout(rect: Rect, rewound: bool, (live_w, readout_w): (f32, f32))
     };
     let left = [0.0, BUTTON + 2.0, 2.0 * (BUTTON + 2.0)].map(|dx| place(rect.left() + dx, BUTTON));
     let chip = place(rect.right() - CHIP_W, CHIP_W);
-    let (mut readout, mut live) = (None, None);
-    let mut right = chip.left() - 8.0;
-    if rewound {
-        let button = place(chip.left() - 6.0 - live_w, live_w);
-        readout = Some(place(button.left() - 6.0 - readout_w, readout_w));
-        right = button.left() - 6.0 - readout_w - 8.0;
-        live = Some(button);
-    }
+    let button = place(chip.left() - 6.0 - live_w, live_w);
+    let clock = place(button.left() - 6.0 - readout_w, readout_w);
     let from = (rect.left() + LEFT_W).round();
-    let to = from + (right - from).floor().max(1.0);
+    let to = from + (clock.left() - 8.0 - from).floor().max(1.0);
+    let track = Rect::from_min_max(
+        Pos2::new(from, rect.top() + 2.0),
+        Pos2::new(to, rect.bottom() - 2.0),
+    );
     Layout {
         left,
-        track: Rect::from_min_max(Pos2::new(from, top), Pos2::new(to, top + CONTROL_H)),
-        readout,
-        live,
+        track,
+        readout: rewound.then_some(clock),
+        live: rewound.then_some(button),
         chip,
     }
 }
@@ -73,11 +71,12 @@ fn readout_galley(ui: &egui::Ui, text: String) -> std::sync::Arc<egui::Galley> {
 /// The layout for the bar in `ui`, and the readout text while rewound.
 pub(super) fn for_bar(ui: &egui::Ui, app: &SweepLoomApp) -> (Layout, Option<String>) {
     let wide = wide_page(ui.ctx());
-    let text = shown_at(app).map(|at| readout_text(at, wide));
-    let floor = if wide { READOUT_WIDE } else { READOUT_NARROW };
-    let readout_w = text.as_ref().map_or(0.0, |text| {
-        floor.max(readout_galley(ui, text.clone()).size().x.ceil() + 2.0)
-    });
+    let text = if app.rewind.waiting.is_some() {
+        Some("Seeking…".to_owned())
+    } else {
+        shown_at(app).map(|at| readout_text(at, wide))
+    };
+    let readout_w = if wide { READOUT_WIDE } else { READOUT_NARROW };
     let lay = layout(
         ui.max_rect(),
         app.rewind.is_rewound(),
@@ -94,5 +93,6 @@ pub(super) fn paint_readout(ui: &egui::Ui, rect: Rect, text: String) {
         rect.center().y - galley.size().y / 2.0,
     );
     ui.painter()
+        .with_clip_rect(rect)
         .galley(at, galley, theme::tone(ui, Tone::Caution));
 }

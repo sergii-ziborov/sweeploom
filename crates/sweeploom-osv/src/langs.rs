@@ -77,6 +77,10 @@ fn npm(home: &Path, out: &mut Vec<Package>) {
         PathBuf::from("/usr/lib/node_modules"),
         PathBuf::from("/opt/homebrew/lib/node_modules"),
     ];
+    #[cfg(windows)]
+    if let Some(roaming) = std::env::var_os("APPDATA") {
+        roots.push(PathBuf::from(roaming).join("npm/node_modules"));
+    }
     for version in children(&home.join(".nvm/versions/node"))
         .into_iter()
         .take(8)
@@ -149,6 +153,8 @@ fn pip(home: &Path, out: &mut Vec<Package>) {
             dirs.push(child.join("dist-packages"));
         }
     }
+    #[cfg(windows)]
+    windows_pip_dirs(&mut dirs);
     let mut added = 0_usize;
     for dir in dirs {
         if added >= PIP_CAP {
@@ -170,6 +176,22 @@ fn pip(home: &Path, out: &mut Vec<Package>) {
             let before = out.len();
             push(out, &name, &version, "PyPI", "pip");
             added += usize::from(out.len() > before);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn windows_pip_dirs(dirs: &mut Vec<PathBuf>) {
+    for (variable, parent, suffix) in [
+        ("APPDATA", "Python", "site-packages"),
+        ("LOCALAPPDATA", "Programs/Python", "Lib/site-packages"),
+    ] {
+        if let Some(base) = std::env::var_os(variable) {
+            for dir in children(&PathBuf::from(base).join(parent)) {
+                if name_starts(&dir, "Python") {
+                    dirs.push(dir.join(suffix));
+                }
+            }
         }
     }
 }

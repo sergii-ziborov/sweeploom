@@ -1,7 +1,8 @@
 //! The timeline bar: step buttons, the track with its scrubber, and the
-//! readout, "Back to live" and window chip on the right. 24 px tall.
+//! readout, "Back to live" and window chip on the right.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
+use std::time::SystemTime;
 
 use eframe::egui::{self, Pos2, Rect, Sense};
 use sweeploom_rewind::{Subject, unix_ms};
@@ -20,6 +21,8 @@ mod buttons;
 mod cache;
 #[path = "bar_hover.rs"]
 mod hover;
+#[path = "bar_input.rs"]
+mod input;
 #[path = "bar_layout.rs"]
 mod lay;
 #[path = "paint.rs"]
@@ -40,24 +43,27 @@ mod fit_tests;
 use binning::{Bins, bins as bin_all, pin as pin_at};
 use buttons::Glyph;
 use cache::{Data, data};
-use hover::{Facts, REACH};
+use hover::Facts;
+use input::act;
 use lay::{Layout, for_bar, paint_readout};
 use track::Look;
 
 /// The bar paints something, so it shows on every timeline screen.
 pub(super) const READY: bool = true;
 
-/// A release this close to the right end goes back to live.
-const HEAD_REACH: f32 = 8.0;
-
 /// Paint the bar into `ui`, which is `BAR_H` tall.
 pub(crate) fn bar(ui: &mut egui::Ui, app: &mut SweepLoomApp) {
     let (lay, readout) = for_bar(ui, app);
     // The track has a 1-px frame, and one bin per pixel inside it.
     let width = (lay.track.width() - 2.0).max(1.0) as usize;
-    let data = data(ui.ctx(), app, width);
-    draw_buttons(ui, app, &lay);
-    draw_track(ui, app, &lay, data.as_deref());
+    let drag_id = ui.id().with("rewind-drag-axis");
+    if !ui.input(|input| input.pointer.primary_down() || input.pointer.primary_released()) {
+        ui.data_mut(|data| data.remove::<Arc<Data>>(drag_id));
+    }
+    let active = ui.data(|data| data.get_temp::<Arc<Data>>(drag_id));
+    let data = active.or_else(|| data(ui.ctx(), app, width));
+    draw_buttons(ui, app, &lay, can_seek(data.as_deref()));
+    draw_track(ui, app, &lay, data.as_ref(), drag_id);
     buttons::window_chip(ui, lay.chip, app);
     if let (Some(rect), Some(text)) = (lay.readout, readout) {
         paint_readout(ui, rect, text);
@@ -69,9 +75,9 @@ pub(crate) fn bar(ui: &mut egui::Ui, app: &mut SweepLoomApp) {
     }
 }
 
-fn draw_buttons(ui: &mut egui::Ui, app: &mut SweepLoomApp, lay: &Layout) {
+fn draw_buttons(ui: &mut egui::Ui, app: &mut SweepLoomApp, lay: &Layout, ready: bool) {
     let rewound = app.rewind.is_rewound();
-    let back = !out_of_window(app);
+    let back = ready && !out_of_window(app);
     if buttons::glyph_button(ui, lay.left[0], Glyph::StepBack, back, "Step back (Left)").clicked() {
         step(app, -1);
     }
@@ -80,7 +86,7 @@ fn draw_buttons(ui: &mut egui::Ui, app: &mut SweepLoomApp, lay: &Layout) {
     } else {
         (Glyph::Pause, "Pause the timeline (Space)")
     };
-    if buttons::glyph_button(ui, lay.left[1], glyph, true, tip).clicked() {
+    if buttons::glyph_button(ui, lay.left[1], glyph, ready || rewound, tip).clicked() {
         if rewound {
             resume(app);
         } else {
@@ -88,13 +94,9 @@ fn draw_buttons(ui: &mut egui::Ui, app: &mut SweepLoomApp, lay: &Layout) {
         }
     }
     let tip = "Step forward (Right)";
-    if buttons::glyph_button(ui, lay.left[2], Glyph::StepForward, rewound, tip).clicked() {
+    if buttons::glyph_button(ui, lay.left[2], Glyph::StepForward, ready && rewound, tip).clicked() {
         step(app, 1);
     }
-}
-
-fn time_of(ms: u64) -> SystemTime {
-    UNIX_EPOCH + Duration::from_millis(ms)
 }
 
 /// The selected session, on the screens that select one.
@@ -112,23 +114,56 @@ fn empty_bins(app: &SweepLoomApp, width: usize) -> Bins {
     bin_all(&[], &[], (now.saturating_sub(window), now), width)
 }
 
-/// The text inside the track's left end.
-fn caption(app: &SweepLoomApp, data: Option<&Data>, track_width: f32) -> Option<String> {
+fn can_seek(data: Option<&Data>) -> bool {
+    data.is_some_and(|data| {
+        data.meta.error.is_none()
+            && data
+                .meta
+                .oldest
+                .zip(data.meta.newest)
+                .is_some_and(|(first, last)| first < last)
+    })
+}
+
+fn caption(app: &SweepLoomApp, data: Option<&Data>) -> String {
     if data.is_some_and(|data| data.meta.error.is_some()) {
-        Some("Timeline stopped".to_owned())
+        "Timeline stopped".to_owned()
     } else if app.rewind.is_rewound() && out_of_window(app) {
-        Some("Older than timeline".to_owned())
-    } else if track_width >= 600.0 {
-        Some(format!("\u{2212}{}", app.prefs.rewind.label()))
+        "Older than timeline".to_owned()
+    } else if can_seek(data) {
+        "Timeline".to_owned()
     } else {
-        None
+        "Timeline · collecting samples".to_owned()
     }
 }
 
-fn draw_track(ui: &mut egui::Ui, app: &mut SweepLoomApp, lay: &Layout, data: Option<&Data>) {
+fn draw_track(
+    ui: &mut egui::Ui,
+    app: &mut SweepLoomApp,
+    lay: &Layout,
+    data: Option<&Arc<Data>>,
+    drag_id: egui::Id,
+) {
     let inner = lay.track.shrink(1.0);
     let id = ui.id().with("rewind-track");
-    let response = ui.interact(lay.track, id, Sense::click_and_drag());
+    let ready = can_seek(data.map(Arc::as_ref));
+    let sense = if ready {
+        Sense::click_and_drag()
+    } else {
+        Sense::hover()
+    };
+    let response = ui.interact(lay.track, id, sense);
+    if ready && response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if response.drag_started_by(egui::PointerButton::Primary)
+        && let Some(data) = data
+    {
+        ui.data_mut(|shared| shared.insert_temp(drag_id, Arc::clone(data)));
+    }
+    if response.drag_stopped_by(egui::PointerButton::Primary) {
+        ui.data_mut(|shared| shared.remove::<Arc<Data>>(drag_id));
+    }
     let empty;
     let (bins, meta) = if let Some(data) = data {
         (&data.bins, Some(&data.meta))
@@ -146,7 +181,7 @@ fn draw_track(ui: &mut egui::Ui, app: &mut SweepLoomApp, lay: &Layout, data: Opt
     let forced = forced_hover(ui.ctx()).map(|frac| inner.left() + frac * inner.width());
     let hover_x = response
         .hover_pos()
-        .filter(|_| !response.dragged())
+        .filter(|_| !response.is_pointer_button_down_on())
         .map(|pos| pos.x)
         .or(forced);
     let look = Look {
@@ -158,11 +193,11 @@ fn draw_track(ui: &mut egui::Ui, app: &mut SweepLoomApp, lay: &Layout, data: Opt
             .map(|from| bins.frac(from)),
         subject,
         hover_x,
-        caption: caption(app, data, lay.track.width()),
+        caption: caption(app, data.map(Arc::as_ref)),
         live: !rewound,
     };
     track::paint(ui, lay.track, &look);
-    if let Some(x) = hover_x {
+    if let Some(x) = hover_x.filter(|_| ready) {
         let pointer = response.hovered();
         show_card(
             ui,
@@ -172,7 +207,9 @@ fn draw_track(ui: &mut egui::Ui, app: &mut SweepLoomApp, lay: &Layout, data: Opt
             id,
         );
     }
-    act(ui, app, (&response, id), bins, (inner, subject));
+    if ready {
+        act(ui, app, (&response, id), bins, (inner, subject));
+    }
 }
 
 /// The hover card at x: it reads the bins the bar already holds.
@@ -202,49 +239,6 @@ fn show_card(
     };
     egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), id.with("tip"), anchor)
         .show(|ui| hover::show(ui, &card));
-}
-
-/// Clicks and drags on the track.
-fn act(
-    ui: &egui::Ui,
-    app: &mut SweepLoomApp,
-    (response, id): (&egui::Response, egui::Id),
-    bins: &Bins,
-    (inner, subject): (Rect, Option<(f32, f32)>),
-) {
-    let Some(pos) = response
-        .interact_pointer_pos()
-        .or_else(|| ui.input(|input| input.pointer.latest_pos()))
-    else {
-        return;
-    };
-    let frac = (pos.x - inner.left()) / inner.width().max(1.0);
-    let last = id.with("last-seek");
-    if response.drag_stopped() {
-        ui.data_mut(|data| data.remove::<u64>(last));
-        if pos.x >= inner.right() - HEAD_REACH {
-            resume(app);
-        }
-    } else if response.clicked() {
-        let col = (pos.x - inner.left()).max(0.0) as usize;
-        let on_underline = pos.y >= inner.bottom() - 6.0;
-        let first = subject
-            .filter(|(from, _)| {
-                on_underline && (inner.left() + from * inner.width() - pos.x).abs() <= 6.0
-            })
-            .map(|(from, _)| bins.ms_at(from));
-        let marker = bins.marker_near(col, REACH).map(|event| event.at_ms);
-        seek(
-            app,
-            time_of(first.or(marker).unwrap_or_else(|| bins.ms_at(frac))),
-        );
-    } else if response.dragged() {
-        let target = bins.ms_at(frac);
-        if ui.data(|data| data.get_temp::<u64>(last)) != Some(target) {
-            ui.data_mut(|data| data.insert_temp(last, target));
-            seek(app, time_of(target));
-        }
-    }
 }
 
 /// Debug shots: pretend the pointer rests at this fraction of the track.

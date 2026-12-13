@@ -113,7 +113,8 @@ impl Bins {
     /// Fraction along the window of `ms`, unclamped.
     pub(super) fn frac(&self, ms: u64) -> f32 {
         let span = self.t1.saturating_sub(self.t0).max(1) as f32;
-        (ms as f32 - self.t0 as f32) / span
+        let relative = i128::from(ms) - i128::from(self.t0);
+        relative as f32 / span
     }
 
     /// Where the memory cap cut the history, as a fraction of the window; none when the cut is outside it.

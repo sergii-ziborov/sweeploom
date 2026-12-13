@@ -8,7 +8,7 @@ use super::paint;
 use crate::theme;
 
 /// Height of the marker lane at the top of the track.
-const LANE: f32 = 5.0;
+pub(super) const LANE: f32 = 5.0;
 /// Height of the churn strip at the bottom.
 const STRIP: f32 = 3.0;
 
@@ -26,7 +26,7 @@ pub(super) struct Look<'a> {
     /// The pointer's x inside the track.
     pub hover_x: Option<f32>,
     /// Text inside the track's left end.
-    pub caption: Option<String>,
+    pub caption: String,
     /// The pill and bar say Live: draw the head dot.
     pub live: bool,
 }
@@ -67,18 +67,7 @@ pub(super) fn paint(ui: &egui::Ui, rect: Rect, look: &Look) {
         );
         clipped.rect_filled(line, 0.0, theme::accent().gamma_multiply(180.0 / 255.0));
     }
-    if let Some(text) = &look.caption {
-        let galley = painter.layout_no_wrap(
-            text.clone(),
-            egui::FontId::proportional(10.5),
-            theme::muted(ui).gamma_multiply(0.6),
-        );
-        clipped.galley(
-            inner.left_top() + egui::vec2(5.0, 1.0),
-            galley,
-            theme::muted(ui),
-        );
-    }
+    track_labels(ui, &clipped, inner, look);
     scrubber(ui, &clipped, inner, look);
     if let Some(x) = look.hover_x {
         let x = x.clamp(inner.left(), inner.right());
@@ -92,6 +81,35 @@ pub(super) fn paint(ui: &egui::Ui, rect: Rect, look: &Look) {
             Pos2::new(rect.right() - 4.0, rect.center().y),
             2.5,
             theme::tone(ui, theme::Tone::Ok),
+        );
+    }
+}
+
+fn track_labels(ui: &egui::Ui, painter: &egui::Painter, rect: Rect, look: &Look) {
+    let label = egui::FontId::proportional(11.5);
+    let ink = ui.visuals().strong_text_color();
+    let y = rect.top() + 5.0;
+    painter.text(
+        Pos2::new(rect.left() + 8.0, y),
+        egui::Align2::LEFT_TOP,
+        &look.caption,
+        label.clone(),
+        ink,
+    );
+    if look.bins.points.len() >= 2 && rect.width() >= 230.0 {
+        let time = |ms| std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms);
+        let clock = super::super::clock::hms;
+        let times = format!(
+            "{}–{}",
+            clock(time(look.bins.t0)),
+            clock(time(look.bins.t1))
+        );
+        painter.text(
+            Pos2::new(rect.right() - 12.0, y),
+            egui::Align2::RIGHT_TOP,
+            times,
+            label,
+            ink,
         );
     }
 }
@@ -129,7 +147,7 @@ fn spans(ui: &egui::Ui, painter: &egui::Painter, rect: Rect, look: &Look) {
 /// The CPU area with its line, and the network line.
 fn series(ui: &egui::Ui, painter: &egui::Painter, rect: Rect, look: &Look) {
     let bins = look.bins;
-    let top = rect.top() + LANE;
+    let top = rect.top() + 15.0;
     let bottom = rect.bottom() - STRIP;
     let height = (bottom - top).max(1.0);
     let (area, line, net) = (
@@ -196,7 +214,7 @@ fn markers(ui: &egui::Ui, painter: &egui::Painter, rect: Rect, bins: &Bins) {
     }
 }
 
-/// The 2-px line through the track and its 8-px handle on top. Rewound the
+/// The selection line and handle. While rewound the
 /// part to the right goes dim.
 fn scrubber(ui: &egui::Ui, painter: &egui::Painter, rect: Rect, look: &Look) {
     let Some(pin) = look.pin else {
@@ -214,10 +232,13 @@ fn scrubber(ui: &egui::Ui, painter: &egui::Painter, rect: Rect, look: &Look) {
         0.0,
         accent,
     );
-    let handle = Pos2::new(x, rect.top() + 2.0);
+    let handle = Pos2::new(
+        x.clamp(rect.left() + 6.0, rect.right() - 6.0),
+        rect.center().y,
+    );
     if pin.hollow {
-        painter.circle(handle, 4.0, theme::inset(ui), Stroke::new(1.5_f32, accent));
+        painter.circle(handle, 6.0, theme::inset(ui), Stroke::new(1.5_f32, accent));
     } else {
-        painter.circle(handle, 4.0, accent, Stroke::new(1.5_f32, theme::chrome()));
+        painter.circle(handle, 6.0, accent, Stroke::new(1.5_f32, theme::chrome()));
     }
 }

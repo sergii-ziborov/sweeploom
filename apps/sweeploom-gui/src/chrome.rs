@@ -44,7 +44,6 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
     if let Some(snapshot) = crate::rewind::live(app).snapshot {
         widgets::cpu_cores::record(ctx, snapshot);
     }
-    restore_if_tiny(ctx);
     window::edge_resize(ctx);
     let dark = ctx.style().visuals.dark_mode;
     let hairline = paint::rail_stroke(dark);
@@ -93,10 +92,9 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
         .show(ctx, |ui| {
             draw_nav(ui, app);
         });
-    // The bar takes the page's 20-px top margin and 8 px of its bottom margin,
-    // so the page height never changes (4.2 of the rewind spec).
+    // Replace the page's top and bottom padding with the timeline.
     let bar = crate::rewind::bar_visible(app);
-    let (top, bottom) = if bar { (0, 8) } else { (20, theme::LG as i8) };
+    let (top, bottom) = if bar { (0, 0) } else { (20, theme::LG as i8) };
     egui::CentralPanel::default()
         .frame(
             egui::Frame::central_panel(&ctx.style()).inner_margin(Margin {
@@ -126,10 +124,10 @@ fn draw_bar(ui: &mut egui::Ui, app: &mut SweepLoomApp) {
     let size = egui::vec2(ui.available_width(), crate::rewind::BAR_H);
     let rect = egui::Rect::from_min_size(ui.cursor().min, size);
     crate::rewind::bar(
-        &mut ui.new_child(egui::UiBuilder::new().max_rect(rect)),
+        &mut ui.new_child(egui::UiBuilder::new().id_salt("timeline").max_rect(rect)),
         app,
     );
-    ui.add_space(crate::rewind::BAR_H + crate::rewind::BAR_GAP);
+    ui.add_space(crate::rewind::BAR_H);
 }
 
 /// Timeline screens draw the shown moment. Every other screen draws inside
@@ -247,30 +245,5 @@ fn draw_page(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         Nav::Ai => screens::ui_ai(app, ui),
         Nav::Vault => screens::ui_vault(app, ui),
         Nav::Settings => screens::ui_settings(app, ui),
-    }
-}
-
-const MIN_W: f32 = 880.0;
-const MIN_H: f32 = 600.0;
-
-fn restore_if_tiny(ctx: &egui::Context) {
-    let size = ctx.input(|input| input.viewport_rect().size());
-    if !too_small(size.x, size.y) {
-        return;
-    }
-    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(1360.0, 860.0)));
-}
-
-fn too_small(width: f32, height: f32) -> bool {
-    width < MIN_W || height < MIN_H
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn persisted_icon_size_must_reset() {
-        assert!(super::too_small(64.0, 64.0));
-        assert!(!super::too_small(880.0, 600.0));
-        assert!(!super::too_small(1360.0, 860.0));
     }
 }

@@ -18,6 +18,9 @@ fn print_report(report: &Report) {
     for note in &report.notes {
         println!("{note}");
     }
+    if report.checked == 0 {
+        return;
+    }
     if report.hits.is_empty() {
         println!("No known OSV advisories for the packages SweepLoom could name.");
         return;

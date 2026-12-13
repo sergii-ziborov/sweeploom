@@ -1,17 +1,15 @@
 //! Window frame drawn by the app: the header is the title bar.
 //!
-//! On Windows and Linux the native title bar is off (`with_decorations(false)`),
-//! so the header row carries the minimize, maximize and close buttons, drags
-//! the window, maximizes on double click, and the window edges resize it.
-//! macOS keeps its native title bar and traffic lights.
+//! Windows and macOS use the native frame for resizing and window controls.
+//! On Linux the header includes window controls and accepts window dragging.
 
 use eframe::egui::{self, Color32, CursorIcon, Rect, Sense, Stroke, ViewportCommand};
 use egui::viewport::ResizeDirection;
 
 use crate::theme;
 
-/// The app draws its own window controls (not on macOS).
-pub(crate) const CUSTOM_FRAME: bool = cfg!(not(target_os = "macos"));
+/// Whether the app draws its own window controls.
+pub(crate) const CUSTOM_FRAME: bool = cfg!(target_os = "linux");
 
 const BUTTON_W: f32 = 40.0;
 const BUTTON_H: f32 = 30.0;

@@ -3942,7 +3942,9 @@ dependencies = [
 name = "sweeploom-osv"
 version = "0.1.0"
 dependencies = [
+ "semver",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

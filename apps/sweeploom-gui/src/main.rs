@@ -83,8 +83,9 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1360.0, 860.0])
             .with_min_inner_size([880.0, 600.0])
+            .with_resizable(true)
             .with_title("SweepLoom")
-            // The header is the title bar (chrome_window.rs); macOS keeps its own.
+            // Keep native window controls and hit testing where the system draws the frame.
             .with_decorations(!chrome::window::CUSTOM_FRAME)
             .with_icon(window_icon())
             .with_visible(!start_hidden),

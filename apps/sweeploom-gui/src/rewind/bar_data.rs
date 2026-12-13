@@ -55,7 +55,9 @@ fn build(
     meta: Meta,
     t1: u64,
 ) -> Data {
-    let span = (t1.saturating_sub(key.window_ms), t1);
+    let window_start = t1.saturating_sub(key.window_ms);
+    let start = meta.oldest.unwrap_or(window_start).max(window_start);
+    let span = (start.min(t1.saturating_sub(1)), t1);
     Data {
         key,
         bins: bins(&spark, &events, span, key.width),

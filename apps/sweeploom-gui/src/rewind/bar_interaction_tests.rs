@@ -73,3 +73,18 @@ fn out_of_the_window_forward_goes_to_the_oldest_frame_and_back_does_nothing() {
     assert_eq!(rewind::shown_at(&rig.app), Some(oldest));
     assert!(!rewind::out_of_window(&rig.app));
 }
+
+#[test]
+fn releasing_the_pointer_between_motion_events_seeks_to_the_release_position() {
+    let mut rig = Rig::new(620.0);
+    let start = rig.pos(0.7);
+    let middle = rig.pos(0.6);
+    let target = rig.pos(0.4);
+    let expected = rig.bins().ms_at(0.4);
+    rig.press(start);
+    rig.move_to(middle);
+    rig.release(target);
+    rig.settle();
+    let shown = sweeploom_rewind::unix_ms(rewind::shown_at(&rig.app).expect("paused"));
+    assert!(shown.abs_diff(expected) < 6_000, "{shown} vs {expected}");
+}

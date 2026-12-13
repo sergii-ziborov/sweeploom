@@ -1,10 +1,10 @@
 //! Ask OSV about exact package versions, then attach summaries for the first ids.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::http;
 use crate::model::{Hit, Package, id_ok};
-use crate::query::{self, Slot};
+use crate::query::{self, Advisory, Slot};
 
 const BATCH: usize = 100;
 const PAGES: usize = 4;
@@ -12,14 +12,27 @@ const HYDRATE: usize = 40;
 const MAX_HITS: usize = 400;
 const QUERYBATCH: &str = "https://api.osv.dev/v1/querybatch";
 
-pub(crate) fn resolve(packages: &[Package]) -> Result<(Vec<Hit>, bool), String> {
-    let ids_for = fetch_ids(packages)?;
+pub(crate) fn resolve(packages: &[Package]) -> Result<(Vec<Hit>, Vec<String>), String> {
+    let (ids_for, more_pages) = fetch_ids(packages)?;
     let details = hydrate(&ids_for);
     let total: usize = ids_for.iter().map(Vec::len).sum();
-    Ok((hits(packages, &ids_for, &details), total > MAX_HITS))
+    let hits = hits(packages, &ids_for, &details);
+    let mut notes = Vec::new();
+    if total > MAX_HITS || more_pages {
+        notes.push(
+            "Some advisories were omitted because the OSV result limit was reached.".to_owned(),
+        );
+    }
+    if hits.iter().any(|hit| !hit.detailed) {
+        notes.push(
+            "Some advisory details are unavailable. Open their OSV links for the full records."
+                .to_owned(),
+        );
+    }
+    Ok((hits, notes))
 }
 
-fn fetch_ids(packages: &[Package]) -> Result<Vec<Vec<String>>, String> {
+fn fetch_ids(packages: &[Package]) -> Result<(Vec<Vec<String>>, bool), String> {
     let mut found = vec![Vec::new(); packages.len()];
     let mut pending: Vec<(usize, Option<String>)> =
         (0..packages.len()).map(|index| (index, None)).collect();
@@ -29,7 +42,7 @@ fn fetch_ids(packages: &[Package]) -> Result<Vec<Vec<String>>, String> {
         }
         pending = one_pass(packages, &pending, &mut found)?;
     }
-    Ok(found)
+    Ok((found, !pending.is_empty()))
 }
 
 fn one_pass(
@@ -65,16 +78,34 @@ fn keep(slot: &Slot, into: &mut Vec<String>) {
     }
 }
 
-fn hydrate(ids_for: &[Vec<String>]) -> HashMap<String, (String, String)> {
+fn hydrate(ids_for: &[Vec<String>]) -> HashMap<String, Advisory> {
+    let mut seen = HashSet::new();
+    let ids: Vec<_> = ids_for
+        .iter()
+        .flatten()
+        .take(MAX_HITS)
+        .filter(|id| seen.insert(id.as_str()))
+        .take(HYDRATE)
+        .collect();
     let mut details = HashMap::new();
-    for id in ids_for.iter().flatten() {
-        if details.len() >= HYDRATE || details.contains_key(id) {
-            continue;
-        }
-        let url = format!("https://api.osv.dev/v1/vulns/{id}");
-        if let Ok(body) = http::get(&url) {
-            details.insert(id.clone(), query::advisory_text(&body));
-        }
+    for group in ids.chunks(8) {
+        std::thread::scope(|scope| {
+            let requests: Vec<_> = group
+                .iter()
+                .map(|id| {
+                    scope.spawn(move || {
+                        let url = format!("https://api.osv.dev/v1/vulns/{id}");
+                        let body = http::get(&url).ok()?;
+                        Some(((*id).clone(), query::advisory(&body)?))
+                    })
+                })
+                .collect();
+            details.extend(
+                requests
+                    .into_iter()
+                    .filter_map(|job| job.join().ok().flatten()),
+            );
+        });
     }
     details
 }
@@ -82,7 +113,7 @@ fn hydrate(ids_for: &[Vec<String>]) -> HashMap<String, (String, String)> {
 fn hits(
     packages: &[Package],
     ids_for: &[Vec<String>],
-    details: &HashMap<String, (String, String)>,
+    details: &HashMap<String, Advisory>,
 ) -> Vec<Hit> {
     let mut out = Vec::new();
     for (pkg, ids) in packages.iter().zip(ids_for.iter()) {
@@ -90,15 +121,17 @@ fn hits(
             if out.len() == MAX_HITS {
                 return out;
             }
-            let (summary, severity) = details.get(id).cloned().unwrap_or_default();
+            let detail = details.get(id);
             out.push(Hit {
                 package: pkg.name.clone(),
                 version: pkg.version.clone(),
                 ecosystem: pkg.ecosystem.clone(),
                 source: pkg.source.clone(),
                 id: id.clone(),
-                summary,
-                severity,
+                summary: detail.map(|data| data.summary.clone()).unwrap_or_default(),
+                severity: detail.map(|data| data.severity.clone()).unwrap_or_default(),
+                fixed: detail.map(|data| data.fixes(pkg)).unwrap_or_default(),
+                detailed: detail.is_some(),
             });
         }
     }

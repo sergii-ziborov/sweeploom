@@ -22,12 +22,18 @@ pub(crate) fn post_json(url: &str, body: &str) -> Result<String, String> {
 }
 
 pub(crate) fn get(url: &str) -> Result<String, String> {
-    exchange(&["-fsS", "--max-time", "20", url], None)
+    exchange(&["-fsS", "--max-time", "10", url], None)
 }
 
 fn exchange(args: &[&str], body: Option<&str>) -> Result<String, String> {
     let mut command = Command::new(curl_bin());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
     command
+        .args(["--disable", "--connect-timeout", "6"])
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
