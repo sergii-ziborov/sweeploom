@@ -1,5 +1,6 @@
 //! Notes, recording and control messages of the worker.
 
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::TryRecvError;
@@ -99,7 +100,9 @@ impl<R: NetReplay> Worker<R> {
 
     /// Record one sample: seal the open frame, open this one.
     pub(crate) fn record(&mut self, sample: Sample) {
-        if self.error {
+        // A sample from before a clear (a sample thread that was still running
+        // when the clear was sent) must not outlive it.
+        if self.error || sample.born != self.epoch.load(Ordering::Acquire) {
             return;
         }
         let started = Instant::now();

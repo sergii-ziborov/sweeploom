@@ -96,6 +96,7 @@ impl FakeTimeline {
             snapshot,
             kind: RecordKind::Full,
             hidden: false,
+            born: 0,
         });
     }
 

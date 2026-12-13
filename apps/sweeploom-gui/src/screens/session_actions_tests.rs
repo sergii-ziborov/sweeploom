@@ -77,6 +77,48 @@ fn terminate_on_a_present_session_freezes_the_live_membership() {
     assert_eq!(pending.approved_keys.len(), claude.processes.len() + 1);
 }
 
+fn run_draw(app: &mut SweepLoomApp, session: &LiveSession, events: Vec<egui::Event>) {
+    let ctx = egui::Context::default();
+    let frame = |app: &mut SweepLoomApp, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            events,
+            ..egui::RawInput::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| draw(app, ui, session));
+        });
+    };
+    frame(app, Vec::new());
+    frame(app, events);
+}
+
+#[test]
+fn a_terminate_click_while_rewound_keeps_its_own_confirmation() {
+    let (mut app, fake) = fake_app();
+    seek_to(&mut app, &fake, 200);
+    let claude = session_with(&app, 9500);
+    // The membership now differs from the shown moment, the usual reason to rewind.
+    let extra = ProcessKey::new(7777, Some(SystemTime::now() - Duration::from_secs(5)));
+    let id = claude.id;
+    let held = live_stash_mut(&mut app);
+    let live = held.sessions.iter_mut().find(|s| s.id == id).expect("live");
+    live.processes.push(extra);
+    let at = egui::pos2(24.0, 24.0);
+    let button = egui::PointerButton::Primary;
+    let click = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let events = vec![egui::Event::PointerMoved(at), click(true), click(false)];
+    run_draw(&mut app, &claude, events);
+    assert!(!app.rewind.is_rewound(), "the click went back to live");
+    assert!(app.confirm_terminate, "{:?}", app.action_message);
+    let pending = app.pending_stop.clone().expect("frozen from the live set");
+    assert!(pending.approved_keys.contains(&extra));
+}
+
 fn live_stash_mut(app: &mut SweepLoomApp) -> &mut crate::rewind::Stash {
     app.rewind_stash_for_tests().expect("rewound")
 }
@@ -87,6 +129,20 @@ fn a_stop_never_runs_while_rewound() {
     seek_to(&mut app, &fake, 200);
     let dead = ProcessKey::new(1, Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1)));
     apply_stop(&mut app, &[dead], false);
+    assert!(!app.rewind.is_rewound(), "the guard went back to live");
+    assert!(app.pending_force.is_none(), "and refused");
+    let said = app.action_message.clone().unwrap_or_default();
+    assert_eq!(said, "Back to live. Check the process and confirm again.");
+}
+
+#[test]
+fn planned_termination_never_runs_while_rewound() {
+    let (mut app, fake) = fake_app();
+    seek_to(&mut app, &fake, 200);
+    let shown = session_with(&app, 9200);
+    app.planned_keys.extend(shown.processes.iter().copied());
+    app.confirm_planned = true;
+    app.terminate_planned();
     assert!(!app.rewind.is_rewound(), "the guard went back to live");
     assert!(app.pending_force.is_none(), "and refused");
     let said = app.action_message.clone().unwrap_or_default();

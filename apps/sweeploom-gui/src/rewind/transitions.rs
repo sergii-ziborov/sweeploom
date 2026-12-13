@@ -91,7 +91,7 @@ fn seek_now(app: &mut SweepLoomApp, at: SystemTime, snap: Snap) {
     let seq = app.rewind.seq;
     if let Some(handle) = &app.rewind.handle {
         handle.send(Control::Materialize { seq, at, snap });
-        app.rewind.waiting = true;
+        app.rewind.waiting = Some(Instant::now());
     }
 }
 
@@ -112,7 +112,7 @@ fn resume_now(app: &mut SweepLoomApp) {
     }
     app.rewind.mode = Mode::Live;
     app.rewind.shown = Shown::default();
-    app.rewind.waiting = false;
+    app.rewind.waiting = None;
     HELD.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
     hold(app, false);
 }
@@ -239,8 +239,10 @@ pub(super) fn sync_config(app: &mut SweepLoomApp) {
     }
     if !want.0 {
         clear(app, ClearReason::Off);
-        if app.rewind.handle.is_some() {
-            app.rewind.stop();
+        // The UI never waits on the worker: it stops once its channels close.
+        // Only quitting joins it (`Rewind::stop`).
+        if let Some(handle) = app.rewind.handle.take() {
+            handle.send(Control::Stop);
         }
     } else if let Some(handle) = &app.rewind.handle {
         handle.send(Control::Configure(want.1));

@@ -228,6 +228,10 @@ impl SweepLoomApp {
 
     /// Ask planned sessions to stop. Force-kill remains a second confirm.
     pub fn terminate_planned(&mut self) {
+        // The execution chokepoint: planned keys may come from a past moment.
+        if !crate::rewind::guard_present(self) {
+            return;
+        }
         let keys: Vec<ProcessKey> = self
             .sessions
             .iter()

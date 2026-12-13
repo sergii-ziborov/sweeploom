@@ -127,6 +127,30 @@ fn a_long_silence_is_marked_and_a_hidden_stall_clears() {
 }
 
 #[test]
+fn a_sample_taken_before_a_clear_but_delivered_after_it_is_not_kept() {
+    let fake = small();
+    let base = fake.samples[0].snapshot.clone();
+    let mut h = handle();
+    // The sample thread starts (and takes its tap), then the window hides.
+    let early = h.tap();
+    h.send(Control::Clear(ClearReason::Hidden));
+    h.pump();
+    early.offer(&base, RecordKind::Full);
+    h.pump();
+    assert_eq!(stats_of(&h).frames, 0, "the pre-hide frame was not kept");
+    // A sample that starts after the clear is recorded as usual.
+    h.tap().offer(&base, RecordKind::Full);
+    h.pump();
+    assert_eq!(stats_of(&h).frames, 1);
+    // Delivered in the same pass as the clear, still before it was handled.
+    let queued = h.tap();
+    queued.offer(&base, RecordKind::Full);
+    h.send(Control::Clear(ClearReason::Hidden));
+    h.pump();
+    assert_eq!(stats_of(&h).frames, 0);
+}
+
+#[test]
 fn clear_and_configure_apply_at_once() {
     let fake = small();
     let mut h = fed(&fake);

@@ -23,6 +23,10 @@ const STOP_WAIT: Duration = Duration::from_secs(1);
 pub struct Tap {
     tx: Option<Sender<Sample>>,
     dropped: Arc<AtomicU64>,
+    /// Bumped by every `Control::Clear`. A sample offered through a tap made
+    /// before the bump is from before the clear and is never recorded.
+    epoch: Arc<AtomicU64>,
+    born: u64,
 }
 
 impl Tap {
@@ -32,6 +36,8 @@ impl Tap {
         Self {
             tx: None,
             dropped: Arc::new(AtomicU64::new(0)),
+            epoch: Arc::new(AtomicU64::new(0)),
+            born: 0,
         }
     }
 
@@ -62,6 +68,9 @@ impl Tap {
         let Some(tx) = &self.tx else {
             return false;
         };
+        if self.born != self.epoch.load(Ordering::Acquire) {
+            return false;
+        }
         if tx.is_full() {
             self.dropped.fetch_add(1, Ordering::Relaxed);
             return false;
@@ -70,6 +79,7 @@ impl Tap {
             snapshot: snapshot.clone(),
             kind,
             hidden,
+            born: self.born,
         };
         match tx.try_send(sample) {
             Ok(()) => true,
@@ -109,6 +119,7 @@ impl<N: Send + 'static> Handle<N> {
         let (control_tx, control) = unbounded();
         let (moment_tx, moments) = unbounded();
         let dropped = Arc::new(AtomicU64::new(0));
+        let epoch = Arc::new(AtomicU64::new(0));
         let lives = Arc::new(Mutex::new(crate::lifetimes::Lifetimes::default()));
         let shared = Arc::new(Mutex::new(Shared::new(lives.clone())));
         let worker = Worker::new(
@@ -120,12 +131,14 @@ impl<N: Send + 'static> Handle<N> {
                 control,
                 moments: moment_tx,
             },
-            (shared.clone(), lives, dropped.clone()),
+            (shared.clone(), lives, dropped.clone(), epoch.clone()),
         );
         let handle = Self {
             tap: Tap {
                 tx: Some(sample_tx),
                 dropped,
+                epoch,
+                born: 0,
             },
             notes: notes_tx,
             control: control_tx,
@@ -169,10 +182,15 @@ impl<N: Send + 'static> Handle<N> {
         handle
     }
 
-    /// The tap for the sampler thread.
+    /// The tap for the sampler thread. Take it when the sample starts: a clear
+    /// sent after that discards what the tap offers, so no frame sampled
+    /// before a clear survives it, whenever its sample thread finishes.
     #[must_use]
     pub fn tap(&self) -> Tap {
-        self.tap.clone()
+        Tap {
+            born: self.tap.epoch.load(Ordering::Acquire),
+            ..self.tap.clone()
+        }
     }
 
     /// Queue a note. A full queue drops it; the worker counts late notes.
@@ -182,6 +200,9 @@ impl<N: Send + 'static> Handle<N> {
 
     /// Send a control message.
     pub fn send(&self, control: Control) {
+        if matches!(control, Control::Clear(_)) {
+            self.tap.epoch.fetch_add(1, Ordering::AcqRel);
+        }
         let _ = self.control.send(control);
     }
 

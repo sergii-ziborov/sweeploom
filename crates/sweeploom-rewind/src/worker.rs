@@ -37,6 +37,15 @@ pub(crate) struct Channels<N> {
     pub moments: Sender<Moment<N>>,
 }
 
+/// What the worker shares with the handle: published state, lifetimes, the
+/// dropped-sample count and the clear count.
+pub(crate) type Arcs = (
+    Arc<Mutex<Shared>>,
+    Arc<Mutex<Lifetimes>>,
+    Arc<AtomicU64>,
+    Arc<AtomicU64>,
+);
+
 /// A materialize request waiting to run.
 #[derive(Clone, Copy)]
 pub(crate) struct Want {
@@ -58,6 +67,8 @@ pub(crate) struct Worker<R: NetReplay> {
     pub shared: Arc<Mutex<Shared>>,
     pub lives: Arc<Mutex<Lifetimes>>,
     pub dropped: Arc<AtomicU64>,
+    /// Clears sent so far; see `Tap`.
+    pub epoch: Arc<AtomicU64>,
     pub config: Config,
     pub store: Box<dyn Store>,
     pub open: Option<FrameIn>,
@@ -82,13 +93,14 @@ impl<R: NetReplay> Worker<R> {
         config: Config,
         replay: R,
         ch: Channels<R::Out>,
-        (shared, lives, dropped): (Arc<Mutex<Shared>>, Arc<Mutex<Lifetimes>>, Arc<AtomicU64>),
+        (shared, lives, dropped, epoch): Arcs,
     ) -> Self {
         Self {
             ch,
             shared,
             lives,
             dropped,
+            epoch,
             store: crate::tiered::make(config.store),
             config,
             open: None,

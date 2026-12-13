@@ -73,8 +73,9 @@ fn install(app: &mut SweepLoomApp, moment: Moment<FlowHistory>) {
         tail: Some(moment.tail),
         procs: moment.procs,
         kind: Some(moment.kind),
+        cores: None,
     };
-    app.rewind.waiting = false;
+    app.rewind.waiting = None;
     app.rewind.mode = Mode::Paused {
         at: moment.at,
         shown_at: moment.at,
@@ -105,6 +106,26 @@ fn take_moments(app: &mut SweepLoomApp) {
     }
 }
 
+/// How long to poll at 60 fps for a moment before settling to the slow clock.
+/// The worker sends no answer when there is nothing to show (an empty
+/// timeline, a store swap), so a request must not keep the UI repainting.
+const ANSWER_POLL: Duration = Duration::from_secs(2);
+
+fn stop_waiting_if_unanswerable(app: &mut SweepLoomApp) {
+    let Some(since) = app.rewind.waiting else {
+        return;
+    };
+    let empty = app.rewind.handle.as_ref().is_some_and(|handle| {
+        handle
+            .shared()
+            .try_lock()
+            .is_ok_and(|shared| shared.newest.is_none())
+    });
+    if empty || since.elapsed() > ANSWER_POLL {
+        app.rewind.waiting = None;
+    }
+}
+
 /// Settings, the worker's answers and the repaint clock. Runs right after
 /// `refresh_live`, outside `with_live`.
 pub(super) fn frame(app: &mut SweepLoomApp, ctx: &egui::Context) {
@@ -116,6 +137,12 @@ pub(super) fn frame(app: &mut SweepLoomApp, ctx: &egui::Context) {
         handle.pump();
     }
     take_moments(app);
+    // Paused at now: the cores card must stop with the rest, though the live
+    // history keeps growing, until the first moment brings its own series.
+    let shown = &mut app.rewind.shown;
+    if app.rewind.mode != Mode::Live && shown.tail.is_none() && shown.cores.is_none() {
+        shown.cores = Some(crate::widgets::cpu_cores::history(ctx));
+    }
     let failed = app.rewind.handle.as_ref().is_some_and(|handle| {
         handle
             .shared()
@@ -125,7 +152,8 @@ pub(super) fn frame(app: &mut SweepLoomApp, ctx: &egui::Context) {
     if failed && app.rewind.is_rewound() {
         request(app, Transition::Resume);
     }
-    if app.rewind.waiting {
+    stop_waiting_if_unanswerable(app);
+    if app.rewind.waiting.is_some() {
         ctx.request_repaint_after(Duration::from_millis(16));
     } else if app.rewind.is_rewound() {
         ctx.request_repaint_after(Duration::from_secs(1));

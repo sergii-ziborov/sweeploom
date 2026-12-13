@@ -32,6 +32,9 @@ pub struct Sample {
     pub kind: RecordKind,
     /// Taken while the window was hidden in the tray.
     pub hidden: bool,
+    /// The clear count of the tap that offered it. The worker drops a sample
+    /// when a clear has happened since.
+    pub born: u64,
 }
 
 /// The UI's idle-clock score of one session.

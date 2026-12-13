@@ -90,12 +90,14 @@ impl RewindCap {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrayMode {
-    /// Drop everything recorded so far.
-    Clear,
-    /// Keep what was recorded and record Watch's light samples. Last, so an
-    /// unknown saved value lands here.
-    #[serde(other)]
+    /// Keep what was recorded and record Watch's light samples. A machine
+    /// lock or sleep must still clear it: that needs the OS signal from the
+    /// device hub (`rewind::on_power`), so Keep is an opt-in until it is wired.
     Keep,
+    /// Drop everything recorded so far. Last, so an unknown saved value lands
+    /// here, the choice that never keeps data.
+    #[serde(other)]
+    Clear,
 }
 
 /// The "Timeline" settings.
@@ -121,7 +123,9 @@ impl Default for RewindPrefs {
             window: RewindWindow::Min10,
             cap: RewindCap::Mb32,
             show_bar: true,
-            tray: TrayMode::Keep,
+            // Clear until `on_power` has a caller: lock and sleep never clear a
+            // kept timeline otherwise (spec 4.9 and 7).
+            tray: TrayMode::Clear,
         }
     }
 }
@@ -154,17 +158,17 @@ mod tests {
     fn missing_and_unknown_values_take_the_defaults() {
         let none: RewindPrefs = serde_json::from_str("{}").expect("empty");
         assert_eq!(none, RewindPrefs::default());
-        assert_eq!(none.tray, TrayMode::Keep);
+        assert_eq!(none.tray, TrayMode::Clear);
         let odd: RewindPrefs =
             serde_json::from_str(r#"{"window":"week","cap":"huge","tray":"nap"}"#).expect("odd");
         assert_eq!(odd, RewindPrefs::default());
         let set: RewindPrefs = serde_json::from_str(
-            r#"{"window":"min30","cap":"mb64","tray":"clear","enabled":false}"#,
+            r#"{"window":"min30","cap":"mb64","tray":"keep","enabled":false}"#,
         )
         .expect("set");
         assert_eq!(
             (set.window, set.cap, set.tray),
-            (RewindWindow::Min30, RewindCap::Mb64, TrayMode::Clear)
+            (RewindWindow::Min30, RewindCap::Mb64, TrayMode::Keep)
         );
         assert!(!set.enabled && set.show_bar);
         assert_eq!(set.duration(), Duration::from_secs(1800));

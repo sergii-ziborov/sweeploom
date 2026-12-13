@@ -43,12 +43,18 @@ pub fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
         app.confirm_terminate = false;
         return;
     };
-    // Validity is judged against the live session, never the one on screen (D5).
-    let members = if app.rewind.is_rewound() {
-        crate::rewind::live_session(app, session.id).map_or_else(Vec::new, |s| s.processes.clone())
-    } else {
-        session.processes.clone()
-    };
+    // Validity and the question come from the live session, never the one on
+    // screen: a click while rewound resumes within this very frame (D5).
+    let (members, label, rss) = crate::rewind::live_session(app, session.id).map_or_else(
+        || (Vec::new(), session.label().to_owned(), session.rss_bytes),
+        |live| {
+            (
+                live.processes.clone(),
+                live.label().to_owned(),
+                live.rss_bytes,
+            )
+        },
+    );
     if !pending.still_valid(&members) {
         app.pending_stop = None;
         app.confirm_terminate = false;
@@ -60,9 +66,9 @@ pub fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
     }
     ui.label(format!(
         "Terminate {} ({} frozen process keys, {})?",
-        session.label(),
+        label,
         pending.approved_keys.len(),
-        format_bytes(session.rss_bytes)
+        format_bytes(rss)
     ));
     let graceful = ProcessControlCapabilities::host().graceful_stop;
     ui.horizontal(|ui| {

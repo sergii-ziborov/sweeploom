@@ -29,6 +29,37 @@ fn a_ui_stall_clears_the_timeline_and_a_short_gap_does_not() {
 }
 
 #[test]
+fn the_cores_card_stops_with_a_pause_at_now() {
+    use crate::widgets::cpu_cores;
+    let (mut app, _) = fake_app();
+    let ctx = egui::Context::default();
+    let mut sample = app.snapshot.clone().expect("live");
+    cpu_cores::record(&ctx, &sample);
+    pause(&mut app);
+    frame(&mut app, &ctx);
+    // The live history keeps growing while paused; the card must not.
+    sample.captured_at += Duration::from_secs(1);
+    cpu_cores::record(&ctx, &sample);
+    assert_eq!(cpu_cores::history(&ctx).total.len(), 2);
+    assert_eq!(core_history(&app, &ctx).total.len(), 1);
+}
+
+#[test]
+fn a_seek_on_an_empty_timeline_stops_polling() {
+    let (mut app, fake) = fake_app();
+    clear(&mut app, sweeploom_rewind::ClearReason::User);
+    frame_of(&mut app);
+    seek(&mut app, fake.ago(10));
+    assert!(app.rewind.waiting.is_some(), "the request is in flight");
+    frame_of(&mut app);
+    assert!(
+        app.rewind.waiting.is_none(),
+        "nothing to show, so no answer is coming and no 60 fps repaint"
+    );
+    assert!(app.rewind.is_rewound(), "still paused, on the live frame");
+}
+
+#[test]
 fn the_page_closure_of_a_non_timeline_screen_sees_live_state() {
     let (mut app, fake) = fake_app();
     seek(&mut app, fake.ago(130));

@@ -20,7 +20,12 @@ fn events(app: &SweepLoomApp) -> Vec<EventKind> {
 #[test]
 fn hiding_with_keep_resumes_but_keeps_the_frames_and_records_tray_samples() {
     let (mut app, fake) = fake_app();
-    assert_eq!(app.prefs.rewind.tray, TrayMode::Keep, "Keep is the default");
+    assert_eq!(
+        app.prefs.rewind.tray,
+        TrayMode::Clear,
+        "Clear is the default until lock and sleep are wired"
+    );
+    app.prefs.rewind.tray = TrayMode::Keep;
     let before = recorded(&app);
     seek(&mut app, fake.ago(130));
     frame_of(&mut app);
@@ -49,6 +54,17 @@ fn hiding_with_keep_resumes_but_keeps_the_frames_and_records_tray_samples() {
 }
 
 #[test]
+fn leaving_the_background_of_a_window_that_never_hid_marks_nothing() {
+    let (mut app, _) = fake_app();
+    app.prefs.rewind.tray = TrayMode::Keep;
+    assert!(!app.hidden);
+    // Settings does this when the tray checkbox is turned off.
+    app.leave_background(&egui::Context::default());
+    frame_of(&mut app);
+    assert!(!events(&app).contains(&EventKind::Tray));
+}
+
+#[test]
 fn hiding_with_clear_resumes_and_clears() {
     let (mut app, fake) = fake_app();
     app.prefs.rewind.tray = TrayMode::Clear;
@@ -64,6 +80,7 @@ fn hiding_with_clear_resumes_and_clears() {
 #[test]
 fn a_hide_longer_than_the_stall_limit_is_not_a_sleep() {
     let (mut app, _) = fake_app();
+    app.prefs.rewind.tray = TrayMode::Keep;
     let before = recorded(&app);
     // The last visible frame was five minutes ago, then the window hid.
     app.rewind

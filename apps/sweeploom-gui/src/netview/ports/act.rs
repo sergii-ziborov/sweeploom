@@ -110,6 +110,11 @@ pub(super) fn stop(row: &Row, fake: bool) -> String {
     if fake {
         return "Demo data: no process was stopped.".to_owned();
     }
+    // The row may come from a past moment. Stopping is a present-tense action
+    // (the screen cannot resume from here; R3b replaces this with the guard).
+    if crate::rewind::spawns_held() {
+        return "Go back to live first, then confirm the stop again.".to_owned();
+    }
     if let Err(refusal) = stop_of(row, false) {
         return refusal.text();
     }

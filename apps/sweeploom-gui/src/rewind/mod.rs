@@ -112,6 +112,8 @@ pub(crate) struct Shown {
     pub(super) tail: Option<Tail>,
     pub(super) procs: HashMap<ProcessKey, ProcTail>,
     pub(super) kind: Option<RecordKind>,
+    /// Core history as it was when paused, until the first moment arrives.
+    pub(super) cores: Option<crate::widgets::cpu_cores::CoreHistory>,
 }
 
 /// The sampler thread's end of the timeline: offers finished samples.
@@ -147,8 +149,8 @@ pub(crate) struct Rewind {
     pub(super) in_live: bool,
     pub(super) queued: Vec<transitions::Transition>,
     pub(super) shown: Shown,
-    /// A Materialize is in flight: poll again soon.
-    pub(super) waiting: bool,
+    /// A Materialize is in flight since then: poll again soon.
+    pub(super) waiting: Option<Instant>,
     pub(super) applied: Option<(bool, Config)>,
     pub(super) inert: bool,
     pub(super) fake: bool,
@@ -166,7 +168,7 @@ impl Rewind {
             in_live: false,
             queued: Vec::new(),
             shown: Shown::default(),
-            waiting: false,
+            waiting: None,
             applied: None,
             inert,
             fake: false,

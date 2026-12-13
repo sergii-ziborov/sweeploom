@@ -128,9 +128,10 @@ pub(crate) fn proc_tail(app: &SweepLoomApp, key: ProcessKey) -> Option<&ProcTail
 /// moment's series while rewound, else the live history kept in `ctx`.
 pub(crate) fn core_history(app: &SweepLoomApp, ctx: &egui::Context) -> CoreHistory {
     let shown = tail(app).zip(app.snapshot.as_ref().map(|snapshot| &snapshot.cpu));
-    match shown {
-        Some((tail, cpu)) => CoreHistory::from_tail(tail, cpu.split, cpu.physical_cores),
-        None => cpu_cores::history(ctx),
+    match (shown, &app.rewind.shown.cores) {
+        (Some((tail, cpu)), _) => CoreHistory::from_tail(tail, cpu.split, cpu.physical_cores),
+        (None, Some(frozen)) => frozen.clone(),
+        (None, None) => cpu_cores::history(ctx),
     }
 }
 

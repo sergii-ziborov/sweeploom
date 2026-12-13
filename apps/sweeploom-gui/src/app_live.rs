@@ -57,8 +57,11 @@ impl SweepLoomApp {
     }
 
     pub(crate) fn leave_background(&mut self, ctx: &egui::Context) {
-        self.hidden = false;
-        crate::rewind::on_shown(self);
+        // Settings calls this too, with the window already on screen: no
+        // "Window is back" mark then.
+        if std::mem::replace(&mut self.hidden, false) {
+            crate::rewind::on_shown(self);
+        }
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(egui::vec2(1360.0, 860.0)));
         // Visible(false) stops Windows redraws, so restore both flags.
         ctx.send_viewport_cmd(ViewportCommand::Visible(true));
