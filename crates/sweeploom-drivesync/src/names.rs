@@ -24,6 +24,16 @@ pub(crate) fn is_vault_name(name: &str) -> bool {
     lower.starts_with("vault.slv") && (lower.ends_with(".json") || lower.ends_with(".tmp"))
 }
 
+/// The vault folder's write lock, `vault.slv.lock`.
+pub(crate) const VAULT_LOCK: &str = "vault.slv.lock";
+
+/// True for the vault's write lock in any letter case. Folder jobs never copy it and never
+/// compare, delete or archive one on the drive: a copied lock made a job folder look like a live
+/// vault to the arrival strip.
+pub(crate) fn is_vault_lock(name: &str) -> bool {
+    name.eq_ignore_ascii_case(VAULT_LOCK)
+}
+
 /// True for `CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`, with or without an extension.
 pub(crate) fn is_reserved(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or(name).trim_end();
@@ -174,6 +184,8 @@ mod tests {
         ] {
             assert!(!is_vault_name(name), "{name}");
         }
+        assert!(is_vault_lock("vault.slv.lock") && is_vault_lock("VAULT.SLV.LOCK"));
+        assert!(!is_vault_lock("vault.slv.json") && !is_vault_lock("vault.slv.lock.bak"));
     }
 
     #[test]

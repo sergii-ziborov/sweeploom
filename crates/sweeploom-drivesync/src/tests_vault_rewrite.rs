@@ -44,7 +44,7 @@ fn old_copies_with_hello_are_rewritten_under_their_names_and_new_ones_are_left()
         StripReport {
             rewritten: 2,
             unchanged: 1,
-            walked: true,
+            complete: true,
             ..StripReport::default()
         }
     );
@@ -144,7 +144,7 @@ fn a_drive_without_vault_copies_has_nothing_to_rewrite() {
     assert_eq!(
         strip_on(&f.roots.meta, &[], &StdFs),
         StripReport {
-            walked: true,
+            complete: true,
             ..StripReport::default()
         }
     );

@@ -110,12 +110,12 @@ fn vault_files_already_on_the_drive_are_stripped_in_place_and_never_touched_by_t
         strip(&with_hello("archived")).unwrap(),
         "rewritten in place, not archived again"
     );
-    assert_eq!((r.parts_hello, r.walked), (1, true));
+    assert_eq!((r.parts_hello, r.complete), (1, true));
     let again = strip_on(&f.roots.meta, &folders, &StdFs);
     assert_eq!(
-        (again.rewritten, again.parts_removed, again.walked),
-        (0, 0, false),
-        "the marker of the clean walk spares the next arrival the walk"
+        (again.rewritten, again.parts_removed, again.known),
+        (0, 0, 3),
+        "the marker of the complete walk spares the next arrival the reads"
     );
 
     // Mirror never moves the drive's vault files into the archive, and the source's are not copied.
@@ -156,26 +156,47 @@ fn the_part_file_of_a_vault_file_is_never_finished() {
         .set_modified(t(10))
         .unwrap();
     f.plan(&job, &StdFs).unwrap();
-    assert!(!part.exists(), "the part file is removed");
     assert!(
         f.target("vault.slv.json").is_none(),
-        "and never renamed into place"
+        "never renamed into place with its Hello data"
     );
+    assert!(part.exists(), "nor deleted: it may be the only copy");
+    // The arrival strip, which has `prepare`, keeps it without the Hello data.
+    let r = strip_on(&f.roots.meta, std::slice::from_ref(&f.roots.target), &StdFs);
+    assert_eq!((r.parts_restored, r.parts_hello), (1, 1));
+    assert!(!part.exists());
+    assert_eq!(
+        f.target("vault.slv.json"),
+        Some(strip(&with_hello("src")).unwrap())
+    );
+    assert!(leaks(&f).is_empty());
 }
 
 #[test]
-fn leftover_part_files_of_vault_copies_are_deleted_and_reported() {
+fn leftover_part_files_of_vault_copies_are_settled_and_reported() {
     let f = fx(TargetFsKind::ExFat);
     let dir = vault_dir(&f);
     fs::create_dir_all(&dir).unwrap();
+    // A whole copy whose rename was cut: the only one, kept without its Hello data.
     let cut = dir.join(part_name("vault.slv.20261201-090000.json"));
     fs::write(&cut, with_hello("yanked")).unwrap();
+    // One cut short while it was written: it never became a file.
+    let torn = dir.join(part_name("vault.slv.20261202-090000.json"));
+    fs::write(&torn, &with_hello("torn")[..40]).unwrap();
     let other = dir.join(part_name("notes.txt"));
     fs::write(&other, b"not ours").unwrap();
     let r = strip_on(&f.roots.meta, &[], &StdFs);
-    assert_eq!((r.parts_removed, r.rewritten, r.failed.len()), (1, 0, 0));
-    assert!(!cut.exists() && other.exists());
+    assert_eq!(
+        (r.parts_restored, r.parts_removed, r.parts_hello),
+        (1, 1, 1)
+    );
+    assert_eq!((r.rewritten, r.failed.len()), (0, 0));
+    assert!(!cut.exists() && !torn.exists() && other.exists());
+    assert_eq!(
+        fs::read(dir.join("vault.slv.20261201-090000.json")).unwrap(),
+        strip(&with_hello("yanked")).unwrap()
+    );
     assert!(leaks(&f).is_empty());
     let again = strip_on(&f.roots.meta, &[], &StdFs);
-    assert_eq!(again.parts_removed, 0);
+    assert_eq!((again.parts_removed, again.unchanged), (0, 1));
 }

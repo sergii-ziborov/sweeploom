@@ -63,9 +63,13 @@ fn a_stopped_strip_writes_nothing_more_and_walks_again_next_time() {
     let stopped = strip_copies(&target, &AtomicBool::new(true)).unwrap();
     assert!(stopped.stopped && holds_hello(&copy));
     let next = strip_copies(&target, &AtomicBool::new(false)).unwrap();
-    assert!(next.walked && !holds_hello(&copy));
+    assert!(next.complete && !holds_hello(&copy));
     let after = strip_copies(&target, &AtomicBool::new(false)).unwrap();
-    assert!(!after.walked, "a clean walk is done once per drive");
+    assert_eq!(
+        (after.known, after.rewritten),
+        (1, 0),
+        "a clean file is not read again"
+    );
     let _ = std::fs::remove_dir_all(root);
 }
 

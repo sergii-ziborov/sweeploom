@@ -48,6 +48,11 @@ pub(super) fn on_stripped(drives: &mut Drives, drive: &str, result: Result<Strip
             "vault copies: live vault folder left alone drive={name} folder={folder}"
         ));
     }
+    for (folder, text) in &report.unlisted {
+        drives.log.line(&format!(
+            "warn vault copies: folder not checked, tried again next time drive={name} folder={folder}: {text}"
+        ));
+    }
     if report.stopped {
         drives
             .log

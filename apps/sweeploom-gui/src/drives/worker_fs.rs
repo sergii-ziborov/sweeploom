@@ -43,8 +43,9 @@ pub(in crate::drives) fn prepare_vault(bytes: &[u8]) -> Result<Vec<u8>, String> 
 /// Rewrite the vault files a drive already holds that still carry Hello slots: the Vault job's
 /// copies, the archive, and the whole sync folder (an older version copied vault files into job
 /// folders byte for byte, also of jobs since deleted or renamed). The live vault folder of this
-/// PC (`target.vault` names its file) is never touched. The sync folder and the archive are
-/// walked until one walk ends cleanly; `<meta>\vault` is checked on every call.
+/// PC (`target.vault` names its file) is never touched, nor a folder whose vault lock is held
+/// right now. Everything is walked on every call, names only; a vault file a complete walk found
+/// clean is not read again while its size and mtime stay the same.
 pub(in crate::drives) fn strip_copies(
     target: &Target,
     cancel: &AtomicBool,

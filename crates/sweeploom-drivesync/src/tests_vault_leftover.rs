@@ -12,6 +12,7 @@ use crate::names::{case_name, part_name};
 use crate::tests_util::{Fx, fx};
 use crate::tests_vault_strip::{PLANTED, leaks, strip, strip_on, with_hello};
 use crate::types::{Mode, TargetFsKind};
+use crate::vault_strip_lock::hold;
 use crate::{StripScope, strip_vault_copies};
 
 fn sync_dir(f: &Fx) -> PathBuf {
@@ -33,10 +34,10 @@ fn holds_hello(path: &PathBuf) -> bool {
 fn a_live_vault_on_the_drive_is_never_read_or_written() {
     let f = fx(TargetFsKind::ExFat);
     let sync = sync_dir(&f);
-    // The vault folder of SweepLoom inside a folder job's target: it holds the write lock.
+    // A vault folder on the drive that another process is writing right now: its lock is held.
     let locked = sync.join("Work").join("SweepLoom");
     let live = put(&locked, "vault.slv.json", &with_hello("live"));
-    put(&locked, "vault.slv.lock", b"");
+    let held = hold(&put(&locked, "vault.slv.lock", b""));
     put(
         &locked.join("backups"),
         "vault.slv.v1-backup.json",
@@ -61,6 +62,9 @@ fn a_live_vault_on_the_drive_is_never_read_or_written() {
     assert!(!holds_hello(&copy));
     assert_eq!(r.skipped.len(), 2, "{:?}", r.skipped);
     assert!(r.failed.is_empty());
+    // A vault in use is tried again on the next arrival: the walk is not complete.
+    assert!(!r.complete && !f.roots.meta.join("vault-strip.json").exists());
+    drop(held);
 }
 
 #[test]
@@ -70,12 +74,15 @@ fn a_leftover_that_is_the_only_clean_copy_is_renamed_into_place() {
     let clean = strip(&with_hello("one")).unwrap();
     // The rewrite's rename was cut: only the stripped part file is left.
     let only = put(&dir, &part_name("vault.slv.json"), &clean);
-    // A raw part file whose final file is gone: it never became a file.
+    // A whole raw part file whose final file is gone: the only copy, with Hello data.
     let raw = put(
         &dir,
         &part_name("vault.slv.v1-backup.json"),
         &with_hello("raw"),
     );
+    // A raw case-rename temporary cut short: never a whole file.
+    let cut = with_hello("cut");
+    let torn = put(&dir, &case_name("vault.slv.v2.json"), &cut[..cut.len() / 2]);
     // A clean part file next to its final file.
     put(&dir, "vault.slv.pre-rekey-1.json", &clean);
     let extra = put(&dir, &part_name("vault.slv.pre-rekey-1.json"), &clean);
@@ -85,12 +92,18 @@ fn a_leftover_that_is_the_only_clean_copy_is_renamed_into_place() {
         clean,
         "not lost"
     );
-    assert!(!only.exists() && !raw.exists() && !extra.exists());
-    assert!(!dir.join("vault.slv.v1-backup.json").exists());
+    assert_eq!(
+        fs::read(dir.join("vault.slv.v1-backup.json")).unwrap(),
+        strip(&with_hello("raw")).unwrap(),
+        "the only copy is kept, without its Hello data"
+    );
+    assert!(!only.exists() && !raw.exists() && !extra.exists() && !torn.exists());
+    assert!(!dir.join("vault.slv.v2.json").exists());
     assert_eq!(
         (r.parts_restored, r.parts_removed, r.parts_hello),
-        (1, 2, 1)
+        (2, 2, 1)
     );
+    assert!(r.failed.is_empty() && r.complete);
     assert!(leaks(&f).is_empty());
 }
 
@@ -125,16 +138,18 @@ fn a_stopped_walk_is_not_marked_done_and_a_new_folder_is_walked() {
         cancel: &stop,
     };
     let r = strip_vault_copies(&f.roots.meta, &scope, &StdFs, &strip).unwrap();
-    assert!(r.stopped && r.walked && holds_hello(&copy));
+    assert!(r.stopped && !r.complete && holds_hello(&copy));
     let r = strip_on(&f.roots.meta, &folders, &StdFs);
-    assert!(!r.stopped && r.walked && !holds_hello(&copy));
-    assert!(
-        !strip_on(&f.roots.meta, &folders, &StdFs).walked,
-        "done once"
+    assert!(!r.stopped && r.complete && !holds_hello(&copy));
+    let again = strip_on(&f.roots.meta, &folders, &StdFs);
+    assert_eq!(
+        (again.known, again.unchanged, again.rewritten),
+        (1, 0, 0),
+        "a clean file is not read again"
     );
     let other = f.vol.join("Other");
     let late = put(&other, "vault.slv.json", &with_hello("late"));
-    assert!(strip_on(&f.roots.meta, &[other], &StdFs).walked);
+    assert_eq!(strip_on(&f.roots.meta, &[other], &StdFs).rewritten, 1);
     assert!(!holds_hello(&late));
 }
 

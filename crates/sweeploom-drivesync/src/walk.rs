@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::SyncError;
 use crate::exclude::matches_exclude_ci;
 use crate::fold::Keyer;
-use crate::names::{component_problem, is_internal, is_vault_name};
+use crate::names::{component_problem, is_internal, is_vault_lock, is_vault_name};
 use crate::source::{Kind, SourceFs, SrcEntry};
 use crate::types::{SkipReason, TargetFsKind};
 
@@ -184,6 +184,9 @@ fn one(
         Some(SkipReason::Symlink)
     } else if !is_dir && is_vault_name(name) {
         out.vault.push(child.clone());
+        Some(SkipReason::Excluded)
+    } else if !is_dir && is_vault_lock(name) {
+        // Left out without a preview line: it holds no data, the vault file next to it has one.
         Some(SkipReason::Excluded)
     } else if e.cloud && !rules.cloud_files && !is_dir {
         Some(SkipReason::CloudOnly)

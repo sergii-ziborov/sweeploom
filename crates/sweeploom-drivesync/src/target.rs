@@ -11,7 +11,7 @@ use crate::exclude::matches_exclude_ci;
 use crate::fold::Keyer;
 use crate::fs::{Meta, TargetFs};
 use crate::manifest::{ManEntry, Manifest, Origin};
-use crate::names::{case_target, is_internal, is_vault_name, part_target};
+use crate::names::{case_target, is_internal, is_vault_lock, is_vault_name, part_target};
 use crate::source::SourceFs;
 use crate::types::{Job, Roots, Warning};
 use crate::vault_strip_walk::clean_vault_header;
@@ -71,8 +71,9 @@ pub(crate) fn list(
             }
             let rel = RelPath::child(dir.as_ref(), &e.name);
             // A vault file on the drive is not the job's: it is never listed, so it is never
-            // compared, replaced or archived (the arrival strip rewrites it in place).
-            if !e.meta.is_dir && is_vault_name(&e.name) {
+            // compared, replaced or archived (the arrival strip rewrites it in place). The vault's
+            // write lock is kept out the same way.
+            if !e.meta.is_dir && (is_vault_name(&e.name) || is_vault_lock(&e.name)) {
                 out.vault_files.push(rel);
                 continue;
             }
@@ -172,8 +173,9 @@ pub(crate) fn recover(
 
 /// A part file or case-rename temporary of a vault file: deleted when its final file exists.
 /// When the final file is missing it is renamed into place if it is a whole vault file without
-/// Hello data (a yank during the rename of the arrival strip's rewrite left only it), and
-/// deleted otherwise: it holds raw vault bytes, or never became a file.
+/// Hello data (a yank during the rename of the arrival strip's rewrite left only it). Any other
+/// one is left as it is: it may be the only copy of a vault file and may hold Hello data, and
+/// planning has no `prepare` to take that out. The arrival strip settles it.
 fn settle_vault(
     r: &Recover<'_>,
     tgt: &mut Target,
@@ -187,10 +189,8 @@ fn settle_vault(
             if r.fs.read(leftover).is_ok_and(|b| clean_vault_header(&b)) {
                 r.fs.rename(leftover, &final_)?;
                 tgt.vault_files.push(rel);
-                Ok(())
-            } else {
-                r.fs.remove_file(leftover)
             }
+            Ok(())
         }
         Err(e) => Err(e),
     }
