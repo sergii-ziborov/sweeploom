@@ -5,10 +5,10 @@ use std::time::Instant;
 
 use sweeploom_devices::Ident;
 
-use super::DriveId;
 use super::autostart_rule::REINSERT_WINDOW;
 use super::guard::{Config, Guard, Out, Vol};
 use super::state::{DriveState, Identity, Run, size_changed};
+use super::{Ask, DriveId};
 
 impl Guard {
     /// New drives or settings from the GUI: keep each drive's state, match what is present.
@@ -48,19 +48,48 @@ impl Guard {
         self.push(Out::Changed);
     }
 
-    /// The user said "use this drive" for a serial-only match.
+    /// The user said "use this drive" (marker missing) or "use it" (a copy with a new serial).
     pub(crate) fn confirm(&mut self, id: &DriveId, now: Instant) {
         self.confirmed.insert(id.0.clone());
         let Some(i) = self.cfg.drives.iter().position(|k| k.id == *id) else {
             return;
         };
-        if self.states[i].identity == Some(Identity::NeedsConfirm) {
-            self.states[i].identity = Some(Identity::Exact);
-            self.states[i].note = None;
-            self.rearm();
-            self.queue_auto(i, now);
-            self.push(Out::Changed);
+        let Some(ask) = self.states[i].identity.and_then(Identity::ask) else {
+            return;
+        };
+        if ask == Ask::SerialChanged {
+            self.adopt_serial(i);
         }
+        self.states[i].identity = Some(Identity::Exact);
+        self.states[i].note = None;
+        self.rearm();
+        self.queue_auto(i, now);
+        self.push(Out::Changed);
+    }
+
+    /// Remember the present volume's serial number as this drive's own; the GUI saves it.
+    fn adopt_serial(&mut self, i: usize) {
+        let Some(new) = self.states[i].ident.as_ref().and_then(|ident| ident.serial) else {
+            return;
+        };
+        self.cfg.drives[i].adopt_serial(new);
+        let id = self.cfg.drives[i].id.clone();
+        self.push(Out::Adopt(id, new));
+    }
+
+    /// The user said "Not this drive": it is not this drive until it is plugged in again.
+    pub(crate) fn decline(&mut self, id: &DriveId) {
+        let Some(i) = self.cfg.drives.iter().position(|k| k.id == *id) else {
+            return;
+        };
+        let asked = self.states[i].identity.and_then(Identity::ask).is_some();
+        let Some(guid) = self.states[i].guid.clone().filter(|_| asked) else {
+            return;
+        };
+        self.declined.insert((id.0.clone(), guid));
+        self.states[i].clear_volume();
+        self.rearm();
+        self.push(Out::Changed);
     }
 
     /// Recompute which drives are armed and register handles for exactly those volumes.
@@ -104,20 +133,27 @@ impl Guard {
     }
 }
 
+/// The question for a drive that carries the mark of `name` but has another serial number.
+pub(super) fn copy_prompt(name: &str) -> String {
+    format!(
+        "This drive looks like a copy of \u{201c}{name}\u{201d}. Its serial number is different. Use it as \u{201c}{name}\u{201d}?"
+    )
+}
+
 pub(super) fn note_for(
     key: &super::state::KeyDrive,
     ident: &Ident,
     identity: Identity,
 ) -> Option<String> {
     match identity {
-        Identity::MarkerOnly if ident.serial.is_some() => {
-            Some("Drive serial changed; using the SweepLoom marker".to_owned())
-        }
         Identity::SerialOnly => Some(
             "Identified by serial number only. Another drive with the same serial would also count as this key."
                 .to_owned(),
         ),
-        Identity::NeedsConfirm => Some(format!("Use this drive for '{}'?", key.name)),
+        Identity::NeedsConfirm(Ask::MarkerMissing) => {
+            Some(format!("Use this drive for '{}'?", key.name))
+        }
+        Identity::NeedsConfirm(Ask::SerialChanged) => Some(copy_prompt(&key.name)),
         _ if size_changed(key, ident) => Some("The drive size differs from when it was added".to_owned()),
         _ => None,
     }

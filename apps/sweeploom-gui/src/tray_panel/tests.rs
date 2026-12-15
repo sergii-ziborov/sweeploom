@@ -25,6 +25,7 @@ pub(super) fn drive(id: &str, name: &str, armed: bool) -> DriveRow {
         state: RowState::Idle { last: None },
         armed,
         attention: false,
+        ask: None,
     }
 }
 

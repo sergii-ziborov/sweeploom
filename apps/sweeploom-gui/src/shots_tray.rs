@@ -30,6 +30,7 @@ fn drive(id: &str, name: &str, state: RowState, armed: bool) -> DriveRow {
         state,
         armed,
         attention: false,
+        ask: None,
     }
 }
 

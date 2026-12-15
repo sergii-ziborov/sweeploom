@@ -66,6 +66,7 @@ pub(super) fn drive(id: &str, serial: u32) -> KeyDrive {
         id: DriveId(id.into()),
         name: format!("Drive {id}"),
         serial,
+        serial_history: Vec::new(),
         marker: MARKER.into(),
         fs: "exFAT".into(),
         size: 64_021_856_256,

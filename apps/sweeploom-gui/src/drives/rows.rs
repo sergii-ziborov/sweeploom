@@ -91,6 +91,7 @@ pub(super) fn row_of(drives: &Drives, drive: &DriveConfig) -> DriveRow {
             state: RowState::Absent,
             armed: false,
             attention: false,
+            ask: None,
         });
     row.name.clone_from(&drive.name);
     let note = drives.notes.get(&drive.id);
@@ -159,6 +160,17 @@ pub(super) fn persist(drives: &mut Drives) {
             Tone::Warn,
         );
     }
+}
+
+/// A person said "use it" to a copy of a drive: keep its serial number as the drive's own.
+pub(super) fn adopt_serial(drives: &mut Drives, id: &DriveId, serial: u32) {
+    let Some(drive) = drives.cfg.drives.iter_mut().find(|d| d.id == id.0) else {
+        return;
+    };
+    drive.key.adopt_serial(serial);
+    let line = format!("drive {} accepted a new serial number", drive.name);
+    drives.log.line(&line);
+    persist(drives);
 }
 
 /// Write the per-PC GUID cache.

@@ -102,6 +102,8 @@ pub(super) enum Act {
     Stop(DriveId),
     /// "Use this drive for 'X'?" answered yes.
     Confirm(DriveId),
+    /// "Not this drive": it is not this drive until it is plugged in again.
+    Decline(DriveId),
     AddFolder(DriveId),
     EditJob(DriveId, String),
     PreviewJob(DriveId, String),

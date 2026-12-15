@@ -4,12 +4,12 @@ use std::time::{Duration, Instant};
 
 use sweeploom_devices::Ident;
 
-use super::VaultSignal;
 use super::autostart_rule::START_GRACE;
 use super::guard::{Backend, Config, Guard, Out, SessionClear, Vol};
 use super::lock_rule::ArmSignal;
 use super::locker::Locker;
 use super::state::{Identity, Phase, Run, locked_may_be, match_drive};
+use super::{Ask, VaultSignal};
 
 /// The volume interface arrives before its mount point.
 const SETTLE: Duration = Duration::from_secs(3);
@@ -202,8 +202,15 @@ impl Guard {
                 continue;
             }
             let key = &self.cfg.drives[i];
+            if self.declined.contains(&(key.id.0.clone(), guid.to_owned())) {
+                continue;
+            }
             let mut identity = match_drive(key, ident, marker);
-            if identity == Identity::NeedsConfirm && self.confirmed.contains(&key.id.0) {
+            // A yes to "use this drive" (no mark) stays for the session. A new serial number is
+            // asked about every time, until it is saved as the drive's own.
+            if identity == Identity::NeedsConfirm(Ask::MarkerMissing)
+                && self.confirmed.contains(&key.id.0)
+            {
                 identity = Identity::Exact;
             }
             if identity == Identity::NoMatch {

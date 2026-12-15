@@ -7,7 +7,7 @@ use sweeploom_devices::Ident;
 use sweeploom_drivesync::DriveConfig;
 
 use super::lock_rule::ArmSignal;
-use super::{DriveId, DriveRow, RowState};
+use super::{Ask, DriveId, DriveRow, RowState};
 use crate::prefs::Prefs;
 
 /// What the guard needs to know about one configured drive.
@@ -16,6 +16,8 @@ pub(crate) struct KeyDrive {
     pub id: DriveId,
     pub name: String,
     pub serial: u32,
+    /// Serial numbers the person already said yes to for this drive (newest first).
+    pub serial_history: Vec<u32>,
     /// The marker id as the hyphenated text of the uuid.
     pub marker: String,
     pub fs: String,
@@ -35,6 +37,7 @@ impl KeyDrive {
             id: DriveId(config.id.clone()),
             name: config.name.clone(),
             serial: config.key.serial,
+            serial_history: config.key.serial_history.clone(),
             marker: config.key.marker.to_string(),
             fs: config.key.fs.clone(),
             size: config.key.size,
@@ -44,6 +47,11 @@ impl KeyDrive {
             lock_vault: config.lock_vault_on_removal,
             has_jobs: config.jobs.iter().any(|job| job.enabled),
         }
+    }
+
+    /// "Use it" was answered for a copy with this serial number.
+    pub(crate) fn adopt_serial(&mut self, new: u32) {
+        sweeploom_drivesync::adopt_serial(&mut self.serial, &mut self.serial_history, new);
     }
 }
 
@@ -80,12 +88,11 @@ impl Settings {
 pub(crate) enum Identity {
     /// Serial and marker both match.
     Exact,
-    /// The marker matches, the serial does not (imaged or cloned): still the drive.
-    MarkerOnly,
     /// Key-only drive: serial, size and file system match.
     SerialOnly,
-    /// The serial matches but the marker is missing: ask before any write.
-    NeedsConfirm,
+    /// Maybe the drive, maybe a copy of it: no job runs and nothing is written until a person
+    /// says yes (the marker is missing, or the marker matches but the serial is new).
+    NeedsConfirm(Ask),
     /// Not this drive.
     NoMatch,
 }
@@ -93,7 +100,15 @@ pub(crate) enum Identity {
 impl Identity {
     /// Sure enough to arm and to start jobs.
     pub(crate) fn is_sure(self) -> bool {
-        matches!(self, Self::Exact | Self::MarkerOnly | Self::SerialOnly)
+        matches!(self, Self::Exact | Self::SerialOnly)
+    }
+
+    /// The question a person must answer, if there is one.
+    pub(crate) fn ask(self) -> Option<Ask> {
+        match self {
+            Self::NeedsConfirm(ask) => Some(ask),
+            _ => None,
+        }
     }
 }
 
@@ -110,13 +125,19 @@ pub(crate) fn match_drive(key: &KeyDrive, ident: &Ident, marker: Option<&str>) -
     }
     match marker {
         Some(found) if found.eq_ignore_ascii_case(&key.marker) => {
-            if serial_eq {
+            // The marker is a plain file anyone can copy to another stick: a new serial is a
+            // question, unless the person already said yes to that serial.
+            let known = serial_eq
+                || ident
+                    .serial
+                    .is_some_and(|s| key.serial_history.contains(&s));
+            if known {
                 Identity::Exact
             } else {
-                Identity::MarkerOnly
+                Identity::NeedsConfirm(Ask::SerialChanged)
             }
         }
-        None if serial_eq => Identity::NeedsConfirm,
+        None if serial_eq => Identity::NeedsConfirm(Ask::MarkerMissing),
         _ => Identity::NoMatch,
     }
 }
@@ -239,7 +260,10 @@ impl DriveState {
 
     /// The row the GUI shows.
     pub(crate) fn row(&self, key: &KeyDrive) -> DriveRow {
-        let unconfirmed = self.identity == Some(Identity::NeedsConfirm);
+        let ask = self
+            .identity
+            .and_then(Identity::ask)
+            .filter(|_| self.phase == Phase::Present);
         let state = match (self.phase, self.run) {
             (Phase::Absent, _) => RowState::Absent,
             (Phase::Settling, _) => RowState::Settling,
@@ -258,7 +282,8 @@ impl DriveState {
             sure: self.identified(),
             state,
             armed: self.armed,
-            attention: unconfirmed || matches!(self.run, Run::NeedsReview | Run::Failed),
+            attention: ask.is_some() || matches!(self.run, Run::NeedsReview | Run::Failed),
+            ask,
         }
     }
 }

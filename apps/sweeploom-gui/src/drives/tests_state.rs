@@ -37,6 +37,7 @@ pub(super) fn hub_row(state: RowState) -> DriveRow {
         state,
         armed: false,
         attention: false,
+        ask: None,
     }
 }
 

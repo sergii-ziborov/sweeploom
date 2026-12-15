@@ -26,6 +26,17 @@ pub(crate) struct DriveRow {
     pub armed: bool,
     /// Needs attention (review, failure).
     pub attention: bool,
+    /// The drive is present but a person must say yes before anything is written to it.
+    pub ask: Option<Ask>,
+}
+
+/// Why a present drive needs a yes before jobs run on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ask {
+    /// The serial number matches but the drive has no SweepLoom mark.
+    MarkerMissing,
+    /// The mark matches but the serial number is different: a copy of the drive.
+    SerialChanged,
 }
 
 /// What a drive is doing.
