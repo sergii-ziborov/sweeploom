@@ -1,4 +1,6 @@
-//! Older vault copies on a drive lose their Windows Hello slots once, on arrival, and the app is told.
+//! Older vault files on a drive lose their Windows Hello slots once, on arrival, and the app is told.
+
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 use sweeploom_drivesync::StripReport;
@@ -15,6 +17,7 @@ fn report(rewritten: usize, failed: &[&str]) -> StripReport {
     StripReport {
         rewritten,
         unchanged: 0,
+        parts_removed: 0,
         failed: failed
             .iter()
             .map(|name| ((*name).to_owned(), "denied".to_owned()))
@@ -108,7 +111,7 @@ fn drive_with_old_copies(name: &str) -> (std::path::PathBuf, Target, Vec<u8>) {
 fn the_worker_rewrites_old_copies_once_and_they_still_open() {
     let (root, target, original) = drive_with_old_copies("once");
     assert!(has_hello(&original));
-    let first = strip_copies(&target).unwrap();
+    let first = strip_copies(&target, &[]).unwrap();
     assert_eq!(
         (first.rewritten, first.unchanged, first.failed.len()),
         (2, 1, 0)
@@ -137,13 +140,75 @@ fn the_worker_rewrites_old_copies_once_and_they_still_open() {
         ],
         "names stay, nothing is left over"
     );
-    let second = strip_copies(&target).unwrap();
+    let second = strip_copies(&target, &[]).unwrap();
     assert_eq!(
         (second.rewritten, second.unchanged),
         (0, 3),
         "once per drive"
     );
     assert!(prepare_vault(b"not a vault").is_err());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// Run the worker until it is idle and hand every answer to the page. True when a strip report
+/// came back.
+fn drain_worker(drives: &mut Drives, ctx: &egui::Context) -> bool {
+    let end = Instant::now() + Duration::from_secs(20);
+    let mut stripped = false;
+    loop {
+        drives.worker.pump(ctx);
+        for msg in drives.worker.poll() {
+            stripped |= matches!(msg, Msg::Stripped { .. });
+            flow::on_msg(drives, ctx, msg);
+        }
+        if !drives.worker.is_busy() {
+            return stripped;
+        }
+        assert!(Instant::now() < end, "the worker did not finish");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn an_arrival_strips_vault_copies_job_folders_and_part_files_through_the_worker() {
+    let (root, target, original) = drive_with_old_copies("arrival");
+    let drive = root.join("drive");
+    let sync = drive.join("SweepLoom Sync");
+    let work = sync.join("Work").join("AppData");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(work.join("vault.slv.json"), &original).unwrap();
+    let pictures = sync.join("Pictures");
+    std::fs::create_dir_all(&pictures).unwrap();
+    let part = pictures.join(".vault.slv.json.sweeploom-part");
+    std::fs::write(&part, &original).unwrap();
+    let mut drives = Drives::inert();
+    drives.cfg = fake::config();
+    drives.guids.insert("d-backup".into(), target.guid.clone());
+    let ctx = egui::Context::default();
+    super::strip_note::request_strip(&mut drives, "d-backup");
+    drives.worker.pump(&ctx);
+    assert!(
+        drives.worker.busy_drive().is_none(),
+        "a run of the drive may queue behind the strip"
+    );
+    assert!(drain_worker(&mut drives, &ctx));
+    assert!(!has_hello(
+        &std::fs::read(work.join("vault.slv.json")).unwrap()
+    ));
+    assert!(!part.exists(), "the part file of a vault file is gone");
+    let vault = drive.join(".sweeploom-sync").join("vault");
+    for entry in std::fs::read_dir(vault).unwrap() {
+        assert!(!has_hello(&std::fs::read(entry.unwrap().path()).unwrap()));
+    }
+    assert_eq!(
+        drives.take_stripped(),
+        4,
+        "two copies, one job file, one part"
+    );
+    // The next arrival finds nothing: no report, no count.
+    super::strip_note::request_strip(&mut drives, "d-backup");
+    drain_worker(&mut drives, &ctx);
+    assert_eq!(drives.take_stripped(), 0);
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -158,5 +223,5 @@ fn a_drive_that_never_got_a_vault_copy_has_nothing_to_do() {
         fs: "exFAT".into(),
         vault: None,
     };
-    assert_eq!(strip_copies(&target).unwrap(), StripReport::default());
+    assert_eq!(strip_copies(&target, &[]).unwrap(), StripReport::default());
 }

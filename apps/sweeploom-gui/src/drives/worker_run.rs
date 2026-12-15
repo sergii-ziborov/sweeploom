@@ -46,6 +46,14 @@ pub(super) fn execute(cmd: Cmd, io: &Io) {
             let result = fs::clean(&target, keep_days);
             io.send(Msg::Cleaned { drive, result });
         }
+        Cmd::Strip {
+            drive,
+            target,
+            jobs,
+        } => {
+            let result = fs::strip_copies(&target, &jobs).map_err(|error| error.to_string());
+            io.send(Msg::Stripped { drive, result });
+        }
     }
 }
 
@@ -84,7 +92,6 @@ fn sync(
     approved: Option<&str>,
 ) {
     let target_fs = fs::target_fs();
-    strip_old_copies(io, drive, target);
     for (job, held) in jobs {
         if io.cancel.load(Ordering::SeqCst) {
             break;
@@ -133,19 +140,6 @@ fn sync(
             Err(error) => fail(&error),
         }
     }
-}
-
-/// Before the jobs of an arrival: vault copies from before the strip lose their Hello slots.
-/// Says nothing when there was nothing to do.
-fn strip_old_copies(io: &Io, drive: &str, target: &Target) {
-    let result = fs::strip_copies(target).map_err(|error| error.to_string());
-    if matches!(&result, Ok(report) if report.rewritten == 0 && report.failed.is_empty()) {
-        return;
-    }
-    io.send(Msg::Stripped {
-        drive: drive.to_owned(),
-        result,
-    });
 }
 
 fn run_job(

@@ -19,6 +19,9 @@ use crate::types::{Job, Mode, Plan, Roots, Source, Warning};
 use crate::vault_job;
 use crate::walk::{self, WalkRules};
 
+/// The preview line for a vault file a folder job leaves out.
+pub(crate) const VAULT_LEFT_OUT: &str = "A vault file is never copied by a folder job: it can hold Windows Hello data. Add a Vault job to back up the vault";
+
 /// What a run of `job` would do. Fails with `SourceMissing` when the source folder is gone,
 /// `InvalidConfig` for a job or roots that break B.3 or B.4.8 #10, and `NoSpace` when the copies
 /// do not fit. `Plan::review` says when a person must look first; auto-start never runs such a
@@ -95,6 +98,10 @@ pub(crate) fn plan_with(
         }
     }
     warnings.extend(d.warnings);
+    warnings.extend(walk.vault.iter().map(|rel| Warning {
+        text: VAULT_LEFT_OUT.into(),
+        rel: Some(rel.clone()),
+    }));
     let totals = review::totals(&d.actions);
     let counts = Counts {
         mode: job.mode,

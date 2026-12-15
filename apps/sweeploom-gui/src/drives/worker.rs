@@ -72,15 +72,24 @@ pub(super) enum Cmd {
         target: Target,
         keep_days: u32,
     },
+    /// Rewrite the vault files a drive already holds without their Hello slots: its Vault job
+    /// copies, its archive and its folder jobs' targets. Once per arrival of a sure drive.
+    Strip {
+        drive: String,
+        target: Target,
+        jobs: Vec<Job>,
+    },
 }
 
 impl Cmd {
+    /// The drive the command keeps busy. A strip keeps none: a run of the same drive may queue
+    /// behind it.
     fn drive(&self) -> &str {
         match self {
             Self::Preview { drive, .. } | Self::Sync { drive, .. } | Self::Clean { drive, .. } => {
                 drive
             }
-            Self::Volumes { .. } | Self::Add { .. } => "",
+            Self::Volumes { .. } | Self::Add { .. } | Self::Strip { .. } => "",
         }
     }
 }
@@ -111,6 +120,7 @@ pub(super) enum Msg {
         raw: String,
     },
     /// Older vault copies on the drive were rewritten without their Hello slots, or could not be.
+    /// Ends `Strip`.
     Stripped {
         drive: String,
         result: Result<StripReport, String>,
@@ -132,11 +142,7 @@ impl Msg {
     fn ends_command(&self) -> bool {
         !matches!(
             self,
-            Self::Progress { .. }
-                | Self::Held { .. }
-                | Self::Done { .. }
-                | Self::Failed { .. }
-                | Self::Stripped { .. }
+            Self::Progress { .. } | Self::Held { .. } | Self::Done { .. } | Self::Failed { .. }
         )
     }
 }

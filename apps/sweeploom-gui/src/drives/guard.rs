@@ -59,6 +59,8 @@ pub(crate) enum Out {
     Log(String),
     /// A run for the worker.
     Run(RunRequest),
+    /// A drive became sure on this arrival (its volume path): strip its old vault copies.
+    Strip(DriveId, String),
     /// The event, for subscribers (Disks).
     Event(DeviceEvent),
     /// A person said "use it" for a copy of a drive: the GUI stores this serial number.

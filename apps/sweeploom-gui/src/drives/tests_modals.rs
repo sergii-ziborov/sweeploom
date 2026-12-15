@@ -17,6 +17,7 @@ fn the_dialogs_fit_a_window_of_880_by_600() {
                 "Add folder",
                 "Source",
                 "Folder name on the drive",
+                super::ui_editor::VAULT_NOTE,
                 "I understand",
                 "Save",
                 "Cancel",

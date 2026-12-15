@@ -70,6 +70,8 @@ pub(super) struct Shared {
     pub(super) session_locked: bool,
     pub(super) vault: Vec<VaultSignal>,
     pub(super) runs: Vec<RunRequest>,
+    /// Drives that became sure on an arrival, with their volume path.
+    pub(super) strips: Vec<(DriveId, String)>,
     pub(super) adopted: Vec<(DriveId, u32)>,
     pub(super) notices: Vec<String>,
     pub(super) logs: Vec<String>,
@@ -158,6 +160,11 @@ impl Hub {
     /// Runs for the worker, in order.
     pub(crate) fn take_runs(&self) -> Vec<RunRequest> {
         std::mem::take(&mut held(&self.shared).runs)
+    }
+
+    /// Drives that became sure since the last call: the worker strips their old vault copies.
+    pub(crate) fn take_strips(&self) -> Vec<(DriveId, String)> {
+        std::mem::take(&mut held(&self.shared).strips)
     }
 
     /// Serial numbers a person said "use it" to: the GUI saves them.

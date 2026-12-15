@@ -41,6 +41,7 @@ struct Pulled {
     rows: Vec<DriveRow>,
     guids: Vec<(String, String)>,
     runs: Vec<super::state::RunRequest>,
+    strips: Vec<(DriveId, String)>,
     adopted: Vec<(DriveId, u32)>,
     vault: Vec<VaultSignal>,
     notices: Vec<String>,
@@ -175,6 +176,7 @@ fn pull(drives: &Drives) -> Option<Pulled> {
         rows,
         guids,
         runs: hub.take_runs(),
+        strips: hub.take_strips(),
         adopted: hub.take_adopted(),
         vault: hub.take_vault_events(),
         notices: hub.take_notices(),
@@ -232,6 +234,11 @@ fn apply(drives: &mut Drives, pulled: Pulled) {
     }
     for line in pulled.log {
         drives.log.line(&line);
+    }
+    // Before the runs: the strip goes first in the worker's queue.
+    for (id, guid) in pulled.strips {
+        drives.set_guid(&id, &guid);
+        super::strip_note::request_strip(drives, &id.0);
     }
     for run in pulled.runs {
         drives.set_guid(&run.drive, &run.guid_path);

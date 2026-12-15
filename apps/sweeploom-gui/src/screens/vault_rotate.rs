@@ -1,6 +1,8 @@
 //! The one-time card that offers to rotate the vault key. It follows the first rewrite of an older
 //! vault copy on a drive: those copies held the Windows Hello unlock data, and a rewrite is not a
-//! secure erase. Rotating makes that data useless. The card shows once; both buttons answer it.
+//! secure erase. Rotating makes that data useless. The card stays until it is answered: "Later",
+//! or a key rotation that finished. Opening the dialog and cancelling it, or a rotation that
+//! failed, leaves it waiting.
 
 use eframe::egui;
 
@@ -31,15 +33,24 @@ pub(super) fn row(app: &mut SweepLoomApp, ui: &mut egui::Ui, text: impl Fn(&mut 
     }
 }
 
-/// Open the change-passphrase dialog with the key rotation on and the explanation above it.
+/// Open the change-passphrase dialog with the key rotation on and the explanation above it. The
+/// offer is answered only when the rotation finishes (see [`settle`]).
 fn rotate_now(app: &mut SweepLoomApp) {
-    answer(app);
     app.vault.pass_form.rotate = true;
     app.vault.pass_form.from_offer = true;
     app.vault.dialog = Some(Dialog::Passphrase);
 }
 
-/// Either button ends the offer for good.
+/// A key rotation finished since the last frame (from this card or from the toolbar): the offer
+/// is answered for good. Called each frame the banner slot is drawn; true while the card waits.
+pub(super) fn settle(app: &mut SweepLoomApp) -> bool {
+    if std::mem::take(&mut app.vault.banners.rotated) && pending(app) {
+        answer(app);
+    }
+    pending(app)
+}
+
+/// "Later" or a finished rotation ends the offer for good.
 fn answer(app: &mut SweepLoomApp) {
     app.prefs.vault.rotate_offer = RotateOffer::Done;
     app.persist_prefs();
@@ -72,7 +83,53 @@ mod tests {
         rotate_now(&mut app);
         assert_eq!(app.vault.dialog, Some(Dialog::Passphrase));
         assert!(app.vault.pass_form.rotate && app.vault.pass_form.from_offer);
-        assert!(!pending(&app));
+        assert!(pending(&app), "opening the dialog is not an answer");
+    }
+
+    #[test]
+    fn only_a_finished_key_rotation_answers_the_offer() {
+        use super::super::api::{Fail, FailKind};
+        use super::super::jobs::Done;
+        let ctx = egui::Context::default();
+        let mut app = for_layout_tests();
+        app.offer_key_rotation();
+        // Cancel: the dialog closes, nothing ran.
+        rotate_now(&mut app);
+        app.vault.dialog = None;
+        settle(&mut app);
+        assert!(pending(&app), "cancelled");
+        // The rotation failed (wrong passphrase).
+        rotate_now(&mut app);
+        let fail = Fail::of(FailKind::Passphrase, "Passphrase refused");
+        let failed = Done::Failed {
+            label: "passphrase",
+            fail,
+        };
+        app.vault.apply(&ctx, failed);
+        settle(&mut app);
+        assert!(pending(&app), "failed");
+        // A passphrase change without a new key does not make the old copies useless.
+        app.vault.apply(&ctx, Done::Rekeyed(false));
+        settle(&mut app);
+        assert!(pending(&app), "the key was kept");
+        app.vault.apply(&ctx, Done::Rekeyed(true));
+        assert!(pending(&app), "answered when the screen settles it");
+        settle(&mut app);
+        assert_eq!(app.prefs.vault.rotate_offer, RotateOffer::Done);
+        app.offer_key_rotation();
+        assert!(!pending(&app), "an answered card never comes back");
+    }
+
+    #[test]
+    fn a_rotation_while_no_offer_waits_does_not_answer_a_later_one() {
+        let ctx = egui::Context::default();
+        let mut app = for_layout_tests();
+        app.vault
+            .apply(&ctx, super::super::jobs::Done::Rekeyed(true));
+        settle(&mut app);
+        assert_eq!(app.prefs.vault.rotate_offer, RotateOffer::Idle);
+        app.offer_key_rotation();
+        assert!(pending(&app));
     }
 
     #[test]

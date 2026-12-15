@@ -11,7 +11,7 @@ use crate::exclude::matches_exclude_ci;
 use crate::fold::Keyer;
 use crate::fs::{Meta, TargetFs};
 use crate::manifest::{ManEntry, Manifest, Origin};
-use crate::names::{case_target, is_internal, part_target};
+use crate::names::{case_target, is_internal, is_vault_name, part_target};
 use crate::source::SourceFs;
 use crate::types::{Job, Roots, Warning};
 use crate::walk::RelPath;
@@ -67,7 +67,10 @@ pub(crate) fn list(
                 continue;
             }
             let rel = RelPath::child(dir.as_ref(), &e.name);
+            // A vault file on the drive is not the job's: it is never listed, so it is never
+            // compared, replaced or archived (the arrival strip rewrites it in place).
             if is_internal(&e.name)
+                || (!e.meta.is_dir && is_vault_name(&e.name))
                 || !rel.is_safe()
                 || matches_exclude_ci(&job.excludes, &rel, e.meta.is_dir, ci_match)
             {
@@ -110,7 +113,9 @@ pub(crate) fn recover(
     for (rel, part_meta) in std::mem::take(&mut tgt.parts) {
         let final_ = rel.under(&r.roots.target)?;
         let part = final_.with_file_name(crate::names::part_name(rel.file_name()));
-        if finish_ok(r, &rel, &part_meta, man) && r.fs.metadata(&final_).is_err() {
+        // The part file of a vault file is never finished: it holds raw vault bytes.
+        let vault = is_vault_name(rel.file_name());
+        if !vault && finish_ok(r, &rel, &part_meta, man) && r.fs.metadata(&final_).is_err() {
             r.fs.rename(&part, &final_)?;
             let dst = r.fs.metadata(&final_)?;
             let src = r.src.stat(&rel.under(r.source)?)?;

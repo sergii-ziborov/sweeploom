@@ -31,7 +31,7 @@ pub(super) fn run(mut guard: Guard, rx: &Receiver<Msg>, shared: &Mutex<Shared>, 
             Ok(Msg::Run(id, status)) => guard.run_status(&id, status, now),
             Ok(Msg::Busy(guid, on)) => guard.set_busy(&guid, on, now),
             Ok(Msg::Confirm(id)) => guard.confirm(&id, now),
-            Ok(Msg::Decline(id)) => guard.decline(&id),
+            Ok(Msg::Decline(id)) => guard.decline(&id, now),
             Err(RecvTimeoutError::Timeout) => {}
         }
         guard.timer(now);
@@ -66,6 +66,7 @@ fn publish(
             Out::Notice(text) => state.notices.push(text),
             Out::Log(line) => state.logs.push(line),
             Out::Run(request) => state.runs.push(request),
+            Out::Strip(id, guid) => state.strips.push((id, guid)),
             Out::Adopt(id, serial) => state.adopted.push((id, serial)),
             Out::Event(event) => subs.retain(|tx| tx.send(event.clone()).is_ok()),
             Out::Changed => {}
