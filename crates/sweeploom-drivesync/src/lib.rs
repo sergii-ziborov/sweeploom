@@ -31,6 +31,7 @@ mod target;
 mod types;
 mod vault_job;
 mod vault_keep;
+mod vault_strip;
 mod walk;
 
 #[cfg(test)]
@@ -47,6 +48,10 @@ mod tests_rules;
 mod tests_util;
 #[cfg(test)]
 mod tests_vault;
+#[cfg(test)]
+mod tests_vault_rewrite;
+#[cfg(test)]
+mod tests_vault_strip;
 #[cfg(test)]
 mod tests_yank;
 
@@ -66,7 +71,7 @@ pub use config_file::{
 pub use exclude::{DEFAULT_EXCLUDES, matches_exclude};
 pub use fs::{Entry, Meta, StdFs, TargetFs, WriteSync};
 pub use plan::plan;
-pub use report::{Outcome, Progress, RunHooks, RunReport, VaultCheck, VerifyVault};
+pub use report::{Outcome, PrepareVault, Progress, RunHooks, RunReport, VaultCheck, VerifyVault};
 pub use run::run;
 pub use types::{
     Action, ConflictRule, Job, Mode, Plan, ReviewReason, Roots, SkipReason, Source, TargetFsKind,
@@ -74,6 +79,7 @@ pub use types::{
 };
 pub use vault_job::{UnverifiedCheck, confirm_unverified};
 pub use vault_keep::{VaultBackup, vault_backups};
+pub use vault_strip::{StripReport, strip_vault_copies};
 pub use walk::RelPath;
 
 /// Why planning or running failed.

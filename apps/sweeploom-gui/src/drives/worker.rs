@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use eframe::egui;
-use sweeploom_drivesync::{Job, Plan, Progress, RunReport, VaultCheck};
+use sweeploom_drivesync::{Job, Plan, Progress, RunReport, StripReport, VaultCheck};
 
 #[path = "worker_fs.rs"]
 mod fs;
@@ -19,6 +19,8 @@ mod run;
 #[path = "worker_volumes.rs"]
 mod volumes;
 
+#[cfg(test)]
+pub(super) use fs::{prepare_vault, strip_copies};
 pub(super) use run::{Rate, Running};
 #[cfg(test)]
 pub(super) use run::{due, message};
@@ -108,6 +110,11 @@ pub(super) enum Msg {
         text: String,
         raw: String,
     },
+    /// Older vault copies on the drive were rewritten without their Hello slots, or could not be.
+    Stripped {
+        drive: String,
+        result: Result<StripReport, String>,
+    },
     /// A `Sync` ended.
     Idle { drive: String },
     /// Volumes for the Add menu. Ends `Volumes`.
@@ -125,7 +132,11 @@ impl Msg {
     fn ends_command(&self) -> bool {
         !matches!(
             self,
-            Self::Progress { .. } | Self::Held { .. } | Self::Done { .. } | Self::Failed { .. }
+            Self::Progress { .. }
+                | Self::Held { .. }
+                | Self::Done { .. }
+                | Self::Failed { .. }
+                | Self::Stripped { .. }
         )
     }
 }

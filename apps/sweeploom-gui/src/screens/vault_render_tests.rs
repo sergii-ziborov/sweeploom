@@ -224,6 +224,22 @@ fn banners_take_one_row_and_the_rest_wait_behind_a_chip() {
 }
 
 #[test]
+fn the_rotation_card_is_a_banner_with_two_answers_until_it_is_answered() {
+    let mut rig = Rig::new(VaultFake::Unlocked);
+    let (_, text) = rig.draw(SMALL);
+    assert!(!text.contains("Rotate vault key"));
+    rig.app.offer_key_rotation();
+    let (page, text) = rig.draw(SMALL);
+    assert!(!page.fallback && page.overflow <= 1.0, "{page:?}");
+    assert!(
+        text.contains("Rotate vault key") && text.contains("Later"),
+        "{text}"
+    );
+    rig.app.prefs.vault.rotate_offer = crate::prefs::RotateOffer::Done;
+    assert!(!rig.draw(SMALL).1.contains("Rotate vault key"));
+}
+
+#[test]
 fn settings_vault_fits_the_smallest_size() {
     let mut rig = Rig::new(VaultFake::Unlocked);
     rig.app.nav = Nav::Settings;

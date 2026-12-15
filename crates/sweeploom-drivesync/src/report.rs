@@ -9,12 +9,19 @@ use crate::walk::RelPath;
 /// Checks the vault file before a vault job copies it.
 pub type VerifyVault<'a> = &'a dyn Fn(&[u8]) -> Result<VaultCheck, String>;
 
+/// Changes the vault file's bytes before they are hashed, checked and written (strips the
+/// Windows Hello slots). The error text only says the file is not a vault file.
+pub type PrepareVault<'a> = &'a dyn Fn(&[u8]) -> Result<Vec<u8>, String>;
+
 /// Callbacks for a run.
 pub struct RunHooks<'a> {
     /// Progress, throttled by the caller to four a second.
     pub progress: &'a dyn Fn(Progress),
     /// Vault job: check the file before it is copied.
     pub verify_vault: Option<VerifyVault<'a>>,
+    /// Vault job: transform the bytes right after they are read, before the hash that dedupes
+    /// against the newest copy, the check and the write. `None` copies the bytes as they are.
+    pub prepare_vault: Option<PrepareVault<'a>>,
     /// The clock.
     pub now: &'a dyn Fn() -> SystemTime,
 }

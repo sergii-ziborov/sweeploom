@@ -104,6 +104,20 @@ pub(crate) fn run(
         archive_dir: None,
     };
     let bytes = read_source(src, &vault_file(&roots.source))?;
+    // Before the hash: the dedupe, the check and the write all see the prepared bytes.
+    let bytes = match hooks.prepare_vault {
+        Some(prepare) => match prepare(&bytes) {
+            Ok(prepared) => prepared,
+            Err(_) => {
+                return Ok(report(
+                    Outcome::Failed(DAMAGED.into()),
+                    Totals::default(),
+                    0,
+                ));
+            }
+        },
+        None => bytes,
+    };
     let dir = roots.meta.join("vault");
     let backups = vault_keep::list(fs, &dir)?;
     let sha = hash::of_bytes(&bytes);
@@ -148,7 +162,7 @@ pub(crate) fn run(
 }
 
 /// Part file, `sync_all`, rename: the same yank-safe write as folder jobs.
-fn write(fs: &dyn TargetFs, dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write(fs: &dyn TargetFs, dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     fs.create_dir_all(dir)?;
     let part = dir.join(part_name(name));
     let mut w = fs.create_part(&part)?;

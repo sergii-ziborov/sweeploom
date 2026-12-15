@@ -33,6 +33,20 @@ impl TrayStyle {
     }
 }
 
+/// Where the one-time "rotate the vault key" card is. It follows the first rewrite of an older
+/// vault copy on a drive and is shown once.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RotateOffer {
+    /// No older copy on a drive was rewritten yet.
+    #[default]
+    Idle,
+    /// One was; the card waits for a person.
+    Pending,
+    /// The card was answered. It does not come back.
+    Done,
+}
+
 /// Vault, Drive Sync and tray preferences. Flattened into `prefs.json`.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct VaultPrefs {
@@ -82,6 +96,8 @@ pub struct VaultPrefs {
     pub lock_test_mode: bool,
     /// Tray menu style.
     pub tray_style: TrayStyle,
+    /// The one-time card that offers to rotate the vault key.
+    pub rotate_offer: RotateOffer,
 }
 
 impl Default for VaultPrefs {
@@ -110,6 +126,7 @@ impl Default for VaultPrefs {
             lock_skip_safe_remove: false,
             lock_test_mode: false,
             tray_style: TrayStyle::platform_default(),
+            rotate_offer: RotateOffer::Idle,
         }
     }
 }
@@ -149,6 +166,7 @@ impl<'de> Deserialize<'de> for VaultPrefs {
             lock_skip_safe_remove: lenient(&map, "lock_skip_safe_remove", d.lock_skip_safe_remove),
             lock_test_mode: lenient(&map, "lock_test_mode", d.lock_test_mode),
             tray_style: lenient(&map, "tray_style", d.tray_style),
+            rotate_offer: lenient(&map, "rotate_offer", d.rotate_offer),
         };
         prefs.sanitize();
         Ok(prefs)

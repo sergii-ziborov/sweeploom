@@ -167,6 +167,7 @@ pub(crate) fn run_with_hooks(
     let hooks = RunHooks {
         progress,
         verify_vault: None,
+        prepare_vault: None,
         now: &now,
     };
     run::run_with(p, job, roots, fs, src, &hooks, &AtomicBool::new(false)).unwrap()

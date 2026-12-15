@@ -171,6 +171,7 @@ fn rule_7_a_missing_source_fails_without_writes() {
     let hooks = RunHooks {
         progress: &|_| {},
         verify_vault: None,
+        prepare_vault: None,
         now: &now,
     };
     let r = run_with(

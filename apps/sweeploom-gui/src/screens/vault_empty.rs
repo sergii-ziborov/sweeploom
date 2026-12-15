@@ -39,11 +39,12 @@ pub(super) enum Kind {
     Rewrite,
     Migrated,
     Import,
+    Rotate,
 }
 
 impl Banners {
     /// What is waiting, most important first.
-    pub(super) fn kinds(&self, approvals: bool) -> Vec<Kind> {
+    pub(super) fn kinds(&self, approvals: bool, rotate: bool) -> Vec<Kind> {
         let mut out = Vec::new();
         if approvals {
             out.push(Kind::Approval);
@@ -59,6 +60,9 @@ impl Banners {
         }
         if self.import_done.is_some() {
             out.push(Kind::Import);
+        }
+        if rotate {
+            out.push(Kind::Rotate);
         }
         out
     }
@@ -96,7 +100,7 @@ impl Banners {
             Kind::Rewrite => self.rewrite = false,
             Kind::Migrated => self.migrated = None,
             Kind::Import => self.import_done = None,
-            Kind::Approval => {}
+            Kind::Approval | Kind::Rotate => {}
         }
         self.index = 0;
     }
@@ -104,7 +108,10 @@ impl Banners {
 
 /// The banner under the toolbar: one 32-pt row and an 8-pt gap, or nothing.
 pub(super) fn banner(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let kinds = app.vault.banners.kinds(app.vault.approvals.any());
+    let kinds = app
+        .vault
+        .banners
+        .kinds(app.vault.approvals.any(), super::rotate::pending(app));
     if kinds.is_empty() {
         return;
     }
@@ -184,6 +191,7 @@ fn row(app: &mut SweepLoomApp, ui: &mut egui::Ui, kind: Kind, rect: egui::Rect) 
             }
         }
         Kind::Import => import_row(app, ui, text),
+        Kind::Rotate => super::rotate::row(app, ui, text),
     }
 }
 

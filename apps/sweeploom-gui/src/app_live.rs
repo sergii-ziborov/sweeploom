@@ -31,6 +31,15 @@ impl SweepLoomApp {
             .save(&self.locations.app_config.join("prefs.json"));
     }
 
+    /// An older vault copy on a drive was just rewritten without its Windows Hello data: queue the
+    /// one-time "rotate the vault key" card. Once the card was answered it never returns.
+    pub(crate) fn offer_key_rotation(&mut self) {
+        if self.prefs.vault.rotate_offer == crate::prefs::RotateOffer::Idle {
+            self.prefs.vault.rotate_offer = crate::prefs::RotateOffer::Pending;
+            self.persist_prefs();
+        }
+    }
+
     pub(crate) fn sync_tray(&mut self) {
         if self.prefs.tray_enabled && tray::is_supported() {
             if self.tray.is_none() {

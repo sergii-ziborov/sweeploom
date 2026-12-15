@@ -11,6 +11,7 @@
 mod consent;
 mod consent_wire;
 mod crypto;
+mod drive_copy;
 mod files;
 mod generate;
 mod hello_slot;
@@ -36,6 +37,7 @@ pub use consent_wire::{
     ControlOutcome, ControlRequest, GUI_MISSING, WIRE_VERSION, decode_ok, encode_ok,
 };
 pub use crypto::KdfParams;
+pub use drive_copy::{drive_copy, has_hello};
 pub use generate::{GenSpec, WordSpec, generate, passphrase};
 pub use hello_slot::{HelloView, bind_hello, hello_slot, unbind_hello, unlock_hello};
 pub use import_csv::{ColumnMap, CsvSource, ImportRow, RowStatus, classify, import, parse_csv};

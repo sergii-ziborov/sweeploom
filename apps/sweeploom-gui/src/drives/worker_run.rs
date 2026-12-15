@@ -84,6 +84,7 @@ fn sync(
     approved: Option<&str>,
 ) {
     let target_fs = fs::target_fs();
+    strip_old_copies(io, drive, target);
     for (job, held) in jobs {
         if io.cancel.load(Ordering::SeqCst) {
             break;
@@ -134,6 +135,19 @@ fn sync(
     }
 }
 
+/// Before the jobs of an arrival: vault copies from before the strip lose their Hello slots.
+/// Says nothing when there was nothing to do.
+fn strip_old_copies(io: &Io, drive: &str, target: &Target) {
+    let result = fs::strip_copies(target).map_err(|error| error.to_string());
+    if matches!(&result, Ok(report) if report.rewritten == 0 && report.failed.is_empty()) {
+        return;
+    }
+    io.send(Msg::Stripped {
+        drive: drive.to_owned(),
+        result,
+    });
+}
+
 fn run_job(
     io: &Io,
     drive: &str,
@@ -159,6 +173,7 @@ fn run_job(
     let hooks = RunHooks {
         progress: &progress,
         verify_vault: vault.then(|| &*io.check as &dyn Fn(&[u8]) -> Result<VaultCheck, String>),
+        prepare_vault: Some(&fs::prepare_vault),
         now: &now,
     };
     sweeploom_drivesync::run(plan, job, roots, target_fs, &hooks, &io.cancel)

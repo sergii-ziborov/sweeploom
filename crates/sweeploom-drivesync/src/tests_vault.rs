@@ -57,6 +57,7 @@ fn go_fs(
     let hooks = RunHooks {
         progress: &|_| {},
         verify_vault: Some(&verify),
+        prepare_vault: None,
         now: &now,
     };
     run_with(&p, job, &f.roots, fs, src, &hooks, &cancel).unwrap()
@@ -97,6 +98,7 @@ fn the_vault_is_read_once_and_exactly_those_bytes_are_written() {
     let hooks = RunHooks {
         progress: &|_| {},
         verify_vault: Some(&verify),
+        prepare_vault: None,
         now: &now,
     };
     let r = run_with(&p, &job, &f.roots, &StdFs, &src, &hooks, &cancel).unwrap();
@@ -157,6 +159,7 @@ fn without_a_checker_the_structure_is_checked() {
     let hooks = RunHooks {
         progress: &|_| {},
         verify_vault: None,
+        prepare_vault: None,
         now: &now,
     };
     let r = run_with(&p, &job, &f.roots, &StdFs, &src, &hooks, &cancel).unwrap();
