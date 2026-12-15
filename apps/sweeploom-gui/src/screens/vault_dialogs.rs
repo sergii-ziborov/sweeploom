@@ -18,6 +18,8 @@ pub(crate) struct PassForm {
     /// Also replace the encryption key (A.5). On by default.
     pub(super) rotate: bool,
     pub(super) show: bool,
+    /// Opened from the one-time card about older drive copies: say what rotating does.
+    pub(super) from_offer: bool,
 }
 
 impl Default for PassForm {
@@ -28,6 +30,7 @@ impl Default for PassForm {
             repeat: Zeroizing::default(),
             rotate: true,
             show: false,
+            from_offer: false,
         }
     }
 }
@@ -62,6 +65,11 @@ fn passphrase(app: &mut SweepLoomApp, ctx: &egui::Context) {
         ui.set_width(380.0);
         ui.label(RichText::new("Change passphrase").size(16.0).strong());
         ui.add_space(6.0);
+        if app.vault.pass_form.from_offer {
+            widgets::caption(ui, super::rotate::OFFER);
+            widgets::caption(ui, super::rotate::DIALOG_NOTE);
+            ui.add_space(6.0);
+        }
         let form = &mut app.vault.pass_form;
         for (hint, text) in [
             ("Current passphrase", &mut form.current),

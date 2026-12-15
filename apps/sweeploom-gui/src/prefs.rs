@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::Duration;
 
-pub use crate::prefs_vault::{TrayStyle, VaultPrefs};
+pub use crate::prefs_vault::{RotateOffer, TrayStyle, VaultPrefs};
 
 /// Color theme selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

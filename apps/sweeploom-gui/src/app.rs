@@ -213,6 +213,9 @@ impl eframe::App for SweepLoomApp {
         }
         crate::rewind::subscribe_power(self);
         self.drives.frame(ctx, &self.prefs);
+        if self.drives.take_stripped() > 0 {
+            self.offer_key_rotation();
+        }
         crate::rewind::poll_power(self);
         self.handle_tray(ctx);
         let signals = self.drives.take_vault_events();

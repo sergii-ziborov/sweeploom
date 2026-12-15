@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use sweeploom_drivesync::{StdFs, TargetFs, TargetFsKind};
+use sweeploom_drivesync::{StdFs, StripReport, TargetFs, TargetFsKind};
 
 use super::super::fs_win::WinFs;
 use super::Target;
@@ -30,6 +30,19 @@ pub(super) fn clean(target: &Target, keep_days: u32) -> Result<usize, String> {
     let meta = Path::new(&target.guid).join(".sweeploom-sync");
     sweeploom_drivesync::prune_archive(&meta, &*target_fs(), keep_days, 5, SystemTime::now())
         .map_err(|error| error.to_string())
+}
+
+/// The vault file as a drive copy: the same bytes without the Windows Hello slots. Every run
+/// sets this on its hooks, encrypted drive or not.
+pub(in crate::drives) fn prepare_vault(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    sweeploom_vault::drive_copy(bytes).map_err(|error| error.to_string())
+}
+
+/// Rewrite the vault copies a drive already holds that still carry Hello slots (once: a later
+/// call finds them stripped and writes nothing).
+pub(in crate::drives) fn strip_copies(target: &Target) -> std::io::Result<StripReport> {
+    let meta = Path::new(&target.guid).join(".sweeploom-sync");
+    sweeploom_drivesync::strip_vault_copies(&meta, &*target_fs(), &prepare_vault)
 }
 
 #[cfg(test)]

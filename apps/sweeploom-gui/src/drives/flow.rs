@@ -153,6 +153,7 @@ pub(super) fn on_msg(drives: &mut Drives, ctx: &egui::Context, msg: Msg) {
             text,
             raw,
         } => failed(drives, &drive, &job, text, &raw),
+        Msg::Stripped { drive, result } => super::strip_note::on_stripped(drives, &drive, result),
         Msg::Idle { drive } => idle(drives, &drive),
         Msg::Volumes(result) => drives.ui.set_volumes(result),
         Msg::Added(result) => match result {

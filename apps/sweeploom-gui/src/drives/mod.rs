@@ -59,6 +59,7 @@ mod opts;
 mod rows;
 mod scroll;
 mod settings;
+mod strip_note;
 mod types;
 mod ui_drive;
 mod ui_editor;
@@ -90,6 +91,8 @@ mod tests_modals;
 mod tests_run;
 #[cfg(test)]
 mod tests_state;
+#[cfg(test)]
+mod tests_strip;
 #[cfg(test)]
 mod tests_sync;
 
@@ -127,6 +130,8 @@ pub(crate) struct Drives {
     vault_file: Box<dyn Fn() -> Option<PathBuf>>,
     autostart: Option<bool>,
     link: link::Link,
+    /// Older vault copies rewritten since the app took the count last (see `take_stripped`).
+    stripped: usize,
 }
 
 impl Drives {
@@ -152,6 +157,7 @@ impl Drives {
             vault_file: Box::new(real_vault_file),
             autostart: inert.then_some(false),
             link: link::Link::default(),
+            stripped: 0,
         }
     }
 
@@ -224,6 +230,11 @@ impl Drives {
     /// Vault locks the guard thread already did, to clear the GUI's memory.
     pub(crate) fn take_vault_events(&mut self) -> Vec<VaultSignal> {
         std::mem::take(&mut self.signals)
+    }
+
+    /// How many older vault copies on drives lost their Hello slots since the last call.
+    pub(crate) fn take_stripped(&mut self) -> usize {
+        std::mem::take(&mut self.stripped)
     }
 
     /// Replace the rows with fake ones.

@@ -59,6 +59,8 @@ mod recover;
 mod restore;
 #[path = "vault_reveal.rs"]
 mod reveal;
+#[path = "vault_rotate.rs"]
+mod rotate;
 #[path = "vault_scroll.rs"]
 mod scroll;
 #[path = "vault_state.rs"]

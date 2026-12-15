@@ -35,6 +35,31 @@ fn a_version_one_file_gets_every_default_and_keeps_its_theme() {
 }
 
 #[test]
+fn the_rotation_card_state_is_saved_and_a_bad_value_starts_over() {
+    assert_eq!(
+        Prefs::default().vault.rotate_offer,
+        RotateOffer::Idle,
+        "the card waits for the first rewrite"
+    );
+    for (text, want) in [
+        ("pending", RotateOffer::Pending),
+        ("done", RotateOffer::Done),
+    ] {
+        let prefs = load_text(&format!(
+            r#"{{"theme":"dark","ui_scale":1.0,"tray_enabled":true,"rotate_offer":"{text}"}}"#
+        ));
+        assert_eq!(prefs.vault.rotate_offer, want);
+    }
+    for bad in [r#""later""#, "7", "null"] {
+        let prefs = load_text(&format!(
+            r#"{{"theme":"light","ui_scale":1.0,"tray_enabled":true,"rotate_offer":{bad}}}"#
+        ));
+        assert_eq!(prefs.vault.rotate_offer, RotateOffer::Idle, "{bad}");
+        assert_eq!(prefs.theme, ThemeMode::Light, "the theme survives");
+    }
+}
+
+#[test]
 fn an_unknown_tray_style_becomes_the_platform_default() {
     let prefs =
         load_text(r#"{"theme":"dark","ui_scale":1.0,"tray_enabled":true,"tray_style":"hologram"}"#);

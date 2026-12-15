@@ -10,6 +10,7 @@
 
 mod consent;
 mod crypto;
+mod drive_copy;
 mod files;
 mod generate;
 mod hello_slot;
@@ -32,6 +33,7 @@ mod totp;
 
 pub use consent::{Pending, approve, deny, pending, submit, wait};
 pub use crypto::KdfParams;
+pub use drive_copy::{drive_copy, has_hello};
 pub use generate::{GenSpec, WordSpec, generate, passphrase};
 pub use hello_slot::{HelloView, bind_hello, hello_slot, unbind_hello, unlock_hello};
 pub use import_csv::{ColumnMap, CsvSource, ImportRow, RowStatus, classify, import, parse_csv};
