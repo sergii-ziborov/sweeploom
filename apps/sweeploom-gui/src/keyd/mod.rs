@@ -29,9 +29,10 @@ pub(crate) fn hub() -> &'static Hub {
 }
 
 /// Start the pipe server once, from `main`. Old decision files go first. When the pipe cannot
-/// start, the Vault screen shows why. A release build whose data folder is not the Windows known
-/// folder (Roaming `AppData`, env vars ignored) plus the app folder never serves it: it would
-/// answer for a vault that is not the person's.
+/// start, the Vault screen shows why. A release build whose data folder is not the profile's
+/// default Roaming `AppData` (known folders from the shell, env vars ignored, a redirected
+/// `AppData` refused) plus the app folder never serves it. That is defense in depth: the real
+/// control is the per-request vault binding.
 pub(crate) fn start() {
     let layout = sweeploom_vault::Layout::current();
     let _ = sweeploom_vault::clean_pending(&layout.pending_dir(), STALE);
@@ -40,7 +41,9 @@ pub(crate) fn start() {
         return;
     }
     let known = sweeploom_oskit::known_folder::roaming_app_data();
-    if !control::may_serve(&root, known.as_deref(), cfg!(debug_assertions)) {
+    let profile = sweeploom_oskit::known_folder::profile();
+    let debug = cfg!(debug_assertions);
+    if !control::may_serve(&root, known.as_deref(), profile.as_deref(), debug) {
         eprintln!("sweeploom keyd: {}", control::ISOLATED);
         hub().set_warning(control::ISOLATED);
         return;

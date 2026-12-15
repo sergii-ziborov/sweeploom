@@ -1,14 +1,15 @@
 //! MCP approvals banner (A.8). The requests come from the app's control pipe, never from files.
-//! The row is built from structured fields in fixed widgets: the operation, the item name and, for
-//! a passkey, the relying party (a host, never cut from the right), each cut to 40 characters and stripped of control and bidi
-//! characters. The agent's free-text `detail` is never shown. Approve takes two steps: Review opens
-//! a card, and Approve works one second after it opened; then Windows Hello confirms where it can
-//! prompt. The card's note comes from the same Hello verifier check the approval makes: without
-//! Hello it warns that anything running as the user can click the button; with a busy Hello it
-//! says the approval will be refused until Hello answers. Without an unlocked vault the card says
-//! to unlock it; a request bound to another vault than the unlocked one says so. Approve stays
-//! off in both. The relying party is shown in full (a request names at most 64 characters); a
-//! longer one would be cut from the left, never from the right.
+//! The one-line banner shows only the operation and the item name in quotes (cut to 40
+//! characters, stripped of control and bidi characters), then Review and Deny: it is one clipped
+//! line, so it never carries the site. The site of a passkey (a host, `shown_host`) is on the
+//! Review card, which wraps and shows it in full (a request names at most 64 characters; a longer
+//! one is cut from the left, never from the right). The agent's free-text `detail` is never shown.
+//! Approve takes two steps: Review opens the card, and Approve works one second after it opened;
+//! then Windows Hello confirms where it can prompt. The card's note comes from the same Hello
+//! verifier check the approval makes: without Hello it warns that anything running as the user
+//! can click the button; with a busy Hello it says the approval will be refused until Hello
+//! answers. Without an unlocked vault the card says to unlock it; a request bound to another
+//! vault than the unlocked one says so. Approve stays off in both.
 
 use std::time::{Duration, Instant};
 
@@ -97,15 +98,12 @@ pub(crate) fn describe(row: &PendingRow) -> Shown {
     }
 }
 
-/// The banner text: the site before the item in quotes, so a name cannot pass for the site and a
-/// banner that has to clip loses the end of the name, never the end of the host.
+/// The one-line banner text: the operation and the item name in quotes, no site. The line is
+/// clipped to the window, so a host here could lose its end; the site is on the Review card.
 #[must_use]
 pub(crate) fn banner_line(row: &PendingRow, waiting: usize) -> String {
     let shown = describe(row);
-    let mut line = match &shown.site {
-        Some(site) => format!("{} for {site}: \"{}\"", shown.op, shown.name),
-        None => format!("{}: \"{}\"", shown.op, shown.name),
-    };
+    let mut line = format!("{}: \"{}\"", shown.op, shown.name);
     if waiting > 1 {
         line.push_str(&format!("  ({waiting} waiting)"));
     }

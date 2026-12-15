@@ -21,16 +21,24 @@ fn the_card_note_follows_the_verifier_the_approval_checks() {
 }
 
 #[test]
-fn a_name_cannot_pass_for_the_site_in_the_banner() {
+fn the_one_line_banner_has_the_operation_and_the_quoted_name_and_no_site() {
     let row = PendingRow {
         user_name: Some("ada".into()),
         ..pending("1", "passkey", "x for evil.com", Some("chatgpt.com"))
     };
-    assert_eq!(
-        banner_line(&row, 2),
-        "Create passkey for chatgpt.com: \"x for evil.com\"  (2 waiting)"
+    let line = banner_line(&row, 2);
+    assert_eq!(line, "Create passkey: \"x for evil.com\"  (2 waiting)");
+    assert!(
+        !line.contains("chatgpt.com"),
+        "the site is on the card only"
     );
-    assert_eq!(describe(&row).account.as_deref(), Some("ada"));
+    assert_eq!(
+        banner_line(&pending("2", "token", "openai", None), 1),
+        "Reveal token: \"openai\""
+    );
+    let shown = describe(&row);
+    assert_eq!(shown.account.as_deref(), Some("ada"));
+    assert_eq!(shown.site.as_deref(), Some("chatgpt.com"));
 }
 
 #[test]
@@ -96,11 +104,9 @@ fn a_long_host_is_shown_in_full_and_never_cut_from_the_right() {
     assert!(lure.len() <= MAX_HOST);
     let row = pending("1", "passkey", "gpt", Some(lure));
     assert_eq!(describe(&row).site.as_deref(), Some(lure), "in full");
-    let line = banner_line(&row, 1);
-    assert!(line.contains(lure), "{line}");
     assert!(
-        line.find(lure) < line.find("\"gpt\""),
-        "the host comes before the item, so a clipped banner keeps it: {line}"
+        !banner_line(&row, 1).contains(lure),
+        "the clipped one-line banner never carries a host"
     );
     let too_long = "accounts.google.com.signin-verify-0123456789.account-security.evil.example";
     assert!(too_long.len() > MAX_HOST);

@@ -101,11 +101,19 @@ app is the only place that decision is made.
   nothing. An app started on another data folder, or a session file swapped
   during the wait, cannot approve or change where the secret comes from.
 - A release build of the app serves the pipe only when its data folder is the
-  Roaming `AppData` known folder that Windows gives this user (asked from the
-  shell with `SHGetKnownFolderPath`, environment ignored) plus `sweeploom`.
-  Any other data folder, however it was moved (`SWEEPLOOM_APP_DATA`, `APPDATA`,
-  `USERPROFILE`), gets a banner and no answers. Debug builds (tests, tours)
-  still serve it.
+  default Roaming `AppData` of this user plus `sweeploom`. The app asks the
+  shell (`SHGetKnownFolderPath`, environment ignored) for both the Roaming
+  `AppData` folder and the profile folder, and requires the first to be the
+  second plus `AppData\Roaming` (compared case-insensitively, after
+  canonicalisation). Any other data folder, however it was moved
+  (`SWEEPLOOM_APP_DATA`, `APPDATA`, `USERPROFILE`), or a Roaming `AppData`
+  redirected in the user's registry, gets a banner and no answers. Debug
+  builds (tests, tours) still serve it. This is defense in depth, not a
+  boundary: the shell answer for Roaming `AppData` follows
+  `HKCU\...\User Shell Folders`, which any process running as you can write,
+  and such a process can also start the app with its own environment. The
+  control that holds is the per-request vault binding above: an app on another
+  vault cannot approve your requests.
 - In the app: **Review**, wait one second, **Approve**. A request bound to
   another vault than the unlocked one says "This request came from another
   vault", Approve stays off, and approving it anyway denies it. Approve then

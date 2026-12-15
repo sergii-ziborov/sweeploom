@@ -8,9 +8,10 @@
 //! binding must match the vault that passphrase opened; a deny needs nothing. `show` and `list`
 //! read the hub's rows, cleaned, and change nothing.
 //!
-//! A release build whose data folder is not the Windows known folder (Roaming `AppData`) plus the
-//! app folder, however it was moved (`SWEEPLOOM_APP_DATA`, `APPDATA`, `USERPROFILE`: another vault)
-//! does not serve the pipe at all: it shows [`ISOLATED`] and answers nothing.
+//! A release build whose data folder is not the profile's default Roaming `AppData` plus the app
+//! folder, however it was moved (`SWEEPLOOM_APP_DATA`, `APPDATA`, `USERPROFILE`, or a redirected
+//! `AppData`: another vault) does not serve the pipe at all: it shows [`ISOLATED`] and answers
+//! nothing. That gate is defense in depth; the per-request vault binding is the real control.
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use std::path::Path;
@@ -60,29 +61,49 @@ impl PassCheck for VaultPass {
 }
 
 /// The banner when a release build runs on a data folder that is not the profile's own.
-pub(crate) const ISOLATED: &str = "SweepLoom runs on another data folder (set by \
-     SWEEPLOOM_APP_DATA, APPDATA or USERPROFILE), so it takes no MCP approvals. Start it \
-     without those variables to approve requests.";
+pub(crate) const ISOLATED: &str = "SweepLoom runs on another data folder (moved by \
+     SWEEPLOOM_APP_DATA, APPDATA, USERPROFILE or a redirected AppData), so it takes no MCP \
+     approvals. Start it without those changes to approve requests.";
 
-/// The pipe may be served: in a debug build (tests, tours), or when the data folder is the one
-/// Windows gives this user (`known`: the Roaming `AppData` known folder, read from the shell and
-/// not from the environment) plus the app's folder. A release build with any environment
-/// variable that moves the data folder (`SWEEPLOOM_APP_DATA`, `APPDATA`, `USERPROFILE`) lands
-/// elsewhere and serves nothing. No known folder: nothing is served.
-pub(crate) fn may_serve(root: &Path, known: Option<&Path>, debug: bool) -> bool {
-    debug || known.is_some_and(|known| same_folder(root, &known.join(sweeploom_platform::APP_DIR)))
+/// The pipe may be served: in a debug build (tests, tours), or when the data folder is the
+/// default one Windows gives this user plus the app's folder. `known` is the Roaming `AppData`
+/// known folder and `profile` the profile folder, both read from the shell and not from the
+/// environment. A release build with an environment variable that moves the data folder
+/// (`SWEEPLOOM_APP_DATA`, `APPDATA`, `USERPROFILE`) lands elsewhere and serves nothing. The shell
+/// follows `HKCU` User Shell Folders, which any process of this user can write, so `known` must
+/// also be the profile's own `AppData\Roaming`: a redirected one serves nothing. Either folder
+/// unknown: nothing is served.
+///
+/// This gate is defense in depth. The control that matters is the per-request vault binding: an
+/// app on another vault cannot approve a request bound to yours.
+pub(crate) fn may_serve(
+    root: &Path,
+    known: Option<&Path>,
+    profile: Option<&Path>,
+    debug: bool,
+) -> bool {
+    debug
+        || known.zip(profile).is_some_and(|(known, profile)| {
+            same_folder(known, &profile.join("AppData").join("Roaming"))
+                && same_folder(root, &known.join(sweeploom_platform::APP_DIR))
+        })
 }
 
-/// The same folder by name: separators and trailing ones ignored, case ignored (Windows).
+/// The same folder by name: canonical when the folder exists, separators and trailing ones
+/// ignored, case ignored (Windows).
 fn same_folder(a: &Path, b: &Path) -> bool {
     fn parts(path: &Path) -> Vec<String> {
-        path.components()
-            .map(|part| part.as_os_str().to_string_lossy().to_lowercase())
+        let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        path.to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .to_lowercase()
+            .split(['\\', '/'])
+            .filter(|part| !part.is_empty())
+            .map(str::to_owned)
             .collect()
     }
     parts(a) == parts(b)
 }
-
 /// The hub's rows as `show` and `list` send them: the name cleaned and cut like the card, the
 /// relying party only when it is a host name. `only`: the one id `show` asks for.
 pub(crate) fn rows(hub: &Hub, only: Option<&str>, now: Instant) -> Vec<ControlRow> {

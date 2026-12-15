@@ -211,20 +211,23 @@ fn show_and_list_answer_the_hubs_cleaned_rows_and_change_nothing() {
 
 #[cfg(windows)]
 #[test]
-fn a_release_build_serves_only_the_known_folder_plus_the_app_folder() {
+fn a_release_build_serves_only_the_default_known_folder_plus_the_app_folder() {
+    let profile = Path::new("C:\\Users\\Ann");
     let known = Path::new("C:\\Users\\Ann\\AppData\\Roaming");
     let own = known.join("sweeploom");
+    let serve = |root: &Path, known, profile, debug| may_serve(root, known, profile, debug);
     assert!(
-        may_serve(&own, Some(known), false),
+        serve(&own, Some(known), Some(profile), false),
         "the profile's own folder"
     );
     assert!(
-        may_serve(
+        serve(
             Path::new("c:\\users\\ann\\appdata\\roaming\\SweepLoom\\"),
-            Some(known),
+            Some(Path::new("c:/USERS/ann/AppData/Roaming/")),
+            Some(Path::new("C:\\Users\\Ann\\")),
             false
         ),
-        "case and a trailing separator do not matter"
+        "case, slashes and a trailing separator do not matter"
     );
     // APPDATA / USERPROFILE / SWEEPLOOM_APP_DATA moved the folder: the shell says otherwise.
     for moved in [
@@ -233,22 +236,41 @@ fn a_release_build_serves_only_the_known_folder_plus_the_app_folder() {
         "C:\\Users\\Ann\\AppData\\Roaming\\sweeploom\\inner",
         "C:\\Users\\Ann\\AppData\\Roaming\\sweeploom-x",
     ] {
-        assert!(!may_serve(Path::new(moved), Some(known), false), "{moved}");
+        let moved = Path::new(moved);
+        assert!(
+            !serve(moved, Some(known), Some(profile), false),
+            "{moved:?}"
+        );
     }
-    assert!(
-        !may_serve(&own, None, false),
-        "no known folder: nothing is served"
-    );
-    assert!(
-        may_serve(Path::new("C:\\Temp\\x"), Some(known), true),
-        "debug: tests, tours"
-    );
-    assert!(may_serve(Path::new("C:\\Temp\\x"), None, true));
+    assert!(!serve(&own, None, Some(profile), false), "no known folder");
+    assert!(!serve(&own, Some(known), None, false), "no profile folder");
+    assert!(!serve(&own, None, None, false));
+    assert!(serve(Path::new("C:\\Temp\\x"), Some(known), None, true));
+    assert!(serve(Path::new("C:\\Temp\\x"), None, None, true), "debug");
     for name in ["SWEEPLOOM_APP_DATA", "APPDATA", "USERPROFILE"] {
         assert!(ISOLATED.contains(name), "{name}");
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn a_redirected_roaming_folder_serves_nothing_even_when_the_data_folder_follows_it() {
+    // `HKCU\...\User Shell Folders` moved Roaming AppData: the shell answers with the new place,
+    // and the data folder is under it, so only the profile comparison catches it.
+    let profile = Path::new("C:\\Users\\Ann");
+    for redirected in [
+        "D:\\Redirect\\Roaming",
+        "C:\\Users\\Ann\\AppData\\Local",
+        "C:\\Users\\Bob\\AppData\\Roaming",
+    ] {
+        let known = Path::new(redirected);
+        let root = known.join("sweeploom");
+        assert!(
+            !may_serve(&root, Some(known), Some(profile), false),
+            "{redirected}"
+        );
+    }
+}
 #[cfg(windows)]
 #[path = "control_pipe_tests.rs"]
 mod pipe;
