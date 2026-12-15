@@ -235,7 +235,17 @@ impl Guard {
         }
         self.rearm();
         if let Some(i) = bound {
+            self.strip_on_arrival(i);
             self.queue_auto(i, now);
+        }
+    }
+
+    /// A drive just became sure (an arrival, or a yes to the question): its old vault copies lose
+    /// their Hello slots now, jobs or not. Never for a drive that still waits for a person.
+    pub(super) fn strip_on_arrival(&mut self, i: usize) {
+        let state = &self.states[i];
+        if let (true, Some(guid)) = (state.identified(), state.guid.clone()) {
+            self.push(Out::Strip(self.cfg.drives[i].id.clone(), guid));
         }
     }
 }

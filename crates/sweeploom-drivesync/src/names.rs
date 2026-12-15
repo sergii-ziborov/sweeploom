@@ -16,6 +16,14 @@ pub(crate) fn is_internal(name: &str) -> bool {
         || name.ends_with(CASE_SUFFIX)
 }
 
+/// True for a vault file's name: `vault.slv*.json` (the vault, its backups, its drive copies) and
+/// `vault.slv*.tmp` (its write temporaries), in any letter case. Folder jobs never copy these:
+/// such a file can hold Windows Hello slots, and only the Vault job writes a copy without them.
+pub(crate) fn is_vault_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("vault.slv") && (lower.ends_with(".json") || lower.ends_with(".tmp"))
+}
+
 /// True for `CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`, with or without an extension.
 pub(crate) fn is_reserved(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or(name).trim_end();
@@ -144,6 +152,28 @@ mod tests {
         assert!(!is_internal("a.txt"));
         assert_eq!(sanitize("a:b."), "a_b");
         assert_eq!(sanitize("CON"), "_CON");
+    }
+
+    #[test]
+    fn vault_names_in_any_case() {
+        for name in [
+            "vault.slv.json",
+            "VAULT.SLV.JSON",
+            "vault.slv.20261210-090000.unverified.json",
+            "vault.slv.v1-backup-2.json",
+            "vault.slv.pre-rekey-20261210.json",
+            "vault.slv.4f2a.tmp",
+        ] {
+            assert!(is_vault_name(name), "{name}");
+        }
+        for name in [
+            "vault.slv.lock",
+            "my-vault.slv.json",
+            "vault.json",
+            "notes.json",
+        ] {
+            assert!(!is_vault_name(name), "{name}");
+        }
     }
 
     #[test]

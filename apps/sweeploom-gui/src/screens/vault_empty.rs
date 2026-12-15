@@ -29,6 +29,8 @@ pub(crate) struct Banners {
     pub(super) v1: Option<(PathBuf, usize)>,
     /// Which of several banners shows.
     pub(super) index: usize,
+    /// The vault key was just replaced: the rotation offer is answered (see `rotate::settle`).
+    pub(super) rotated: bool,
 }
 
 /// A banner kind, most important first (A.8).
@@ -108,10 +110,8 @@ impl Banners {
 
 /// The banner under the toolbar: one 32-pt row and an 8-pt gap, or nothing.
 pub(super) fn banner(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let kinds = app
-        .vault
-        .banners
-        .kinds(app.vault.approvals.any(), super::rotate::pending(app));
+    let rotate = super::rotate::settle(app);
+    let kinds = app.vault.banners.kinds(app.vault.approvals.any(), rotate);
     if kinds.is_empty() {
         return;
     }

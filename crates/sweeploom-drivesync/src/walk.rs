@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::SyncError;
 use crate::exclude::matches_exclude_ci;
 use crate::fold::Keyer;
-use crate::names::{component_problem, is_internal};
+use crate::names::{component_problem, is_internal, is_vault_name};
 use crate::source::{Kind, SourceFs, SrcEntry};
 use crate::types::{SkipReason, TargetFsKind};
 
@@ -87,6 +87,8 @@ pub(crate) struct Walk {
     pub keys: HashSet<String>,
     /// Keys of folders whose target subtree must never be deleted (unreadable, excluded, links).
     pub shields: Vec<String>,
+    /// Vault files left out: a folder job never copies one (see `names::is_vault_name`).
+    pub vault: Vec<RelPath>,
 }
 
 impl Walk {
@@ -180,6 +182,9 @@ fn one(
         Some(SkipReason::Excluded)
     } else if e.kind == Kind::Link {
         Some(SkipReason::Symlink)
+    } else if !is_dir && is_vault_name(name) {
+        out.vault.push(child.clone());
+        Some(SkipReason::Excluded)
     } else if e.cloud && !rules.cloud_files && !is_dir {
         Some(SkipReason::CloudOnly)
     } else if !is_dir && rules.fs == TargetFsKind::Fat32 && e.size >= FAT32_MAX {

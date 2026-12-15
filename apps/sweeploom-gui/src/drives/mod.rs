@@ -27,6 +27,8 @@ mod guard_tests_hub;
 mod guard_tests_lock;
 #[cfg(test)]
 mod guard_tests_run;
+#[cfg(test)]
+mod guard_tests_strip;
 mod hub;
 mod hub_run;
 mod link;

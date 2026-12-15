@@ -12,6 +12,11 @@ use crate::widgets;
 pub(super) use super::editor_model::{Editor, Problems};
 pub(super) use super::ui_modal::{AddDrive, add, modal, sections};
 
+/// Under a folder job's source: the vault file is never copied by one (it can hold the Windows
+/// Hello unlock data); the Vault job copies it without that.
+pub(super) const VAULT_NOTE: &str =
+    "Vault files (vault.slv*.json) are never copied here. Use a Vault job for the vault.";
+
 /// A muted label over a control.
 fn label(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).size(12.5).color(theme::muted(ui)));
@@ -100,6 +105,7 @@ fn left_column(ui: &mut egui::Ui, ed: &mut Editor, problems: &Problems) {
     if ed.vault {
         return;
     }
+    widgets::caption(ui, VAULT_NOTE);
     label(ui, "Folder name on the drive");
     ui.add(egui::TextEdit::singleline(&mut ed.target).desired_width(f32::INFINITY));
     problem(ui, problems.target.as_deref());

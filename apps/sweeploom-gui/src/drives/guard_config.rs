@@ -29,7 +29,15 @@ impl Guard {
             .collect();
         self.cfg = cfg;
         self.vault_volume = self.vault_guid();
-        let known: Vec<(String, Ident, Option<String>)> = self
+        self.bind_unbound(now);
+        self.rearm();
+        self.push(Out::Changed);
+    }
+
+    /// Match the readable volumes no drive holds yet: after new settings, or after "Not this
+    /// drive" freed a drive that another present stick (the real one) may be.
+    fn bind_unbound(&mut self, now: Instant) {
+        let mut known: Vec<(String, Ident, Option<String>)> = self
             .vols
             .iter()
             .filter_map(|(guid, vol)| match vol {
@@ -37,6 +45,8 @@ impl Guard {
                 _ => None,
             })
             .collect();
+        // Same order every time, whatever the map's order.
+        known.sort_by(|a, b| a.0.cmp(&b.0));
         for (guid, ident, marker) in known {
             if !self.states.iter().any(|s| s.guid.as_deref() == Some(&guid)) {
                 // A drive added just now may need the marker nobody read before.
@@ -44,8 +54,6 @@ impl Guard {
                 self.bind(&guid, &ident, marker.as_deref(), now);
             }
         }
-        self.rearm();
-        self.push(Out::Changed);
     }
 
     /// The user said "use this drive" (marker missing) or "use it" (a copy with a new serial).
@@ -63,6 +71,7 @@ impl Guard {
         self.states[i].identity = Some(Identity::Exact);
         self.states[i].note = None;
         self.rearm();
+        self.strip_on_arrival(i);
         self.queue_auto(i, now);
         self.push(Out::Changed);
     }
@@ -77,8 +86,9 @@ impl Guard {
         self.push(Out::Adopt(id, new));
     }
 
-    /// The user said "Not this drive": it is not this drive until it is plugged in again.
-    pub(crate) fn decline(&mut self, id: &DriveId) {
+    /// The user said "Not this drive": it is not this drive until it is plugged in again. The
+    /// drive is free again, so another present stick (the real one) is matched to it now.
+    pub(crate) fn decline(&mut self, id: &DriveId, now: Instant) {
         let Some(i) = self.cfg.drives.iter().position(|k| k.id == *id) else {
             return;
         };
@@ -88,6 +98,7 @@ impl Guard {
         };
         self.declined.insert((id.0.clone(), guid));
         self.states[i].clear_volume();
+        self.bind_unbound(now);
         self.rearm();
         self.push(Out::Changed);
     }

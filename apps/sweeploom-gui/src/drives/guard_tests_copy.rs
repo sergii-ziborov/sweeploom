@@ -88,7 +88,7 @@ fn after_use_it_both_sticks_arrive_without_a_question() {
 fn not_this_drive_is_no_match_until_the_stick_is_plugged_in_again() {
     let mut rig = copy_rig();
     rig.guard.drain();
-    rig.guard.decline(&id());
+    rig.guard.decline(&id(), rig.at(5));
     let row = rig.guard.snapshot().0[0].clone();
     assert!(!row.present && row.ask.is_none() && !rig.armed(0));
     let cfg = rig.guard.cfg.clone();

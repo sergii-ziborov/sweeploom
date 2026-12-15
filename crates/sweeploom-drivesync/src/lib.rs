@@ -49,6 +49,8 @@ mod tests_util;
 #[cfg(test)]
 mod tests_vault;
 #[cfg(test)]
+mod tests_vault_folder;
+#[cfg(test)]
 mod tests_vault_rewrite;
 #[cfg(test)]
 mod tests_vault_strip;

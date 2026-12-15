@@ -38,12 +38,13 @@ fn old_copies_with_hello_are_rewritten_under_their_names_and_new_ones_are_left()
             (3, State::Unverified, with_hello("three")),
         ],
     );
-    let r = strip_vault_copies(&f.roots.meta, &StdFs, &strip).unwrap();
+    let r = strip_vault_copies(&f.roots.meta, &[], &StdFs, &strip).unwrap();
     assert_eq!(
         r,
         StripReport {
             rewritten: 2,
             unchanged: 1,
+            parts_removed: 0,
             failed: Vec::new()
         }
     );
@@ -60,7 +61,7 @@ fn old_copies_with_hello_are_rewritten_under_their_names_and_new_ones_are_left()
         "no part file or extra copy is left: {names:?}"
     );
     // The rewrite is once: the next arrival finds nothing to do.
-    let again = strip_vault_copies(&f.roots.meta, &StdFs, &strip).unwrap();
+    let again = strip_vault_copies(&f.roots.meta, &[], &StdFs, &strip).unwrap();
     assert_eq!((again.rewritten, again.unchanged), (0, 3));
 }
 
@@ -75,7 +76,7 @@ fn one_bad_copy_is_a_warning_and_the_others_are_still_rewritten() {
             (3, State::Verified, with_hello("three")),
         ],
     );
-    let r = strip_vault_copies(&f.roots.meta, &StdFs, &strip).unwrap();
+    let r = strip_vault_copies(&f.roots.meta, &[], &StdFs, &strip).unwrap();
     assert_eq!(r.rewritten, 2);
     assert_eq!(r.failed.len(), 1);
     assert!(r.failed[0].0.ends_with(".damaged.json"));
@@ -96,7 +97,7 @@ fn a_yank_between_the_part_file_and_the_rename_keeps_the_old_copy() {
         swap_after_ops: Some(4),
         ..FlakyFs::default()
     };
-    let r = strip_vault_copies(&f.roots.meta, &flaky, &strip).unwrap();
+    let r = strip_vault_copies(&f.roots.meta, &[], &flaky, &strip).unwrap();
     assert_eq!((r.rewritten, r.failed.len()), (0, 1));
     assert_eq!(
         bytes_of(&f, 1, State::Verified),
@@ -130,7 +131,7 @@ fn a_failed_write_leaves_every_copy_and_no_part_file() {
         fail_write_after: Some(0),
         ..FlakyFs::default()
     };
-    let r = strip_vault_copies(&f.roots.meta, &flaky, &strip).unwrap();
+    let r = strip_vault_copies(&f.roots.meta, &[], &flaky, &strip).unwrap();
     assert_eq!((r.rewritten, r.failed.len()), (0, 2), "each file is tried");
     assert_eq!(bytes_of(&f, 1, State::Verified), with_hello("one"));
     assert_eq!(bytes_of(&f, 2, State::Verified), with_hello("two"));
@@ -141,7 +142,7 @@ fn a_failed_write_leaves_every_copy_and_no_part_file() {
 fn a_drive_without_vault_copies_has_nothing_to_rewrite() {
     let f = fx(TargetFsKind::ExFat);
     assert_eq!(
-        strip_vault_copies(&f.roots.meta, &StdFs, &strip).unwrap(),
+        strip_vault_copies(&f.roots.meta, &[], &StdFs, &strip).unwrap(),
         StripReport::default()
     );
 }

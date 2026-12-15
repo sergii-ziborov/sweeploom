@@ -141,6 +141,69 @@ fn a_vault_without_hello_comes_back_unchanged() {
 }
 
 #[test]
+fn unknown_fields_inside_the_slots_survive() {
+    let root = scratch();
+    let (_, _, bytes) = vault_with_hello(&root);
+    let mut value = json(&bytes);
+    // A v3 header: a version field and a new field inside the PRF slot.
+    value["version"] = 3.into();
+    value["prf"]["v"] = 3.into();
+    value["prf"]["future"] = serde_json::json!({"salt2": "abc", "list": [1, 2]});
+    value["future_slots"] = serde_json::json!([{"kind": "x", "nested": {"deep": true}}]);
+    let bytes = serde_json::to_vec_pretty(&value).unwrap();
+    let copy = json(&drive_copy(&bytes).unwrap());
+    assert_eq!(copy["prf"], value["prf"], "the PRF slot is kept whole");
+    assert_eq!(copy["prf"]["v"], 3);
+    assert_eq!(copy["future_slots"], value["future_slots"]);
+    assert!(copy.get("hello").is_none());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_file_without_hello_is_byte_identical_whatever_its_layout() {
+    let root = scratch();
+    let (_, _, bytes) = vault_with_hello(&root);
+    let mut value = json(&bytes);
+    value.as_object_mut().unwrap().remove("hello");
+    value["prf"]["v"] = 3.into();
+    // Compact, not pretty; no key, an empty array or null: none of them is rewritten.
+    for hello in [
+        None,
+        Some(serde_json::json!([])),
+        Some(serde_json::Value::Null),
+    ] {
+        let mut v = value.clone();
+        if let Some(hello) = hello {
+            v["hello"] = hello;
+        }
+        let input = serde_json::to_vec(&v).unwrap();
+        assert!(!has_hello(&input));
+        assert_eq!(drive_copy(&input).unwrap(), input, "byte for byte");
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_hello_value_of_an_unknown_shape_is_dropped_too() {
+    let root = scratch();
+    let (_, _, bytes) = vault_with_hello(&root);
+    let mut value = json(&bytes);
+    value["hello"] = serde_json::json!({"device": "pcone", "dek": PLANTED_SHAPE});
+    let input = serde_json::to_vec(&value).unwrap();
+    assert!(has_hello(&input));
+    let copy = drive_copy(&input).unwrap();
+    assert!(
+        !String::from_utf8(copy.clone())
+            .unwrap()
+            .contains(PLANTED_SHAPE)
+    );
+    assert!(json(&copy).get("hello").is_none());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+const PLANTED_SHAPE: &str = "planted-hello-of-a-new-shape";
+
+#[test]
 fn the_version_is_not_hard_coded() {
     let root = scratch();
     let (_, _, bytes) = vault_with_hello(&root);
@@ -164,6 +227,8 @@ fn input_that_is_not_a_vault_file_is_refused() {
         b"{}",
         b"{\"truncated\":",
         br#"{"version":2,"hello":[]}"#,
+        br#"{"version":2,"hello":[{"device":"pc"}]}"#,
+        br#"{"salt":"s","dek_nonce":"n","dek":"d","body_nonce":"b","body":7,"hello":[1]}"#,
     ] {
         assert!(
             drive_copy(bad).is_err(),

@@ -101,6 +101,8 @@ impl VaultScreen {
             Done::Rekeyed(key) => {
                 self.dialog = None;
                 self.pass_form = Default::default();
+                // A new key answers the offer to rotate it; a passphrase change alone does not.
+                self.banners.rotated |= key;
                 self.hello.slot = self.hello.slot && !key;
                 let text = if key {
                     "Encryption key replaced. Set up Windows Hello again on each PC."

@@ -1,11 +1,12 @@
 //! The file system the worker writes to and the paths of a job on a drive: the engine's
 //! `StdFs` (B1) wrapped by `fs_win::WinFs` (B2) for `ReplaceFileW` and the real free space.
 
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use sweeploom_drivesync::{StdFs, StripReport, TargetFs, TargetFsKind};
+use sweeploom_drivesync::{Job, Source, StdFs, StripReport, TargetFs, TargetFsKind};
 
 use super::super::fs_win::WinFs;
 use super::Target;
@@ -38,11 +39,18 @@ pub(in crate::drives) fn prepare_vault(bytes: &[u8]) -> Result<Vec<u8>, String> 
     sweeploom_vault::drive_copy(bytes).map_err(|error| error.to_string())
 }
 
-/// Rewrite the vault copies a drive already holds that still carry Hello slots (once: a later
-/// call finds them stripped and writes nothing).
-pub(in crate::drives) fn strip_copies(target: &Target) -> std::io::Result<StripReport> {
+/// Rewrite the vault files a drive already holds that still carry Hello slots: the Vault job's
+/// copies, the archive, and the targets of `jobs` that are folder jobs (an older version copied
+/// vault files there byte for byte). Once: a later call finds them stripped and writes nothing.
+pub(in crate::drives) fn strip_copies(target: &Target, jobs: &[Job]) -> io::Result<StripReport> {
     let meta = Path::new(&target.guid).join(".sweeploom-sync");
-    sweeploom_drivesync::strip_vault_copies(&meta, &*target_fs(), &prepare_vault)
+    let folders: Vec<PathBuf> = jobs
+        .iter()
+        .filter(|job| matches!(job.source, Source::Folder(_)))
+        .filter_map(|job| super::run::roots(target, job).ok())
+        .map(|roots| roots.target)
+        .collect();
+    sweeploom_drivesync::strip_vault_copies(&meta, &folders, &*target_fs(), &prepare_vault)
 }
 
 #[cfg(test)]
