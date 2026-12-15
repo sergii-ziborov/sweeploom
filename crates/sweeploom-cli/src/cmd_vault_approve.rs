@@ -1,27 +1,75 @@
-//! `sweeploom vault approve <id>` and `deny <id>`. Both go to the SweepLoom app over its control
-//! pipe; no file decides anything.
+//! `sweeploom vault approve <id>`, `deny <id>` and `pending`. All go to the SweepLoom app over its
+//! checked control pipe; no file decides anything.
 //!
-//! Approve needs a person: stdin must be a real terminal and the vault passphrase is typed with no
-//! echo. `SWEEPLOOM_VAULT_PASSPHRASE` and `SWEEPLOOM_VAULT_SECRET` are ignored here, because an
-//! agent controls the environment of what it runs. The app checks the passphrase against the
-//! vault before it approves. Deny needs nothing: it only removes access.
+//! Approve needs a person: stdin must be a real terminal. It first prints the app's own record of
+//! the request (operation, item, site, requesting process, age), asks `y/N`, and only then asks
+//! for the vault passphrase, typed with no echo. `SWEEPLOOM_VAULT_PASSPHRASE` and
+//! `SWEEPLOOM_VAULT_SECRET` are ignored here, because an agent controls the environment of what it
+//! runs. The app checks the passphrase against the vault, and the request's binding against the
+//! vault the passphrase opened, before it approves. Deny needs nothing: it only removes access.
 
-use std::io::IsTerminal;
+use std::io::{BufRead, IsTerminal, Write};
 
-use sweeploom_vault::{Error, Result};
+use sweeploom_vault::{ControlRow, Error, Layout, Result, shown_text};
 use zeroize::Zeroizing;
 
 use crate::control;
 
+/// What approve needs from the outside world. Tests pass their own; none touches a terminal.
+pub(super) trait Desk {
+    /// Stdin is a real terminal.
+    fn terminal(&self) -> bool;
+    /// The app's row for `id`.
+    fn show(&self, id: &str) -> Result<Option<ControlRow>>;
+    /// Print `text` for the person.
+    fn say(&self, text: &str);
+    /// Ask `question`; `true` only for an explicit yes.
+    fn confirm(&self, question: &str) -> bool;
+    /// Read the passphrase with no echo.
+    fn passphrase(&self) -> std::io::Result<Zeroizing<String>>;
+    /// Send the approve to the app; its answer.
+    fn send(&self, id: &str, passphrase: Zeroizing<String>) -> Result<bool>;
+}
+
+/// The real terminal and the real pipe.
+struct Console;
+
+impl Desk for Console {
+    fn terminal(&self) -> bool {
+        std::io::stdin().is_terminal()
+    }
+    fn show(&self, id: &str) -> Result<Option<ControlRow>> {
+        control::show(id)
+    }
+    fn say(&self, text: &str) {
+        eprintln!("{text}");
+    }
+    fn confirm(&self, question: &str) -> bool {
+        eprint!("{question}");
+        let _ = std::io::stderr().flush();
+        let mut line = String::new();
+        if std::io::stdin().lock().read_line(&mut line).is_err() {
+            return false;
+        }
+        yes(&line)
+    }
+    fn passphrase(&self) -> std::io::Result<Zeroizing<String>> {
+        rpassword::prompt_password("Vault passphrase: ").map(Zeroizing::new)
+    }
+    fn send(&self, id: &str, passphrase: Zeroizing<String>) -> Result<bool> {
+        control::approve(id, passphrase)
+    }
+}
+
+/// `y` or `yes`, any case. Anything else, an empty line included, is no.
+pub(super) fn yes(line: &str) -> bool {
+    matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
 /// `vault approve <id>`.
 pub(super) fn approve(id: Option<&String>) -> Result<()> {
     let id = id.ok_or_else(|| Error::Bad("id required".to_owned()))?;
-    approve_with(
-        id,
-        std::io::stdin().is_terminal(),
-        || rpassword::prompt_password("Vault passphrase: ").map(Zeroizing::new),
-        control::approve,
-    )?;
+    approve_with(id, &Console)?;
     println!("approved {id}");
     Ok(())
 }
@@ -38,14 +86,91 @@ pub(super) fn deny(id: Option<&String>) -> Result<()> {
     Ok(())
 }
 
-/// The approve rules with the terminal, the prompt and the pipe passed in, so tests run none.
-pub(super) fn approve_with(
-    id: &str,
-    terminal: bool,
-    ask: impl FnOnce() -> std::io::Result<Zeroizing<String>>,
-    send: impl FnOnce(&str, Zeroizing<String>) -> Result<bool>,
-) -> Result<()> {
-    if !terminal {
+/// The label of rows read from the request files when the app cannot be asked.
+pub(super) const UNVERIFIED: &str = "unverified (from files; any program can write these)";
+
+/// `vault pending`: the app's rows when it answers, else the request files, labelled.
+pub(super) fn pending() -> Result<()> {
+    match control::list() {
+        Ok(rows) => {
+            if !rows.is_empty() {
+                eprintln!("From the SweepLoom app:");
+            }
+            for row in &rows {
+                println!("{}", line(row));
+            }
+        }
+        Err(error) => {
+            let rows = sweeploom_vault::pending(&Layout::current().pending_dir())?;
+            eprintln!("sweeploom vault: {error}");
+            if !rows.is_empty() {
+                println!("{UNVERIFIED}:");
+            }
+            for row in &rows {
+                let row = ControlRow {
+                    id: row.id.clone(),
+                    op: row.op.clone(),
+                    name: row.name.clone(),
+                    rp_id: row.rp_id.clone(),
+                    ..ControlRow::default()
+                };
+                println!("{}\tunverified", line(&row));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// One row on one line: id, operation, item, site, process, age. Cleaned for the terminal.
+pub(super) fn line(row: &ControlRow) -> String {
+    let site = row
+        .rp_id
+        .as_deref()
+        .map_or("-".to_owned(), |rp| shown_text(rp, 64));
+    let process = row
+        .process
+        .as_deref()
+        .map_or("unknown process".to_owned(), |text| shown_text(text, 64));
+    format!(
+        "{}\t{}\t{}\t{site}\t{process}\t{}s",
+        shown_text(&row.id, 64),
+        shown_text(&row.op, 16),
+        shown_text(&row.name, 64),
+        row.age_s
+    )
+}
+
+/// What the request asks for, in words, from the app's row.
+pub(super) fn card(row: &ControlRow) -> String {
+    let name = shown_text(&row.name, 64);
+    let asks = match row.op.as_str() {
+        "passkey" => {
+            let mut text = format!("create the passkey \"{name}\"");
+            if let Some(rp) = &row.rp_id {
+                text.push_str(&format!(" for {}", shown_text(rp, 64)));
+            }
+            if let Some(user) = &row.user_name {
+                text.push_str(&format!(" as {}", shown_text(user, 64)));
+            }
+            text
+        }
+        "password" => format!("reveal the password \"{name}\""),
+        _ => format!("reveal the token \"{name}\""),
+    };
+    let process = row
+        .process
+        .as_deref()
+        .map_or("an unknown process".to_owned(), |text| shown_text(text, 64));
+    format!(
+        "The SweepLoom app holds request {}:\n  asks to  {asks}\n  from     {process}\n  waiting  {} s",
+        shown_text(&row.id, 64),
+        row.age_s
+    )
+}
+
+/// The approve rules with the outside world passed in, so tests run no terminal and no pipe.
+pub(super) fn approve_with(id: &str, desk: &dyn Desk) -> Result<()> {
+    if !desk.terminal() {
         return Err(Error::Bad(
             "approve needs a person at a terminal: run it in a console and type the vault \
              passphrase (SWEEPLOOM_VAULT_PASSPHRASE is ignored here), or approve in the \
@@ -53,68 +178,29 @@ pub(super) fn approve_with(
                 .to_owned(),
         ));
     }
-    eprintln!("Approving {id}. The SweepLoom app shows what it asks for.");
-    let passphrase = ask().map_err(|_| Error::Bad("could not read the passphrase".to_owned()))?;
+    let row = desk
+        .show(id)?
+        .ok_or_else(|| Error::Bad(format!("no pending approval {id} in the SweepLoom app")))?;
+    desk.say(&card(&row));
+    if !desk.confirm("Approve this request? [y/N] ") {
+        return Err(Error::Bad(format!("not approved: {id} was not confirmed")));
+    }
+    let passphrase = desk
+        .passphrase()
+        .map_err(|_| Error::Bad("could not read the passphrase".to_owned()))?;
     if passphrase.is_empty() {
         return Err(Error::Bad("passphrase required".to_owned()));
     }
-    if send(id, passphrase)? {
+    if desk.send(id, passphrase)? {
         Ok(())
     } else {
         Err(Error::Bad(format!(
-            "not approved: wrong passphrase, or no pending approval {id} in the SweepLoom app"
+            "not approved: wrong passphrase, a request from another vault, or no pending \
+             approval {id} in the SweepLoom app"
         )))
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use std::cell::Cell;
-
-    use super::*;
-
-    #[test]
-    fn approve_without_a_terminal_fails_before_asking_or_sending() {
-        let asked = Cell::new(false);
-        let sent = Cell::new(false);
-        let result = approve_with(
-            "ab",
-            false,
-            || {
-                asked.set(true);
-                Ok(Zeroizing::new("p".to_owned()))
-            },
-            |_, _| {
-                sent.set(true);
-                Ok(true)
-            },
-        );
-        assert!(result.unwrap_err().to_string().contains("terminal"));
-        assert!(!asked.get() && !sent.get());
-    }
-
-    #[test]
-    fn a_typed_passphrase_goes_to_the_app_and_its_answer_counts() {
-        let typed = || Ok(Zeroizing::new("test-pass-ok".to_owned()));
-        let seen = Cell::new(String::new());
-        approve_with("ab", true, typed, |id, pass| {
-            seen.set(format!("{id}:{}", pass.as_str()));
-            Ok(true)
-        })
-        .unwrap();
-        assert_eq!(seen.take(), "ab:test-pass-ok");
-        let refused = approve_with("ab", true, typed, |_, _| Ok(false)).unwrap_err();
-        assert!(refused.to_string().contains("not approved"));
-        let empty = approve_with(
-            "ab",
-            true,
-            || Ok(Zeroizing::new(String::new())),
-            |_, _| unreachable!(),
-        );
-        assert!(empty.is_err());
-        let missing = approve_with("ab", true, typed, |_, _| {
-            Err(Error::Bad(sweeploom_vault::GUI_MISSING.to_owned()))
-        });
-        assert!(missing.unwrap_err().to_string().contains("GUI not found"));
-    }
-}
+#[path = "cmd_vault_approve_tests.rs"]
+mod tests;

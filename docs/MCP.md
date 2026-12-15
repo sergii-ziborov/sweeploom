@@ -161,11 +161,17 @@ server reaches the app over its control pipe and first checks that the pipe
 is served by `sweeploom-gui.exe` from the folder of `sweeploom.exe`, running
 as the same user. If the app is not running, the call fails with
 `SweepLoom GUI not found; open it to approve`. No file approves anything:
-`vault pending` only lists ids. A person can also run
-`sweeploom vault approve <id>` in a real terminal and type the vault
-passphrase, which the app checks; `SWEEPLOOM_VAULT_PASSPHRASE` is ignored
-there and must never be in an agent's environment. Limits and what this
-does not stop: [SAFETY.md](SAFETY.md#vault-approvals).
+`vault pending` only lists ids. Each request is bound to the session the
+call loaded (a keyed MAC from its data key); only an approval made with the
+same vault counts, and the secret is read with that same session, so an app
+on another data folder or a swapped session file gets nothing. A person can
+also run `sweeploom vault approve <id>` in a real terminal: it shows the
+app's record of the request, asks `y/N`, then the vault passphrase, which
+the app checks; `SWEEPLOOM_VAULT_PASSPHRASE` is ignored there and must never
+be in an agent's environment. `vault_create_passkey` refuses a `name` or
+`user_name` with control characters and an `rp_id` that is not a host name;
+the app shows the site from `rp_id` itself, never from the name. Limits and
+what this does not stop: [SAFETY.md](SAFETY.md#vault-approvals).
 A locked vault returns `locked: true` from
 `vault_items` until `sweeploom vault unlock`. The token tool returns that
 one token in plain text. The passkey tool returns the public key only and does not

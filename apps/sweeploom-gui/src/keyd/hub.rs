@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use sweeploom_vault::ControlOutcome;
 
 /// One request as the pipe delivered it. The Vault screen turns it into its own row.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Request {
     /// Id the person approves or denies.
     pub id: String,
@@ -22,8 +22,55 @@ pub(crate) struct Request {
     pub name: String,
     /// What the client says the call is for. Free text: never shown as is.
     pub detail: String,
+    /// Relying party of a passkey request, a host name (checked by the wire).
+    pub rp_id: Option<String>,
+    /// Account name of a passkey request.
+    pub user_name: Option<String>,
+    /// The tie to the requester's vault; an approval must match it.
+    pub binding: String,
     /// The client process, from its pipe PID: `name.exe (pid N)`.
     pub process: Option<String>,
+}
+
+impl Request {
+    /// A request the pipe delivered, from the client `process`.
+    pub(crate) fn from_pending(pending: sweeploom_vault::Pending, process: Option<String>) -> Self {
+        Self {
+            id: pending.id,
+            op: pending.op,
+            name: pending.name,
+            detail: pending.detail,
+            rp_id: pending.rp_id,
+            user_name: pending.user_name,
+            binding: pending.binding,
+            process,
+        }
+    }
+
+    /// This request was bound with `dek`: it comes from the vault `dek` opens.
+    pub(crate) fn bound_to(&self, dek: &sweeploom_vault::Dek) -> bool {
+        let pending = sweeploom_vault::Pending {
+            id: self.id.clone(),
+            op: self.op.clone(),
+            name: self.name.clone(),
+            detail: String::new(),
+            rp_id: self.rp_id.clone(),
+            user_name: self.user_name.clone(),
+            binding: self.binding.clone(),
+        };
+        pending.bound_to(dek)
+    }
+}
+
+/// What [`Hub::settle`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Settle {
+    /// The check held: approved.
+    Approved,
+    /// The check failed: denied, and counted as a denial of its client.
+    Refused,
+    /// No such request waits.
+    Gone,
 }
 
 /// Cards waiting at once.
@@ -52,6 +99,7 @@ struct Entry {
     row: Request,
     client: String,
     answer: Option<bool>,
+    since: Instant,
 }
 
 #[derive(Default)]
@@ -97,6 +145,7 @@ impl Hub {
             row,
             client: client.to_owned(),
             answer: None,
+            since: now,
         });
         drop(state);
         self.changed.notify_all();
@@ -136,14 +185,26 @@ impl Hub {
 
     /// Answer `id`. False when no such request waits (gone, timed out, or answered already).
     pub(crate) fn answer(&self, id: &str, approve: bool, now: Instant) -> bool {
+        self.settle(id, |_| approve, now) != Settle::Gone
+    }
+
+    /// Approve `id` when `check` holds for it, else deny it (a denial of its client). The check
+    /// runs under the lock, so the request it saw is the one answered.
+    pub(crate) fn settle(
+        &self,
+        id: &str,
+        check: impl FnOnce(&Request) -> bool,
+        now: Instant,
+    ) -> Settle {
         let mut state = self.lock();
         let Some(entry) = state
             .entries
             .iter_mut()
             .find(|e| e.row.id == id && e.answer.is_none())
         else {
-            return false;
+            return Settle::Gone;
         };
+        let approve = check(&entry.row);
         entry.answer = Some(approve);
         let client = entry.client.clone();
         if !approve {
@@ -157,16 +218,28 @@ impl Hub {
         }
         drop(state);
         self.changed.notify_all();
-        true
+        if approve {
+            Settle::Approved
+        } else {
+            Settle::Refused
+        }
     }
 
     /// The requests a person can still answer, oldest first.
     pub(crate) fn rows(&self) -> Vec<Request> {
+        self.listing(Instant::now())
+            .into_iter()
+            .map(|(row, _)| row)
+            .collect()
+    }
+
+    /// The requests a person can still answer with how long each has waited, oldest first.
+    pub(crate) fn listing(&self, now: Instant) -> Vec<(Request, Duration)> {
         self.lock()
             .entries
             .iter()
             .filter(|e| e.answer.is_none())
-            .map(|e| e.row.clone())
+            .map(|e| (e.row.clone(), now.saturating_duration_since(e.since)))
             .collect()
     }
 

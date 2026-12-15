@@ -9,7 +9,40 @@ fn request(id: &str) -> Request {
         name: "github".to_owned(),
         detail: "reveal token github".to_owned(),
         process: Some("sweeploom.exe (pid 7)".to_owned()),
+        ..Request::default()
     }
+}
+
+#[test]
+fn settle_approves_only_when_the_check_holds_and_a_failed_check_is_a_denial() {
+    let hub = Hub::new(TIMEOUT);
+    let t0 = Instant::now();
+    assert_eq!(hub.admit(request("ok"), AGENT, t0), Admit::Queued);
+    assert_eq!(hub.settle("ok", |row| row.id == "ok", t0), Settle::Approved);
+    assert_eq!(hub.wait("ok"), ControlOutcome::Approved);
+    for n in 0..STRIKES {
+        let id = format!("x{n}");
+        assert_eq!(hub.admit(request(&id), AGENT, t0), Admit::Queued);
+        assert_eq!(hub.settle(&id, |_| false, t0), Settle::Refused);
+        assert_eq!(hub.wait(&id), ControlOutcome::Denied);
+    }
+    assert_eq!(
+        hub.admit(request("y"), AGENT, t0),
+        Admit::Backoff,
+        "refusals count"
+    );
+    assert_eq!(hub.settle("nope", |_| true, t0), Settle::Gone);
+}
+
+#[test]
+fn the_listing_says_how_long_each_request_waited() {
+    let hub = Hub::new(TIMEOUT);
+    let t0 = Instant::now();
+    assert_eq!(hub.admit(request("a"), AGENT, t0), Admit::Queued);
+    let listing = hub.listing(t0 + Duration::from_secs(12));
+    assert_eq!(listing.len(), 1);
+    assert_eq!(listing[0].0, request("a"));
+    assert_eq!(listing[0].1, Duration::from_secs(12));
 }
 
 const AGENT: &str = "c:\\tools\\sweeploom.exe";

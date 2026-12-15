@@ -203,7 +203,11 @@ pub(in crate::screens::vault) enum Done {
     Imported(usize),
     Rekeyed(bool),
     HelloSlot(bool),
-    HelloSupported(bool),
+    /// Hello facts: the key API works here, and what the approval verifier can do.
+    HelloSupported {
+        key: bool,
+        verifier: sweeploom_oskit::hello::Verifier,
+    },
     Pins(Vec<String>),
     Note(String),
     Restored,

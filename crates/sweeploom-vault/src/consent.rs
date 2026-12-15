@@ -16,7 +16,7 @@ use crate::files;
 use crate::{Error, Result};
 
 /// One call waiting for a person.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pending {
     /// Id the person approves or denies.
     pub id: String,
@@ -24,8 +24,32 @@ pub struct Pending {
     pub op: String,
     /// Vault item name.
     pub name: String,
-    /// What the person is agreeing to. No secret.
+    /// What the person is agreeing to. No secret. Free text: the app never shows it.
     pub detail: String,
+    /// Relying party of a `passkey` request (a host name); `None` for other requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rp_id: Option<String>,
+    /// Account name of a `passkey` request; `None` for other requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_name: Option<String>,
+    /// The tie to the requester's vault ([`Pending::bind`]), 64 hex characters. Sent to the app
+    /// only; the request file never holds it.
+    #[serde(skip)]
+    pub binding: String,
+}
+
+impl Pending {
+    /// A request with a fresh id and no binding yet.
+    #[must_use]
+    pub fn new(op: &str, name: &str, detail: &str) -> Self {
+        Self {
+            id: fresh_id(),
+            op: op.to_owned(),
+            name: name.to_owned(),
+            detail: detail.to_owned(),
+            ..Self::default()
+        }
+    }
 }
 
 /// Where a decision comes from. The only way [`wait`] can return `Ok`.
@@ -35,19 +59,22 @@ pub trait ConsentChannel {
     fn ask(&self, request: &Pending, timeout: Duration) -> Result<()>;
 }
 
-/// Write the request file and return the request.
+/// Write the request file and return the request (not bound to a vault).
 pub fn submit(dir: &Path, op: &str, name: &str, detail: &str) -> Result<Pending> {
-    std::fs::create_dir_all(dir)?;
-    let pending = Pending {
-        id: fresh_id(),
-        op: op.to_owned(),
-        name: name.to_owned(),
-        detail: detail.to_owned(),
-    };
-    let bytes =
-        serde_json::to_vec_pretty(&pending).map_err(|error| Error::Bad(error.to_string()))?;
-    files::replace(&dir.join(format!("{}.json", pending.id)), &bytes)?;
+    let pending = Pending::new(op, name, detail);
+    record(dir, &pending)?;
     Ok(pending)
+}
+
+/// Write the request file of `request`, for `sweeploom vault pending` only. The binding stays out.
+pub fn record(dir: &Path, request: &Pending) -> Result<()> {
+    if !valid_id(&request.id) {
+        return Err(Error::Bad("bad approval id".to_owned()));
+    }
+    std::fs::create_dir_all(dir)?;
+    let bytes =
+        serde_json::to_vec_pretty(request).map_err(|error| Error::Bad(error.to_string()))?;
+    files::replace(&dir.join(format!("{}.json", request.id)), &bytes)
 }
 
 /// Requests that wait for a person, for listing only. A row here grants nothing.

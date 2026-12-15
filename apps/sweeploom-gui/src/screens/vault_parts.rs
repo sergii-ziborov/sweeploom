@@ -241,22 +241,11 @@ pub(super) fn date_text(ms: i64) -> String {
     format!("{day} {} {year}", MONTHS[(month - 1) as usize])
 }
 
-/// Strip control and bidirectional characters and cut to `max` characters (A.8 approvals).
+/// Strip control and bidirectional characters and cut to `max` characters (A.8 approvals). The
+/// same cleaning as the rows the control pipe sends to `sweeploom vault approve`.
 #[must_use]
 pub(super) fn plain(text: &str, max: usize) -> String {
-    let clean: String = text
-        .chars()
-        .filter(|ch| {
-            !ch.is_control()
-                && !matches!(*ch, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        })
-        .collect();
-    if clean.chars().count() <= max {
-        clean
-    } else {
-        let cut: String = clean.chars().take(max.saturating_sub(1)).collect();
-        format!("{cut}\u{2026}")
-    }
+    sweeploom_vault::shown_text(text, max)
 }
 
 #[cfg(test)]

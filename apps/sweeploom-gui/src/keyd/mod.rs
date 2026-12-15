@@ -14,7 +14,7 @@ use std::time::Duration;
 pub(crate) use control::{PassCheck, VaultPass};
 #[cfg(test)]
 pub(crate) use hub::Admit;
-pub(crate) use hub::{Hub, Request};
+pub(crate) use hub::{Hub, Request, Settle};
 
 /// Request files older than this are left from a crash or an old version.
 const STALE: Duration = Duration::from_secs(600);
@@ -29,10 +29,17 @@ pub(crate) fn hub() -> &'static Hub {
 }
 
 /// Start the pipe server once, from `main`. Old decision files go first. When the pipe cannot
-/// start, the Vault screen shows why.
+/// start, the Vault screen shows why. A release build on another data folder
+/// (`SWEEPLOOM_APP_DATA`) never serves it: it would answer for a vault that is not the person's.
 pub(crate) fn start() {
     let pending = sweeploom_vault::Layout::current().pending_dir();
     let _ = sweeploom_vault::clean_pending(&pending, STALE);
+    let isolated = std::env::var_os("SWEEPLOOM_APP_DATA").is_some();
+    if !control::may_serve(isolated, cfg!(debug_assertions)) {
+        eprintln!("sweeploom keyd: {}", control::ISOLATED);
+        hub().set_warning(control::ISOLATED);
+        return;
+    }
     #[cfg(windows)]
     if let Err(text) = control::serve(hub(), &PASS) {
         eprintln!("sweeploom keyd: {text}");

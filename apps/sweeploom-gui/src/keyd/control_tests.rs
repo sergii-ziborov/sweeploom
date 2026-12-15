@@ -3,12 +3,16 @@ use std::sync::Arc;
 
 use super::*;
 
-/// A vault whose passphrase is `right`, without Argon2.
+/// The binding of requests from this PC's vault, and of requests from another vault.
+const MINE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const OTHER: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+/// A vault whose passphrase is `right` and whose requests carry `MINE`, without Argon2.
 struct Fixed;
 
 impl PassCheck for Fixed {
-    fn check(&self, passphrase: &str) -> bool {
-        passphrase == "right"
+    fn open(&self, passphrase: &str) -> Option<Bound> {
+        (passphrase == "right").then(|| Box::new(|row: &Request| row.binding == MINE) as Bound)
     }
 }
 
@@ -17,14 +21,21 @@ fn agent() -> Client {
 }
 
 fn consent(id: &str) -> String {
+    consent_bound(id, MINE)
+}
+
+fn consent_bound(id: &str, binding: &str) -> String {
     format!(
-        "{{\"v\":1,\"op\":\"consent\",\"id\":\"{id}\",\"kind\":\"token\",\"name\":\"github\",\"detail\":\"reveal token github\"}}"
+        "{{\"v\":1,\"op\":\"consent\",\"id\":\"{id}\",\"kind\":\"token\",\"name\":\"github\",\"detail\":\"reveal token github\",\"binding\":\"{binding}\"}}"
     )
 }
 
 /// Send a consent request on a thread, as a pipe connection would.
 fn ask(hub: &Arc<Hub>, id: &str) -> std::thread::JoinHandle<Option<String>> {
-    let line = consent(id);
+    ask_line(hub, id, consent(id))
+}
+
+fn ask_line(hub: &Arc<Hub>, id: &str, line: String) -> std::thread::JoinHandle<Option<String>> {
     let thread = {
         let hub = Arc::clone(hub);
         std::thread::spawn(move || handle(&hub, &Fixed, &line, &agent()))
@@ -140,6 +151,70 @@ fn nobody_deciding_answers_timeout() {
         handle(&hub, &Fixed, &line, &agent()),
         Some(ControlOutcome::Timeout.encode())
     );
+}
+
+#[test]
+fn the_right_passphrase_for_a_request_of_another_vault_denies_it() {
+    let hub = Arc::new(Hub::new(Duration::from_secs(5)));
+    let waiter = ask_line(&hub, "a7", consent_bound("a7", OTHER));
+    let right = "{\"v\":1,\"op\":\"approve\",\"id\":\"a7\",\"passphrase\":\"right\"}";
+    assert_eq!(handle(&hub, &Fixed, right, &agent()), ok(false));
+    assert_eq!(
+        waiter.join().unwrap(),
+        Some(ControlOutcome::Denied.encode()),
+        "refused and denied, not left waiting"
+    );
+}
+
+#[test]
+fn show_and_list_answer_the_hubs_cleaned_rows_and_change_nothing() {
+    let hub = Arc::new(Hub::new(Duration::from_secs(5)));
+    let line = format!(
+        "{{\"v\":1,\"op\":\"consent\",\"id\":\"b8\",\"kind\":\"passkey\",\"name\":\"gpt\\u202e for evil.com\",\"detail\":\"create passkey for evil.com\",\"binding\":\"{MINE}\",\"rp_id\":\"chatgpt.com\",\"user_name\":\"ada\"}}"
+    );
+    let waiter = ask_line(&hub, "b8", line);
+    let shown = handle(
+        &hub,
+        &Fixed,
+        "{\"v\":1,\"op\":\"show\",\"id\":\"b8\"}",
+        &agent(),
+    )
+    .unwrap();
+    let rows = sweeploom_vault::decode_rows(&shown).unwrap();
+    assert_eq!(rows.len(), 1);
+    let row = &rows[0];
+    assert_eq!((row.id.as_str(), row.op.as_str()), ("b8", "passkey"));
+    assert_eq!(row.name, "gpt for evil.com", "control characters stripped");
+    assert_eq!(
+        row.rp_id.as_deref(),
+        Some("chatgpt.com"),
+        "the rp field, not the name"
+    );
+    assert_eq!(row.user_name.as_deref(), Some("ada"));
+    assert_eq!(row.process.as_deref(), Some("sweeploom.exe (pid 42)"));
+    let none = handle(
+        &hub,
+        &Fixed,
+        "{\"v\":1,\"op\":\"show\",\"id\":\"ffff\"}",
+        &agent(),
+    );
+    assert_eq!(
+        sweeploom_vault::decode_rows(&none.unwrap()).unwrap(),
+        Vec::new()
+    );
+    let listed = handle(&hub, &Fixed, "{\"v\":1,\"op\":\"list\"}", &agent()).unwrap();
+    assert_eq!(sweeploom_vault::decode_rows(&listed).unwrap(), rows);
+    assert!(hub.row("b8").is_some(), "reading changes nothing");
+    assert!(hub.answer("b8", false, Instant::now()));
+    assert!(waiter.join().unwrap().unwrap().contains("denied"));
+}
+
+#[test]
+fn a_release_build_on_another_data_folder_serves_nothing() {
+    assert!(may_serve(false, false));
+    assert!(!may_serve(true, false), "release + SWEEPLOOM_APP_DATA");
+    assert!(may_serve(true, true), "debug builds: tests and tours");
+    assert!(ISOLATED.contains("SWEEPLOOM_APP_DATA"));
 }
 
 #[cfg(windows)]

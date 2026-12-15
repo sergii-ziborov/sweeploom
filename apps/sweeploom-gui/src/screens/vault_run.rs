@@ -58,7 +58,10 @@ fn run(api: &dyn VaultApi, job: Job) -> Res<Done> {
             api.prf_bind()?;
             Ok(Done::Note("Passkey unlock stored.".to_owned()))
         }
-        Job::HelloProbe => Ok(Done::HelloSupported(api.hello_supported())),
+        Job::HelloProbe => Ok(Done::HelloSupported {
+            key: api.hello_supported(),
+            verifier: api.hello_verifier(),
+        }),
         Job::HelloBind => api.hello_bind().map(|()| Done::HelloSlot(true)),
         Job::HelloRemove => api.hello_remove().map(|()| Done::HelloSlot(false)),
         other => run_items(api, other),

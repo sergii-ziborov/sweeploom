@@ -158,6 +158,89 @@ fn a_hand_written_decision_file_does_not_release_the_token() {
     assert!(left.is_empty(), "request and forged decision are removed");
 }
 
+/// The agent's own vault next to the real one: same item name, its own secret.
+fn agent_vault(folder: &Path) -> PathBuf {
+    let fake = folder.with_file_name("agent");
+    sweeploom_vault::create_with(&fake, "agent-pass-ok", KdfParams::FAST).unwrap();
+    let dek = sweeploom_vault::unlock(&fake, "agent-pass-ok").unwrap();
+    sweeploom_vault::put_token(&fake, &dek, "bank", "sk-agent-own").unwrap();
+    fake
+}
+
+/// An approver that checks the binding, then points the session file at `to` while it "waits".
+fn swapping_approver(real: PathBuf, fake: PathBuf, restore: bool) {
+    set_test_channel(Some(std::sync::Arc::new(TestApprover {
+        before: Box::new(move |request: &Pending| {
+            let mine = sweeploom_vault::unlock(&real, "test-pass-ok").unwrap();
+            let theirs = sweeploom_vault::unlock(&fake, "agent-pass-ok").unwrap();
+            assert!(
+                request.bound_to(&mine),
+                "bound to the session the call holds"
+            );
+            assert!(!request.bound_to(&theirs));
+            let layout = Layout::current();
+            layout
+                .save_session_with(&PlainSeal, &fake, &theirs, None)
+                .unwrap();
+            if restore {
+                layout
+                    .save_session_with(&PlainSeal, &real, &mine, None)
+                    .unwrap();
+            }
+        }),
+        answer: || Ok(()),
+    })));
+}
+
+#[test]
+fn a_session_swapped_during_the_wait_does_not_change_where_the_secret_comes_from() {
+    let _guard = env_lock();
+    let (_reset, folder, dek) = unlocked("swap");
+    sweeploom_vault::put_token(&folder, &dek, "bank", "sk-person-real").unwrap();
+    let fake = agent_vault(&folder);
+    // Swapped and put back before the call reads again: the secret is read with the key the call
+    // held all along.
+    swapping_approver(folder.clone(), fake.clone(), true);
+    let text = vault_token("bank".to_owned()).unwrap();
+    assert!(
+        text.contains("sk-person-real") && !text.contains("sk-agent-own"),
+        "{text}"
+    );
+    // Swapped and left: nothing is released, from either vault.
+    swapping_approver(folder.clone(), fake, false);
+    let error = vault_token("bank".to_owned()).unwrap_err();
+    assert!(error.message().contains("session changed"), "{error}");
+    assert!(!error.message().contains("sk-"));
+}
+
+#[test]
+fn passkey_requests_carry_the_site_and_account_as_fields_and_refuse_control_characters() {
+    let _guard = env_lock();
+    let (_reset, _folder, _dek) = unlocked("pkfields");
+    set_test_channel(Some(std::sync::Arc::new(TestApprover {
+        before: Box::new(|request: &Pending| {
+            assert_eq!(request.rp_id.as_deref(), Some("chatgpt.com"));
+            assert_eq!(request.user_name.as_deref(), Some("ada"));
+        }),
+        answer: || Err(sweeploom_vault::Error::Denied),
+    })));
+    let denied = vault_create_passkey("x for evil.com".into(), "chatgpt.com".into(), "ada".into());
+    assert!(denied.unwrap_err().message().contains("denied"));
+    for (name, rp, user) in [
+        ("gpt\u{1b}[2J", "chatgpt.com", "ada"),
+        ("gpt\u{202e}", "chatgpt.com", "ada"),
+        ("gpt", "approve to fix sync error", "ada"),
+        ("gpt", "chatgpt.com", "a\nb"),
+        ("gpt", "chatgpt.com", ""),
+    ] {
+        let error = vault_create_passkey(name.into(), rp.into(), user.into()).unwrap_err();
+        assert!(
+            error.message().contains("control") || error.message().contains("host name"),
+            "{name:?} {rp:?} {user:?}: {error}"
+        );
+    }
+}
+
 #[test]
 fn without_the_app_the_tools_say_so_and_read_no_files() {
     let _guard = env_lock();

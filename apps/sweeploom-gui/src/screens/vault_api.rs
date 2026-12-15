@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use sweeploom_oskit::hello::HelloError;
+use sweeploom_oskit::hello::{HelloError, Verifier};
 use sweeploom_vault::{
     Dek, Error, ImportRow, Item, ItemDraft, ItemSummary, KdfParams, Layout, RowStatus, Saved,
     SessionSeal,
@@ -34,9 +34,13 @@ pub(crate) trait HelloApi: Send + Sync {
     /// Delete the key.
     fn delete(&self, key: &str) -> Result<(), HelloError>;
     /// Ask the person to confirm `message` with Hello (`UserConsentVerifier`); the prompt shows.
-    /// `Unsupported` means Hello cannot prompt here and a click must do.
+    /// `Unsupported` means there is no Hello here and a click must do; any other error refuses.
     fn verify(&self, _message: &str) -> Result<bool, HelloError> {
         Err(HelloError::Unsupported)
+    }
+    /// The state [`verify`](Self::verify) checks first, without a prompt. Blocks.
+    fn verifier(&self) -> Verifier {
+        Verifier::Absent
     }
 }
 
@@ -135,6 +139,10 @@ pub(crate) trait VaultApi: Send + Sync {
     /// Windows Hello can be used on this PC (cached by the screen).
     fn hello_supported(&self) -> bool {
         false
+    }
+    /// What the Hello check of an MCP approval can do here (cached by the screen for the card).
+    fn hello_verifier(&self) -> Verifier {
+        Verifier::Absent
     }
     /// This PC has a Hello slot for the vault in `folder`.
     fn hello_slot(&self, _folder: &Path) -> bool {

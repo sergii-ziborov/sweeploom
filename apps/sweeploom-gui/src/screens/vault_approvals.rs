@@ -3,11 +3,15 @@
 //! a passkey, the relying party, each cut to 40 characters and stripped of control and bidi
 //! characters. The agent's free-text `detail` is never shown. Approve takes two steps: Review opens
 //! a card, and Approve works one second after it opened; then Windows Hello confirms where it can
-//! prompt. Without Hello the card warns that anything running as the user can click the button.
+//! prompt. The card's note comes from the same Hello verifier check the approval makes: without
+//! Hello it warns that anything running as the user can click the button; with a busy Hello it
+//! says the approval will be refused until Hello answers. A request bound to another vault than
+//! the unlocked one says so, and Approve stays off.
 
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align2, RichText, vec2};
+use sweeploom_oskit::hello::Verifier;
 
 use super::api::PendingRow;
 use super::parts::plain;
@@ -33,15 +37,32 @@ pub(crate) struct Approvals {
     pub(super) warning: Option<String>,
 }
 
-/// Under the card when Windows Hello cannot confirm the click.
+/// Under the card when there is no Windows Hello to confirm the click.
 pub(crate) const CLICK_WARNING: &str = "Anything running as you can click this button.";
+/// Under the card when the request is bound to another vault than the unlocked one.
+pub(crate) const FOREIGN: &str = "This request came from another vault.";
+/// Under the card when Windows Hello is there but not answering.
+pub(crate) const HELLO_BUSY: &str =
+    "Windows Hello is not answering. Approve asks it again and refuses until it confirms.";
 
-/// The three fixed fields of a request, safe to draw.
+/// The note under the card, from the verifier state the approval itself checks. `None`: Hello
+/// will prompt. Not known yet counts as no Hello.
+#[must_use]
+pub(crate) fn confirm_note(verifier: Option<Verifier>) -> Option<&'static str> {
+    match verifier {
+        Some(Verifier::Ready) => None,
+        Some(Verifier::Unusable) => Some(HELLO_BUSY),
+        Some(Verifier::Absent) | None => Some(CLICK_WARNING),
+    }
+}
+
+/// The fixed fields of a request, safe to draw.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Shown {
     pub op: String,
     pub name: String,
     pub site: Option<String>,
+    pub account: Option<String>,
 }
 
 /// What a request looks like on screen.
@@ -57,7 +78,22 @@ pub(crate) fn describe(row: &PendingRow) -> Shown {
         op,
         name: plain(&row.name, 40),
         site: row.rp_id.as_deref().map(|site| plain(site, 40)),
+        account: row.user_name.as_deref().map(|user| plain(user, 40)),
     }
+}
+
+/// The banner text: the item in quotes, so a name cannot pass for the site.
+#[must_use]
+pub(crate) fn banner_line(row: &PendingRow, waiting: usize) -> String {
+    let shown = describe(row);
+    let mut line = format!("{}: \"{}\"", shown.op, shown.name);
+    if let Some(site) = &shown.site {
+        line.push_str(&format!(" for {site}"));
+    }
+    if waiting > 1 {
+        line.push_str(&format!("  ({waiting} waiting)"));
+    }
+    line
 }
 
 impl Approvals {
@@ -132,15 +168,7 @@ pub(super) fn row(app: &mut SweepLoomApp, ui: &mut egui::Ui, rect: egui::Rect) {
         }
         return;
     };
-    let shown = describe(&current);
-    let mut line = format!("{}: {}", shown.op, shown.name);
-    if let Some(site) = &shown.site {
-        line.push_str(&format!(" for {site}"));
-    }
-    let waiting = app.vault.approvals.rows.len();
-    if waiting > 1 {
-        line.push_str(&format!("  ({waiting} waiting)"));
-    }
+    let line = banner_line(&current, app.vault.approvals.rows.len());
     let width = (ui.available_width() - 190.0).max(60.0);
     ui.add_sized(
         vec2(width, 20.0),
@@ -150,7 +178,7 @@ pub(super) fn row(app: &mut SweepLoomApp, ui: &mut egui::Ui, rect: egui::Rect) {
     let reviewing = app.vault.approvals.reviewing(&current.id);
     let idle = !app.vault.approvals.deciding(&current.id);
     if reviewing {
-        let ready = idle && app.vault.approvals.approve_ready(&current.id, now);
+        let ready = idle && !current.foreign && app.vault.approvals.approve_ready(&current.id, now);
         if widgets::button(ui, "Approve", ready).clicked() {
             app.vault.decide(ui.ctx(), &current.id, true);
         }
@@ -162,13 +190,17 @@ pub(super) fn row(app: &mut SweepLoomApp, ui: &mut egui::Ui, rect: egui::Rect) {
         app.vault.decide(ui.ctx(), &current.id, false);
     }
     if reviewing {
-        let hello = app.vault.hello.supported == Some(true);
-        review_card(ui.ctx(), rect, &current, hello);
+        let note = if current.foreign {
+            Some(FOREIGN)
+        } else {
+            confirm_note(app.vault.hello.verifier)
+        };
+        review_card(ui.ctx(), rect, &current, note);
     }
 }
 
 /// The 3-line card under the banner. It floats, so the layout does not move.
-fn review_card(ctx: &egui::Context, banner: egui::Rect, row: &PendingRow, hello: bool) {
+fn review_card(ctx: &egui::Context, banner: egui::Rect, row: &PendingRow, note: Option<&str>) {
     let shown = describe(row);
     let process = row
         .process
@@ -186,13 +218,17 @@ fn review_card(ctx: &egui::Context, banner: egui::Rect, row: &PendingRow, hello:
                     ui.label(RichText::new(format!("Operation: {}", shown.op)).size(13.0));
                     ui.label(RichText::new(format!("Item: {}", shown.name)).size(13.0));
                     let site = shown.site.as_deref().unwrap_or("none");
-                    ui.label(RichText::new(format!("Site: {site}")).size(13.0));
+                    let site = match &shown.account {
+                        Some(account) => format!("Site: {site} as {account}"),
+                        None => format!("Site: {site}"),
+                    };
+                    ui.label(RichText::new(site).size(13.0));
                     widgets::caption(
                         ui,
                         format!("Requested by an MCP client ({process}). Approve only if you asked for it."),
                     );
-                    if !hello {
-                        widgets::caption(ui, CLICK_WARNING);
+                    if let Some(note) = note {
+                        widgets::caption(ui, note);
                     }
                 });
         });
@@ -216,73 +252,5 @@ impl super::state::VaultScreen {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn pending(id: &str, op: &str, name: &str, rp: Option<&str>) -> PendingRow {
-        PendingRow {
-            id: id.into(),
-            op: op.into(),
-            name: name.into(),
-            rp_id: rp.map(str::to_owned),
-            process: None,
-        }
-    }
-
-    #[test]
-    fn a_request_is_described_by_fixed_fields_cut_and_cleaned() {
-        let long = "x".repeat(80);
-        let shown = describe(&pending(
-            "1",
-            "passkey",
-            &format!("a\u{202e}{long}"),
-            Some("example.com"),
-        ));
-        assert_eq!(shown.op, "Create passkey");
-        assert_eq!(shown.name.chars().count(), 40);
-        assert!(!shown.name.contains('\u{202e}'));
-        assert_eq!(shown.site.as_deref(), Some("example.com"));
-        assert_eq!(
-            describe(&pending("2", "token", "openai", None)).op,
-            "Reveal token"
-        );
-    }
-
-    #[test]
-    fn approve_waits_a_second_after_review_opened() {
-        let mut approvals = Approvals::default();
-        let t0 = Instant::now();
-        approvals.set(vec![pending("1", "token", "openai", None)], t0);
-        assert!(!approvals.approve_ready("1", t0), "review is not open yet");
-        approvals.open_review(t0);
-        assert!(approvals.reviewing("1"));
-        assert!(!approvals.approve_ready("1", t0 + Duration::from_millis(900)));
-        assert!(approvals.approve_ready("1", t0 + Duration::from_secs(1)));
-    }
-
-    #[test]
-    fn a_review_of_a_request_that_vanished_closes() {
-        let mut approvals = Approvals::default();
-        let t0 = Instant::now();
-        approvals.set(vec![pending("1", "token", "a", None)], t0);
-        approvals.open_review(t0);
-        approvals.set(Vec::new(), t0 + POLL);
-        assert!(!approvals.reviewing("1") && !approvals.any());
-        assert!(approvals.due(t0 + POLL + POLL));
-    }
-
-    #[test]
-    fn a_pipe_warning_shows_and_an_answer_in_flight_clears_when_the_request_goes() {
-        let mut approvals = Approvals {
-            warning: Some("pipe taken".into()),
-            ..Approvals::default()
-        };
-        assert!(approvals.any() && approvals.current().is_none());
-        let t0 = Instant::now();
-        approvals.set(vec![pending("1", "token", "a", None)], t0);
-        approvals.deciding = Some("1".into());
-        assert!(approvals.deciding("1"));
-        approvals.set(Vec::new(), t0 + POLL);
-        assert!(!approvals.deciding("1"));
-    }
-}
+#[path = "vault_approvals_tests.rs"]
+mod tests;

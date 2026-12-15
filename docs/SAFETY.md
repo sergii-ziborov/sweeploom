@@ -90,15 +90,42 @@ app is the only place that decision is made.
   folder as `sweeploom.exe`, running as your user. If the app is not running
   or the check fails, the tool answers
   `SweepLoom GUI not found; open it to approve`. Nothing falls back to files.
-- In the app: **Review**, wait one second, **Approve**. Where Windows Hello
-  can prompt, Approve opens a Hello prompt. Without Hello a click approves,
-  and the card says so: anything running as you can click this button.
-- `sweeploom vault approve <id>` works only in a real terminal. It asks for
-  the vault passphrase with no echo and sends it to the app, which checks it
-  against the unlocked vault. `SWEEPLOOM_VAULT_PASSPHRASE` and
-  `SWEEPLOOM_VAULT_SECRET` are ignored for `approve`.
+- Every request is bound to the requester's vault. The MCP call loads the
+  unlocked session once and sends a binding: an HMAC-SHA256 over the
+  request's id, operation, item name, site and account, keyed with a key
+  derived from the session's data key (never the data key itself). An
+  approval counts only if whoever approves recomputes the same binding with
+  the vault it holds. After approval the call reads the secret with the same
+  in-memory session; it reads the session file again only to check that the
+  vault is still unlocked with the same key and folder, else it releases
+  nothing. An app started on another data folder, or a session file swapped
+  during the wait, cannot approve or change where the secret comes from.
+- A release build of the app started with `SWEEPLOOM_APP_DATA` (another data
+  folder) does not serve the pipe at all: it shows a banner and answers
+  nothing. Debug builds (tests, tours) still serve it.
+- In the app: **Review**, wait one second, **Approve**. A request bound to
+  another vault than the unlocked one says "This request came from another
+  vault", Approve stays off, and approving it anyway denies it. Approve then
+  asks Windows Hello. Only "no Hello here" (no device, not set up for you,
+  or off by policy) lets a click approve, and the card says so: anything
+  running as you can click this button. A busy Hello, an unknown state or an
+  error after the prompt refuses this attempt; try again.
+- The card and the Hello prompt show the operation, the item name, and for a
+  passkey the site and account from their own fields of the request. The
+  site must be a host name. The agent's free text is never shown, and a name
+  such as `x for evil.com` cannot pass for the site.
+- `sweeploom vault approve <id>` works only in a real terminal. It first
+  prints the app's own record of the request (operation, item, site,
+  requesting process, age) and asks `y/N`, then asks for the vault
+  passphrase with no echo and sends it to the app. The app checks it
+  against the unlocked vault and the request's binding against the vault it
+  opened; a right passphrase for a request of another vault denies that
+  request. `SWEEPLOOM_VAULT_PASSPHRASE` and `SWEEPLOOM_VAULT_SECRET` are
+  ignored for `approve`.
 - Anyone may run `sweeploom vault deny <id>`. It only removes access.
-- Files in `vault-pending/` only list requests for `vault pending`. A
+- `sweeploom vault pending` lists the app's rows. When the app cannot be
+  reached it lists the files in `vault-pending/`, marked
+  "unverified (from files; any program can write these)". A
   `<id>.decision` file approves nothing; it is ignored and deleted.
 - Limits: 5 requests wait at most, each for 60 s. Three denials within 60 s
   for one program deny its requests without asking for 5 minutes.

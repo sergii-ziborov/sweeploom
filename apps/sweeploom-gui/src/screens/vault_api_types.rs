@@ -152,7 +152,7 @@ pub(crate) struct Candidate {
 }
 
 /// One MCP request waiting for a person. Built from structured fields only.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct PendingRow {
     /// Id for approve and deny.
     pub id: String,
@@ -160,10 +160,15 @@ pub(crate) struct PendingRow {
     pub op: String,
     /// The vault item name.
     pub name: String,
-    /// Relying party of a passkey request.
+    /// Relying party of a passkey request: the request's own `rp_id` field, a host name.
     pub rp_id: Option<String>,
+    /// Account name of a passkey request.
+    pub user_name: Option<String>,
     /// The process that asked, when the record says.
     pub process: Option<String>,
+    /// The request is bound to another vault than this app's unlocked one: it cannot be
+    /// approved here.
+    pub foreign: bool,
 }
 
 #[cfg(test)]

@@ -143,6 +143,8 @@ impl Default for Cfg {
 pub(super) struct HelloState {
     /// `hello::supported()`, evaluated once on a worker.
     pub supported: Option<bool>,
+    /// `hello::verifier()`, the check an MCP approval makes, evaluated with `supported`.
+    pub verifier: Option<sweeploom_oskit::hello::Verifier>,
     /// This PC has a slot for the vault in the saved folder.
     pub slot: bool,
     /// A set-up message to show once.

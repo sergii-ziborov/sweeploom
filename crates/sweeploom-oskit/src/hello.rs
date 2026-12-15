@@ -58,14 +58,34 @@ pub fn delete(key: &str) -> Result<(), HelloError> {
     imp::delete(key)
 }
 
+/// What `UserConsentVerifier` can do on this PC right now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verifier {
+    /// A Hello PIN, face or finger can confirm.
+    Ready,
+    /// No Hello here: no device, not set up for this user, or off by policy. A click must do.
+    Absent,
+    /// Hello is there but cannot answer now (busy, an unknown state, or the check failed). An
+    /// approval is refused until it answers.
+    Unusable,
+}
+
+/// The verifier's state, the same check [`verify`] makes first. Blocks; shows no prompt.
+/// `Absent` off Windows and without the `ui` feature.
+#[must_use]
+pub fn verifier() -> Verifier {
+    imp::verifier()
+}
+
 /// `UserConsentVerifier` can prompt on this PC. Blocks, so call it from a worker thread.
 #[must_use]
 pub fn verify_available() -> bool {
-    imp::verify_available()
+    verifier() == Verifier::Ready
 }
 
 /// Ask the person to confirm `message` with Windows Hello, owned by `hwnd` (or by this process's
-/// main window). `Ok(true)` when verified; `Unsupported` when Hello cannot prompt here.
+/// main window). `Ok(true)` when verified; `Unsupported` only when [`verifier`] is `Absent`; a
+/// busy or failing Hello is `Failed`, to retry.
 pub fn verify(message: &str, hwnd: Option<isize>) -> Result<bool, HelloError> {
     imp::verify(message, hwnd)
 }
@@ -168,8 +188,8 @@ mod imp {
         from_buffer(&signed.Result().map_err(fail)?).map_err(fail)
     }
 
-    pub(super) fn verify_available() -> bool {
-        super::verify::available()
+    pub(super) fn verifier() -> super::Verifier {
+        super::verify::state()
     }
 
     pub(super) fn verify(message: &str, hwnd: Option<isize>) -> Result<bool, HelloError> {
@@ -207,8 +227,8 @@ mod imp {
         Err(HelloError::Unsupported)
     }
 
-    pub(super) fn verify_available() -> bool {
-        false
+    pub(super) fn verifier() -> super::Verifier {
+        super::Verifier::Absent
     }
 
     pub(super) fn verify(_message: &str, _hwnd: Option<isize>) -> Result<bool, HelloError> {
@@ -222,74 +242,4 @@ mod front;
 mod verify;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_capability_check_answers_without_a_prompt() {
-        // Only checks that the WinRT activation links and returns; the answer depends on the PC.
-        let answer: bool = supported();
-        eprintln!("hello::supported() = {answer}");
-    }
-
-    #[test]
-    fn errors_read_plainly() {
-        assert!(HelloError::NotFound.to_string().contains("reset"));
-        assert!(HelloError::Cancelled.to_string().contains("cancelled"));
-        assert!(
-            HelloError::Failed("boom".into())
-                .to_string()
-                .contains("boom")
-        );
-    }
-
-    #[cfg(not(all(windows, feature = "ui")))]
-    #[test]
-    fn without_the_ui_feature_or_off_windows_everything_says_unsupported() {
-        assert!(!supported());
-        assert_eq!(create("k"), Err(HelloError::Unsupported));
-        assert_eq!(sign("k", &[0; 32]), Err(HelloError::Unsupported));
-        assert_eq!(delete("k"), Err(HelloError::Unsupported));
-        assert!(!verify_available());
-        assert_eq!(verify("m", None), Err(HelloError::Unsupported));
-    }
-
-    #[cfg(all(windows, feature = "ui"))]
-    mod windows_only {
-        use windows::Security::Credentials::KeyCredentialStatus as Status;
-
-        use super::super::imp::check;
-        use super::*;
-
-        #[test]
-        fn every_status_maps_to_the_right_error() {
-            assert_eq!(check(Status::Success), Ok(()));
-            assert_eq!(check(Status::NotFound), Err(HelloError::NotFound));
-            assert_eq!(check(Status::UserCanceled), Err(HelloError::Cancelled));
-            assert_eq!(
-                check(Status::UserPrefersPassword),
-                Err(HelloError::Cancelled)
-            );
-            assert!(matches!(
-                check(Status::SecurityDeviceLocked),
-                Err(HelloError::Failed(_))
-            ));
-            assert!(matches!(
-                check(Status::UnknownError),
-                Err(HelloError::Failed(_))
-            ));
-        }
-
-        #[test]
-        fn a_key_that_was_never_made_is_not_found_and_shows_no_prompt() {
-            // `OpenAsync` on a missing key reports NotFound without UI. Never call `create` or `sign`
-            // on a real key in a test: they open the Hello prompt.
-            let name = "SweepLoom oskit test key that does not exist";
-            if !supported() {
-                return;
-            }
-            assert_eq!(sign(name, &[7; 32]), Err(HelloError::NotFound));
-            assert_eq!(delete(name), Ok(()));
-        }
-    }
-}
+mod tests;

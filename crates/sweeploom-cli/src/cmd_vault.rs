@@ -25,7 +25,7 @@ pub fn run(args: impl Iterator<Item = String>) {
         Some("login-put") => login::put(&args[1..]),
         Some("rm") => login::rm(args.get(1)),
         Some("items" | "list") => list_items(),
-        Some("pending") => list_pending(),
+        Some("pending") => approve::pending(),
         Some("approve") => approve::approve(args.get(1)),
         Some("deny") => approve::deny(args.get(1)),
         Some("pin") => sync::pin(&args[1..]),
@@ -63,7 +63,9 @@ Passphrase: prompt, or stdin when not a terminal.
 SWEEPLOOM_VAULT_PASSPHRASE and SWEEPLOOM_VAULT_SECRET are local overrides.
 Never put them in an agent's environment.
 approve and deny go to the SweepLoom app, which must be running. approve
-needs a terminal and the passphrase typed there; it ignores both variables.
+shows the app's record of the request, asks y/N, then needs the passphrase
+typed at a terminal; it ignores both variables. pending lists the app's rows,
+or, when the app cannot be reached, the request files marked unverified.
 login-put reads the password like put-token reads the token. A target is a
 rule such as app:FortiClient.exe or site:github.com. Re-running replaces it.
 sync fast-forwards pinned files. It stops when the two sides diverge.
@@ -112,18 +114,6 @@ fn list_items() -> sweeploom_vault::Result<()> {
     for item in items(&folder, &dek)? {
         let title = item.title.as_deref().unwrap_or_default();
         println!("{}  {}  {title}", item.name, item.kind);
-    }
-    Ok(())
-}
-
-fn list_pending() -> sweeploom_vault::Result<()> {
-    let rows = sweeploom_vault::pending(&Layout::current().pending_dir())?;
-    for row in &rows {
-        println!("{}\t{}\t{}\t{}", row.id, row.op, row.name, row.detail);
-    }
-    if !rows.is_empty() {
-        // Any program can write these files; the app's card is the app's own record.
-        eprintln!("Check what an id asks for in the SweepLoom app before you approve it.");
     }
     Ok(())
 }

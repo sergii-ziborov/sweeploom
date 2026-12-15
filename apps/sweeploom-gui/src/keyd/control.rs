@@ -4,41 +4,85 @@
 //! program holds the name, the screen shows a warning, and nothing falls back to files. The next
 //! instance is always created while the previous one is still open, so the name never lapses.
 //! A consent request waits in the [`Hub`] for the person; an approve from the CLI must carry the
-//! vault passphrase, which this process checks against the vault itself; a deny needs nothing.
+//! vault passphrase, which this process checks against the vault itself, and the request's
+//! binding must match the vault that passphrase opened; a deny needs nothing. `show` and `list`
+//! read the hub's rows, cleaned, and change nothing.
+//!
+//! A release build started with `SWEEPLOOM_APP_DATA` (another data folder, another vault) does not
+//! serve the pipe at all: it shows [`ISOLATED`] and answers nothing.
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use sweeploom_vault::{ControlOutcome, ControlRequest, Layout, encode_ok};
+use sweeploom_vault::{
+    ControlOutcome, ControlRequest, ControlRow, Layout, encode_ok, encode_rows, shown_text,
+    valid_host,
+};
 
-use super::hub::{Admit, Hub, Request};
+use super::hub::{Admit, Hub, Request, Settle};
 
 /// How long a connected client has to send its line.
 const FIRST_LINE: Duration = Duration::from_secs(10);
 
+/// Whether a request was bound to the vault a passphrase opened.
+pub(crate) type Bound = Box<dyn Fn(&Request) -> bool>;
+
 /// Checks a vault passphrase. A trait so tests need neither Argon2 nor a vault.
 pub(crate) trait PassCheck: Send + Sync {
-    /// `passphrase` opens the vault of this PC.
-    fn check(&self, passphrase: &str) -> bool;
+    /// `passphrase` opens the vault of this PC's unlocked session: the check of a request's
+    /// binding against that vault. `None`: refused.
+    fn open(&self, passphrase: &str) -> Option<Bound>;
 }
 
 /// The real check: the passphrase must open the vault of the unlocked session to the session's
-/// own data key. That session is what the waiting MCP call reads the secret from, so a vault an
-/// agent made with a passphrase it knows (and pointed the folder setting at) proves nothing.
-/// One check at a time.
+/// own data key, and the request must be bound to that key. The binding was made by the MCP
+/// call from the session it releases the secret from, so an app started on another data folder
+/// (a vault an agent made with a passphrase it knows), or a session file swapped during the
+/// check, approves nothing. One check at a time.
 pub(crate) struct VaultPass(pub(crate) Mutex<()>);
 
 impl PassCheck for VaultPass {
-    fn check(&self, passphrase: &str) -> bool {
+    fn open(&self, passphrase: &str) -> Option<Bound> {
         // One Argon2 pass at a time, so a client cannot start many in parallel.
         let _one = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let Ok(Some((folder, session))) = Layout::current().load_session() else {
-            return false;
+            return None;
         };
-        sweeploom_vault::unlock(&folder, passphrase).is_ok_and(|opened| opened.same_key(&session))
+        let opened = sweeploom_vault::unlock(&folder, passphrase).ok()?;
+        if !opened.same_key(&session) {
+            return None;
+        }
+        Some(Box::new(move |request: &Request| request.bound_to(&opened)))
     }
+}
+
+/// The banner when a release build runs on another data folder.
+pub(crate) const ISOLATED: &str = "SweepLoom runs on another data folder (SWEEPLOOM_APP_DATA), \
+     so it takes no MCP approvals. Start it without that variable to approve requests.";
+
+/// The pipe may be served: on the person's own data folder, or in a debug build (tests, tours).
+pub(crate) fn may_serve(isolated: bool, debug: bool) -> bool {
+    !isolated || debug
+}
+
+/// The hub's rows as `show` and `list` send them: the name cleaned and cut like the card, the
+/// relying party only when it is a host name. `only`: the one id `show` asks for.
+pub(crate) fn rows(hub: &Hub, only: Option<&str>, now: Instant) -> Vec<ControlRow> {
+    hub.listing(now)
+        .into_iter()
+        .filter(|(row, _)| only.is_none_or(|id| row.id == id))
+        .map(|(row, waited)| ControlRow {
+            id: row.id,
+            op: row.op,
+            name: shown_text(&row.name, 40),
+            rp_id: row.rp_id.filter(|rp| valid_host(rp)),
+            user_name: row.user_name.map(|user| shown_text(&user, 40)),
+            process: row.process.map(|label| shown_text(&label, 64)),
+            age_s: waited.as_secs(),
+        })
+        .collect()
 }
 
 /// The process on the other end of a connection.
@@ -79,13 +123,7 @@ pub(crate) fn handle(
     Some(match request {
         ControlRequest::Consent(pending) => {
             let id = pending.id.clone();
-            let row = Request {
-                id: pending.id,
-                op: pending.op,
-                name: pending.name,
-                detail: pending.detail,
-                process: client.label.clone(),
-            };
+            let row = Request::from_pending(pending, client.label.clone());
             let outcome = match hub.admit(row, &client.key, Instant::now()) {
                 Admit::Queued => hub.wait(&id),
                 Admit::Full | Admit::Backoff => ControlOutcome::Denied,
@@ -97,10 +135,15 @@ pub(crate) fn handle(
         }
         ControlRequest::Approve { id, passphrase } => {
             // The passphrase is checked first, whether or not the id waits: same work either way.
-            let opens = pass.check(&passphrase);
-            encode_ok(opens && hub.answer(&id, true, Instant::now()))
+            // A right passphrase for a request bound to another vault denies that request.
+            let approved = pass.open(&passphrase).is_some_and(|bound| {
+                hub.settle(&id, |row| bound(row), Instant::now()) == Settle::Approved
+            });
+            encode_ok(approved)
         }
         ControlRequest::Deny { id } => encode_ok(hub.answer(&id, false, Instant::now())),
+        ControlRequest::Show { id } => encode_rows(&rows(hub, Some(&id), Instant::now())),
+        ControlRequest::List => encode_rows(&rows(hub, None, Instant::now())),
     })
 }
 

@@ -16,6 +16,8 @@ pub(crate) struct RealApi {
     hello: Box<dyn HelloApi>,
 }
 
+#[path = "vault_api_hello.rs"]
+mod hello;
 #[path = "vault_api_more.rs"]
 mod more;
 
@@ -23,7 +25,8 @@ mod more;
 #[path = "vault_api_decide_tests.rs"]
 mod decide_tests;
 
-use more::{OskitHello, now_ms, pending_rows, random, sync_report};
+use hello::OskitHello;
+use more::{now_ms, sync_report};
 
 impl RealApi {
     pub(crate) fn new() -> Self {
@@ -211,11 +214,12 @@ impl VaultApi for RealApi {
     }
 
     fn pending(&self) -> Vec<PendingRow> {
-        pending_rows()
+        more::pending_rows(self.open().ok().map(|(_, dek)| dek).as_ref())
     }
 
     fn decide(&self, id: &str, approve: bool) -> Res<()> {
-        more::decide(self.hello.as_ref(), id, approve)
+        let session = self.open().ok().map(|(_, dek)| dek);
+        more::decide(self.hello.as_ref(), session.as_ref(), id, approve)
     }
 
     fn control_warning(&self) -> Option<String> {
@@ -233,6 +237,10 @@ impl VaultApi for RealApi {
         self.hello.supported()
     }
 
+    fn hello_verifier(&self) -> sweeploom_oskit::hello::Verifier {
+        self.hello.verifier()
+    }
+
     fn hello_slot(&self, folder: &Path) -> bool {
         self.device()
             .ok()
@@ -241,27 +249,7 @@ impl VaultApi for RealApi {
     }
 
     fn hello_bind(&self) -> Res<()> {
-        let (folder, dek) = self.open()?;
-        let device = self.device()?;
-        let key = format!(
-            "SweepLoom Vault {} {device}",
-            sweeploom_vault::vault_id(&folder)?
-        );
-        let mut challenge = [0_u8; 32];
-        challenge.copy_from_slice(&random(32));
-        let _ = self.hello.delete(&key);
-        self.hello.create(&key)?;
-        let first = self.hello.sign(&key, &challenge)?;
-        let second = self.hello.sign(&key, &challenge)?;
-        if first != second {
-            let _ = self.hello.delete(&key);
-            return Err(Fail::other(
-                "Windows Hello on this PC cannot unlock the vault. Use the passphrase.",
-            ));
-        }
-        Ok(sweeploom_vault::bind_hello(
-            &folder, &dek, &device, &key, &challenge, &first,
-        )?)
+        self.bind_hello_here()
     }
 
     fn hello_unlock(&self, folder: &Path, idle: Option<Duration>) -> Res<()> {
@@ -274,13 +262,7 @@ impl VaultApi for RealApi {
     }
 
     fn hello_remove(&self) -> Res<()> {
-        let (folder, dek) = self.open()?;
-        let device = self.device()?;
-        if let Some(view) = sweeploom_vault::hello_slot(&folder, &device)? {
-            let _ = self.hello.delete(&view.key_name);
-            sweeploom_vault::unbind_hello(&folder, &dek, &device)?;
-        }
-        Ok(())
+        self.remove_hello_here()
     }
 
     fn prf_unlock(&self, folder: &Path, idle: Option<Duration>) -> Res<()> {

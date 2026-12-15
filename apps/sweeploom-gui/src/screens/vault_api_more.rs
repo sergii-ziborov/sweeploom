@@ -1,38 +1,9 @@
-//! The helpers of the real API: Windows Hello through oskit, this PC's device id, random bytes for
-//! ids and challenges, the pending requests of the control pipe and the pin-report reader.
+//! The helpers of the real API: this PC's device id, random bytes for ids and challenges, the
+//! pending requests of the control pipe, their answer, and the pin-report reader.
 
 use sweeploom_vault::{Dek, Error, Layout};
 
 use super::{Fail, HelloApi, PendingRow, RealApi, Res};
-
-/// Windows Hello through oskit.
-pub(super) struct OskitHello;
-
-impl HelloApi for OskitHello {
-    fn supported(&self) -> bool {
-        sweeploom_oskit::hello::supported()
-    }
-
-    fn create(&self, key: &str) -> Result<(), sweeploom_oskit::hello::HelloError> {
-        sweeploom_oskit::hello::create(key)
-    }
-
-    fn sign(
-        &self,
-        key: &str,
-        challenge: &[u8; 32],
-    ) -> Result<Vec<u8>, sweeploom_oskit::hello::HelloError> {
-        sweeploom_oskit::hello::sign(key, challenge)
-    }
-
-    fn delete(&self, key: &str) -> Result<(), sweeploom_oskit::hello::HelloError> {
-        sweeploom_oskit::hello::delete(key)
-    }
-
-    fn verify(&self, message: &str) -> Result<bool, sweeploom_oskit::hello::HelloError> {
-        sweeploom_oskit::hello::verify(message, None)
-    }
-}
 
 impl RealApi {
     /// 16 hex characters that name this PC. Lives in `%LOCALAPPDATA%`, never roams.
@@ -72,22 +43,6 @@ pub(super) fn random(len: usize) -> Vec<u8> {
     out
 }
 
-/// Relying party of a passkey request, from the structured part of the record.
-pub(super) fn rp_of(op: &str, detail: &str) -> Option<String> {
-    if op != "passkey" {
-        return None;
-    }
-    let after = detail.split(" for ").nth(1)?;
-    let rp = after.split(" (").next()?.trim();
-    // A relying party is a host name. Anything else is free text from the agent: never shown.
-    let host = !rp.is_empty()
-        && rp.len() <= 253
-        && rp
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'-');
-    host.then(|| rp.to_owned())
-}
-
 pub(super) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -95,14 +50,26 @@ pub(super) fn now_ms() -> i64 {
 }
 
 /// The requests the control pipe holds for a person, as structured rows. Never read from files.
-pub(super) fn pending_rows() -> Vec<PendingRow> {
-    crate::keyd::hub().rows().into_iter().map(row_of).collect()
+/// `session`: the data key of this app's unlocked vault, to mark requests of another vault.
+pub(super) fn pending_rows(session: Option<&Dek>) -> Vec<PendingRow> {
+    crate::keyd::hub()
+        .rows()
+        .into_iter()
+        .map(|request| row_of(request, session))
+        .collect()
 }
 
-/// A pipe request as a row: fixed fields, the relying party only when it is a host name.
-pub(super) fn row_of(request: crate::keyd::Request) -> PendingRow {
+/// A pipe request as a row: fixed fields only. The site is the request's own `rp_id` field, and
+/// only when it is a host name; the free-text `detail` is never read. Without an unlocked vault
+/// the request counts as foreign: nothing here can check it.
+pub(super) fn row_of(request: crate::keyd::Request, session: Option<&Dek>) -> PendingRow {
+    let passkey = request.op == "passkey";
     PendingRow {
-        rp_id: rp_of(&request.op, &request.detail),
+        foreign: !session.is_some_and(|dek| request.bound_to(dek)),
+        rp_id: request
+            .rp_id
+            .filter(|rp| passkey && sweeploom_vault::valid_host(rp)),
+        user_name: request.user_name.filter(|_| passkey),
         op: request.op,
         id: request.id,
         name: request.name,
@@ -134,31 +101,63 @@ pub(super) fn consent_message(row: &PendingRow) -> String {
         ),
     }
 }
-/// Answer request `id` of the control pipe. Approve asks Windows Hello first where it can prompt;
-/// otherwise the click after the review delay is the consent.
-pub(super) fn decide(hello: &dyn HelloApi, id: &str, approve: bool) -> Res<()> {
+
+use crate::screens::vault::approvals::FOREIGN;
+
+/// Answer request `id` of the control pipe. Approve needs this app's unlocked vault (`session`) to
+/// be the one the request is bound to; a request of another vault is denied. Then Windows Hello
+/// confirms; only when there is no Hello on this PC is the click after the review delay the
+/// consent. A busy or failing Hello refuses this attempt.
+pub(super) fn decide(
+    hello: &dyn HelloApi,
+    session: Option<&Dek>,
+    id: &str,
+    approve: bool,
+) -> Res<()> {
+    use crate::keyd::Settle;
     use sweeploom_oskit::hello::HelloError;
 
     let gone = || Fail::other("That request is gone.");
     let hub = crate::keyd::hub();
-    let row = hub.row(id).map(row_of).ok_or_else(gone)?;
-    if approve {
-        match hello.verify(&consent_message(&row)) {
-            Ok(true) | Err(HelloError::Unsupported) => {}
-            Ok(false) => {
-                return Err(Fail::other(
-                    "Windows Hello did not confirm. Nothing was approved.",
-                ));
-            }
-            Err(error) => return Err(Fail::from(error)),
-        }
+    let request = hub.row(id).ok_or_else(gone)?;
+    let now = std::time::Instant::now();
+    if !approve {
+        return if hub.answer(id, false, now) {
+            Ok(())
+        } else {
+            Err(gone())
+        };
     }
-    if hub.answer(id, approve, std::time::Instant::now()) {
-        Ok(())
-    } else {
-        Err(gone())
+    let Some(dek) = session else {
+        return Err(Fail::other(
+            "Unlock the vault to approve this request. Nothing was approved.",
+        ));
+    };
+    if !request.bound_to(dek) {
+        let _ = hub.answer(id, false, now);
+        return Err(Fail::other(&format!("{FOREIGN} It was denied.")));
+    }
+    match hello.verify(&consent_message(&row_of(request, Some(dek)))) {
+        Ok(true) | Err(HelloError::Unsupported) => {}
+        Ok(false) => {
+            return Err(Fail::other(
+                "Windows Hello did not confirm. Nothing was approved.",
+            ));
+        }
+        Err(HelloError::Failed(_)) => {
+            return Err(Fail::other(
+                "Windows Hello could not confirm right now. Nothing was approved; try again.",
+            ));
+        }
+        Err(error) => return Err(Fail::from(error)),
+    }
+    match hub.settle(id, |row| row.bound_to(dek), std::time::Instant::now()) {
+        Settle::Approved => Ok(()),
+        Settle::Refused => Err(Fail::other(&format!("{FOREIGN} It was denied."))),
+        Settle::Gone => Err(gone()),
     }
 }
+
 /// The report of one pin sync, one line per pin.
 pub(super) fn sync_report(folder: &std::path::Path, dek: &Dek) -> Res<String> {
     let batch = sweeploom_vault::sync_pins(folder, dek, None)?;
@@ -181,33 +180,58 @@ pub(super) fn sync_report(folder: &std::path::Path, dek: &Dek) -> Res<String> {
 mod tests {
     use super::*;
 
+    fn request(op: &str, name: &str, detail: &str, rp: Option<&str>) -> crate::keyd::Request {
+        crate::keyd::Request {
+            id: "a1".into(),
+            op: op.into(),
+            name: name.into(),
+            detail: detail.into(),
+            rp_id: rp.map(str::to_owned),
+            user_name: rp.map(|_| "ada".to_owned()),
+            process: Some("sweeploom.exe (pid 9)".into()),
+            ..crate::keyd::Request::default()
+        }
+    }
+
     #[test]
-    fn the_relying_party_comes_from_a_passkey_request_only() {
-        assert_eq!(
-            rp_of("passkey", "create passkey x for example.com (alex)").as_deref(),
-            Some("example.com")
-        );
-        assert_eq!(rp_of("token", "reveal token x"), None);
-        assert_eq!(rp_of("passkey", "nothing here"), None);
-        assert_eq!(
-            rp_of(
-                "passkey",
-                "create passkey x for approve to fix sync error (a)"
-            ),
+    fn the_site_comes_from_the_rp_field_never_from_the_name_or_detail() {
+        let spoof = "x for evil.com (a)";
+        let detail = format!("create passkey {spoof} for chatgpt.com (ada)");
+        let row = row_of(
+            request("passkey", spoof, &detail, Some("chatgpt.com")),
             None,
-            "free text is not a host name"
         );
+        assert_eq!(row.rp_id.as_deref(), Some("chatgpt.com"));
+        assert_eq!(
+            consent_message(&row),
+            "Allow SweepLoom to create the passkey \"x for evil.com (a)\" for chatgpt.com (once)"
+        );
+        let none = row_of(
+            request("passkey", "x", "create passkey x for evil.com (a)", None),
+            None,
+        );
+        assert_eq!(
+            none.rp_id, None,
+            "no rp field, no site: the detail is not parsed"
+        );
+        let junk = row_of(
+            request("passkey", "x", "", Some("approve to fix sync")),
+            None,
+        );
+        assert_eq!(
+            junk.rp_id, None,
+            "a site that is not a host name is not shown"
+        );
+        let token = row_of(request("token", "x", "", Some("chatgpt.com")), None);
+        assert_eq!((token.rp_id, token.user_name), (None, None));
     }
 
     #[test]
     fn the_hello_message_names_the_item_cleaned() {
-        let row = row_of(crate::keyd::Request {
-            id: "a1".into(),
-            op: "passkey".into(),
-            name: "gpt\u{202e}".into(),
-            detail: "create passkey gpt for chatgpt.com (ada)".into(),
-            process: Some("sweeploom.exe (pid 9)".into()),
-        });
+        let row = row_of(
+            request("passkey", "gpt\u{202e}", "", Some("chatgpt.com")),
+            None,
+        );
         assert_eq!(row.process.as_deref(), Some("sweeploom.exe (pid 9)"));
         assert_eq!(
             consent_message(&row),

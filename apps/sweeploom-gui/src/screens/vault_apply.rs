@@ -120,8 +120,9 @@ impl VaultScreen {
                     now,
                 );
             }
-            Done::HelloSupported(yes) => {
+            Done::HelloSupported { key: yes, verifier } => {
                 self.hello.supported = Some(yes);
+                self.hello.verifier = Some(verifier);
                 crate::quick_fill::set_hello_supported(yes);
             }
             Done::Pins(rows) => self.pins.rows = rows,

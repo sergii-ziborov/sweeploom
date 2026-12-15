@@ -1,12 +1,17 @@
 //! Vault MCP tools. A token or a new passkey waits for a person on this machine.
-//! `confirm=true` is not an argument. The private key is never returned. After every wait
-//! the session is read again, so a lock during the wait wins.
+//! `confirm=true` is not an argument. The private key is never returned.
+//!
+//! One call loads the session once. The consent request is bound to that session's data key
+//! ([`Pending::bind`]), so only an approval made with the same vault counts, and the secret is read
+//! with that same in-memory key and folder: a session file swapped during the wait changes
+//! nothing. After the wait the session file is checked only as a gate: locked, or holding another
+//! key or folder, and nothing is released.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use mcport::ToolError;
-use sweeploom_vault::{Category, Dek, Layout, create_passkey, item, items};
+use sweeploom_vault::{Category, Dek, Layout, Pending, create_passkey, item, items};
 use zeroize::Zeroizing;
 
 use crate::cmd_vault::seal;
@@ -53,8 +58,8 @@ pub(crate) fn vault_token(name: String) -> Result<String, ToolError> {
     let (folder, dek) = session()?;
     let (op, field) = secret_field(&folder, &dek, &name)?;
     let detail = format!("reveal {op} {name}");
-    approve(op, &name, &detail)?;
-    let (folder, dek) = session()?;
+    approve(Pending::new(op, &name, &detail), &dek)?;
+    still_open(&folder, &dek)?;
     let secret = read_secret(&folder, &dek, &name, op, field)?;
     Layout::current().touch().map_err(tool_err)?;
     json(&serde_json::json!({ "name": name, "token": secret.as_str() }))
@@ -67,12 +72,8 @@ pub(crate) fn vault_create_passkey(
     rp_id: String,
     user_name: String,
 ) -> Result<String, ToolError> {
+    check_passkey_args(&name, &rp_id, &user_name)?;
     let (folder, dek) = session()?;
-    if rp_id.contains("://") || rp_id.is_empty() || user_name.is_empty() {
-        return Err(ToolError::new(
-            "rp_id is a domain such as chatgpt.com, and user_name is required",
-        ));
-    }
     if items(&folder, &dek)
         .map_err(tool_err)?
         .iter()
@@ -81,11 +82,34 @@ pub(crate) fn vault_create_passkey(
         return Err(ToolError::new("item already exists"));
     }
     let detail = format!("create passkey {name} for {rp_id} ({user_name})");
-    approve("passkey", &name, &detail)?;
-    let (folder, dek) = session()?;
+    let mut request = Pending::new("passkey", &name, &detail);
+    request.rp_id = Some(rp_id.clone());
+    request.user_name = Some(user_name.clone());
+    approve(request, &dek)?;
+    still_open(&folder, &dek)?;
     let created = create_passkey(&folder, &dek, &name, &rp_id, &user_name).map_err(tool_err)?;
     Layout::current().touch().map_err(tool_err)?;
     json(&created)
+}
+
+/// The app shows the name, the site and the account in fixed fields: a name or account with a
+/// control character, or a site that is not a host name, is refused before anyone is asked.
+fn check_passkey_args(name: &str, rp_id: &str, user_name: &str) -> Result<(), ToolError> {
+    if name.is_empty() || sweeploom_vault::has_control(name) {
+        return Err(ToolError::new(
+            "name is required and may not hold control characters",
+        ));
+    }
+    if !sweeploom_vault::valid_host(rp_id)
+        || user_name.is_empty()
+        || sweeploom_vault::has_control(user_name)
+    {
+        return Err(ToolError::new(
+            "rp_id is a host name such as chatgpt.com, and user_name is required (no control \
+             characters)",
+        ));
+    }
+    Ok(())
 }
 
 /// Which secret `name` holds: `token` (API token) or `password` (Password item).
@@ -127,21 +151,38 @@ fn read_secret(
         .ok_or_else(|| tool_err(sweeploom_vault::Error::NotToken(name.to_owned())))
 }
 
+const LOCKED: &str = "vault is locked; run sweeploom vault unlock";
+
 fn session() -> Result<(PathBuf, Dek), ToolError> {
     Layout::current()
         .load_session_with(seal::seal())
         .map_err(tool_err)?
-        .ok_or_else(|| ToolError::new("vault is locked; run sweeploom vault unlock"))
+        .ok_or_else(|| ToolError::new(LOCKED))
 }
 
-/// Ask a person through the SweepLoom app. Only the control pipe's answer approves: the request
-/// file is a listing for `vault pending`, and no file in the folder is ever read as a decision.
-fn approve(op: &str, name: &str, detail: &str) -> Result<(), ToolError> {
+/// After the wait: the session must still be open, with the key and folder this call holds. Only a
+/// gate; nothing read here is used.
+fn still_open(folder: &Path, dek: &Dek) -> Result<(), ToolError> {
+    let (now_folder, now_dek) = session()?;
+    if now_folder == folder && now_dek.same_key(dek) {
+        Ok(())
+    } else {
+        Err(ToolError::new(
+            "the vault session changed while waiting for approval; nothing was released",
+        ))
+    }
+}
+
+/// Ask a person through the SweepLoom app about `request`, bound to `dek`. Only the control pipe's
+/// answer approves: the request file is a listing for `vault pending`, and no file in the folder
+/// is ever read as a decision.
+fn approve(mut request: Pending, dek: &Dek) -> Result<(), ToolError> {
     let dir = Layout::current().pending_dir();
-    let request = sweeploom_vault::submit(&dir, op, name, detail).map_err(tool_err)?;
+    request.bind(dek);
+    sweeploom_vault::record(&dir, &request).map_err(tool_err)?;
     eprintln!(
-        "sweeploom vault: waiting for approval {} in the SweepLoom app ({detail})",
-        request.id
+        "sweeploom vault: waiting for approval {} in the SweepLoom app ({})",
+        request.id, request.detail
     );
     #[cfg(test)]
     if let Some(channel) = test_channel() {

@@ -9,6 +9,8 @@
 #![cfg_attr(not(test), warn(missing_docs))]
 
 mod consent;
+mod consent_answer;
+mod consent_check;
 mod consent_wire;
 mod crypto;
 mod drive_copy;
@@ -32,10 +34,12 @@ mod store;
 mod strength;
 mod totp;
 
-pub use consent::{ConsentChannel, Pending, clean_pending, pending, submit, wait};
-pub use consent_wire::{
-    ControlOutcome, ControlRequest, GUI_MISSING, WIRE_VERSION, decode_ok, encode_ok,
+pub use consent::{ConsentChannel, Pending, clean_pending, pending, record, submit, wait};
+pub use consent_answer::{
+    ControlOutcome, ControlRow, decode_ok, decode_rows, encode_ok, encode_rows,
 };
+pub use consent_check::{has_control, shown_text, valid_host};
+pub use consent_wire::{ControlRequest, GUI_MISSING, WIRE_VERSION};
 pub use crypto::KdfParams;
 pub use drive_copy::{drive_copy, has_hello};
 pub use generate::{GenSpec, WordSpec, generate, passphrase};

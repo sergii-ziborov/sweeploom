@@ -19,6 +19,7 @@ pub(super) fn request() -> PendingRow {
         name: "github-work".to_owned(),
         rp_id: None,
         process: Some("claude.exe".to_owned()),
+        ..PendingRow::default()
     }
 }
 

@@ -40,6 +40,36 @@ fn the_passphrase_variable_does_not_replace_the_terminal() {
     assert!(!String::from_utf8_lossy(&out.stdout).contains("approved"));
 }
 
+#[test]
+fn pending_without_the_app_marks_file_rows_unverified() {
+    let dir = std::env::temp_dir().join(format!("sweeploom-pending-cli-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("vault-pending")).unwrap();
+    std::fs::write(
+        dir.join("vault-pending").join("0123456789abcdef.json"),
+        r#"{"id":"0123456789abcdef","op":"token","name":"written-by-anyone","detail":"x"}"#,
+    )
+    .unwrap();
+    let out = run(
+        &["vault", "pending"],
+        &[("SWEEPLOOM_APP_DATA", dir.to_str().unwrap())],
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    // A SweepLoom app of this build may be running and answer instead; then its rows are shown.
+    if stdout.contains("unverified") {
+        assert!(stdout.contains("any program can write these"), "{stdout}");
+        let row = stdout
+            .lines()
+            .find(|line| line.contains("written-by-anyone"))
+            .unwrap();
+        assert!(row.ends_with("unverified"), "{row}");
+    } else {
+        assert!(!stdout.contains("written-by-anyone"), "{stdout}");
+    }
+}
+
 /// Needs the real app: `cargo build -p sweeploom-gui -p sweeploom`, start
 /// `target/<profile>/sweeploom-gui.exe` (it must sit next to this test's `sweeploom.exe`), then
 /// run with `--ignored`. The CLI must pass the image and SID check and reach the app.

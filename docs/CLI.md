@@ -227,20 +227,29 @@ app. Approve it there, or from a terminal:
 
 ```text
 $ sweeploom vault pending
-4f1c9a7e2b3d5c60	token	github	reveal token github
-Check what an id asks for in the SweepLoom app before you approve it.
+From the SweepLoom app:
+4f1c9a7e2b3d5c60	token	github	-	sweeploom.exe (pid 9120)	12s
 $ sweeploom vault approve 4f1c9a7e2b3d5c60
-Approving 4f1c9a7e2b3d5c60. The SweepLoom app shows what it asks for.
+The SweepLoom app holds request 4f1c9a7e2b3d5c60:
+  asks to  reveal the token "github"
+  from     sweeploom.exe (pid 9120)
+  waiting  14 s
+Approve this request? [y/N] y
 Vault passphrase:
 approved 4f1c9a7e2b3d5c60
 ```
 
-`vault pending` reads files that any program can write. The card in the app
-is the app's own record of the request: check it there.
+`vault pending` and `vault approve` show the app's own record of each
+request: operation, item, site, requesting process and age. When the app
+cannot be reached, `vault pending` lists the request files instead, under
+`unverified (from files; any program can write these)`, each row ending in
+`unverified`.
 
-- `approve` needs a real terminal and the passphrase typed there with no
-  echo. It ignores `SWEEPLOOM_VAULT_PASSPHRASE` and `SWEEPLOOM_VAULT_SECRET`;
-  run from a script or by an agent it fails.
+- `approve` needs a real terminal. It prints the app's record, asks `y/N`,
+  and only then asks for the passphrase, typed with no echo. It ignores
+  `SWEEPLOOM_VAULT_PASSPHRASE` and `SWEEPLOOM_VAULT_SECRET`; run from a
+  script or by an agent it fails. The app approves only if the passphrase
+  opens its unlocked vault and the request was made from that same vault.
 - The app must be running: `approve` and `deny` talk to it over its control
   pipe and never write a file. Without it they print
   `SweepLoom GUI not found; open it to approve`.

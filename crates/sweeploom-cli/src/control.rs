@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use sweeploom_oskit::pipe::same_image;
 use sweeploom_vault::{
-    ConsentChannel, ControlOutcome, ControlRequest, Error, GUI_MISSING, Pending, Result,
+    ConsentChannel, ControlOutcome, ControlRequest, ControlRow, Error, GUI_MISSING, Pending, Result,
 };
 use zeroize::Zeroizing;
 
@@ -46,6 +46,19 @@ pub(crate) fn approve(id: &str, passphrase: Zeroizing<String>) -> Result<bool> {
 pub(crate) fn deny(id: &str) -> Result<bool> {
     let line = exchange(&ControlRequest::Deny { id: id.to_owned() }, ANSWER)?;
     sweeploom_vault::decode_ok(&line).map_err(|_| update())
+}
+
+/// The GUI's own row for `id`; `None` when no such request waits there.
+pub(crate) fn show(id: &str) -> Result<Option<ControlRow>> {
+    let line = exchange(&ControlRequest::Show { id: id.to_owned() }, ANSWER)?;
+    let rows = sweeploom_vault::decode_rows(&line).map_err(|_| update())?;
+    Ok(rows.into_iter().find(|row| row.id == id))
+}
+
+/// The GUI's rows of every waiting request.
+pub(crate) fn list() -> Result<Vec<ControlRow>> {
+    let line = exchange(&ControlRequest::List, ANSWER)?;
+    sweeploom_vault::decode_rows(&line).map_err(|_| update())
 }
 
 fn missing(why: &str) -> Error {
@@ -201,7 +214,11 @@ mod tests {
         let name = format!("sweeploom-control-test-{}", std::process::id());
         let server = Pipe::serve(&name, &me, true).unwrap();
         let listener = std::thread::spawn(move || {
-            assert!(server.wait_client(Duration::from_secs(5)).unwrap());
+            // The client may connect, refuse the server and leave before this thread looks
+            // (`ERROR_NO_DATA`, `false`): it sent nothing either way.
+            if !server.wait_client(Duration::from_secs(5)).unwrap() {
+                return Some(sweeploom_oskit::pipe::PipeError::Closed);
+            }
             let quiet = Instant::now() + Duration::from_millis(500);
             server.read_line(&mut Lines::default(), quiet).err()
         });
@@ -216,7 +233,7 @@ mod tests {
             "{error}"
         );
         let read = listener.join().unwrap();
-        assert!(read.is_some(), "the fake server received a line");
+        assert!(read.is_some(), "the fake server must receive no line");
     }
 
     #[test]

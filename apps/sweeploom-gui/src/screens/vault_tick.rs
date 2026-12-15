@@ -61,6 +61,7 @@ impl VaultScreen {
                 self.run(ctx, Job::HelloProbe);
             } else {
                 self.hello.supported = Some(false);
+                self.hello.verifier = Some(sweeploom_oskit::hello::Verifier::Absent);
             }
         }
     }
