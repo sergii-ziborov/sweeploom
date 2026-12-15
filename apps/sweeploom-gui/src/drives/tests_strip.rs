@@ -1,5 +1,6 @@
 //! Older vault files on a drive lose their Windows Hello slots once, on arrival, and the app is told.
 
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
@@ -16,12 +17,11 @@ const PASS: &str = "test-pass-ok";
 fn report(rewritten: usize, failed: &[&str]) -> StripReport {
     StripReport {
         rewritten,
-        unchanged: 0,
-        parts_removed: 0,
         failed: failed
             .iter()
             .map(|name| ((*name).to_owned(), "denied".to_owned()))
             .collect(),
+        ..StripReport::default()
     }
 }
 
@@ -111,7 +111,7 @@ fn drive_with_old_copies(name: &str) -> (std::path::PathBuf, Target, Vec<u8>) {
 fn the_worker_rewrites_old_copies_once_and_they_still_open() {
     let (root, target, original) = drive_with_old_copies("once");
     assert!(has_hello(&original));
-    let first = strip_copies(&target, &[]).unwrap();
+    let first = strip_copies(&target, &AtomicBool::new(false)).unwrap();
     assert_eq!(
         (first.rewritten, first.unchanged, first.failed.len()),
         (2, 1, 0)
@@ -140,7 +140,7 @@ fn the_worker_rewrites_old_copies_once_and_they_still_open() {
         ],
         "names stay, nothing is left over"
     );
-    let second = strip_copies(&target, &[]).unwrap();
+    let second = strip_copies(&target, &AtomicBool::new(false)).unwrap();
     assert_eq!(
         (second.rewritten, second.unchanged),
         (0, 3),
@@ -187,8 +187,13 @@ fn an_arrival_strips_vault_copies_job_folders_and_part_files_through_the_worker(
     let ctx = egui::Context::default();
     super::strip_note::request_strip(&mut drives, "d-backup");
     drives.worker.pump(&ctx);
+    assert_eq!(
+        drives.worker.busy_drive(),
+        Some("d-backup"),
+        "busy and stoppable"
+    );
     assert!(
-        drives.worker.busy_drive().is_none(),
+        !drives.worker.holds("d-backup"),
         "a run of the drive may queue behind the strip"
     );
     assert!(drain_worker(&mut drives, &ctx));
@@ -223,5 +228,9 @@ fn a_drive_that_never_got_a_vault_copy_has_nothing_to_do() {
         fs: "exFAT".into(),
         vault: None,
     };
-    assert_eq!(strip_copies(&target, &[]).unwrap(), StripReport::default());
+    let report = strip_copies(&target, &AtomicBool::new(false)).unwrap();
+    assert_eq!(
+        (report.rewritten, report.parts_removed, report.failed.len()),
+        (0, 0, 0)
+    );
 }

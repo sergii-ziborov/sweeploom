@@ -32,6 +32,7 @@ mod types;
 mod vault_job;
 mod vault_keep;
 mod vault_strip;
+mod vault_strip_walk;
 mod walk;
 
 #[cfg(test)]
@@ -50,6 +51,8 @@ mod tests_util;
 mod tests_vault;
 #[cfg(test)]
 mod tests_vault_folder;
+#[cfg(test)]
+mod tests_vault_leftover;
 #[cfg(test)]
 mod tests_vault_rewrite;
 #[cfg(test)]
@@ -81,7 +84,7 @@ pub use types::{
 };
 pub use vault_job::{UnverifiedCheck, confirm_unverified};
 pub use vault_keep::{VaultBackup, vault_backups};
-pub use vault_strip::{StripReport, strip_vault_copies};
+pub use vault_strip::{StripReport, StripScope, strip_vault_copies};
 pub use walk::RelPath;
 
 /// Why planning or running failed.

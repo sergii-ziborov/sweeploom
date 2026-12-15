@@ -14,6 +14,7 @@ use crate::manifest::{ManEntry, Manifest, Origin};
 use crate::names::{case_target, is_internal, is_vault_name, part_target};
 use crate::source::SourceFs;
 use crate::types::{Job, Roots, Warning};
+use crate::vault_strip_walk::clean_vault_header;
 use crate::walk::RelPath;
 
 /// A file on the target.
@@ -32,6 +33,8 @@ pub(crate) struct Target {
     pub parts: Vec<(RelPath, Meta)>,
     /// Leftover `.name.sweeploom-case` temporaries: the name they were renamed to.
     pub case_tmps: Vec<RelPath>,
+    /// Vault files: never the job's, but their names are taken.
+    pub vault_files: Vec<RelPath>,
 }
 
 /// List the target folder. A missing folder is empty. Excluded paths are left out.
@@ -69,8 +72,11 @@ pub(crate) fn list(
             let rel = RelPath::child(dir.as_ref(), &e.name);
             // A vault file on the drive is not the job's: it is never listed, so it is never
             // compared, replaced or archived (the arrival strip rewrites it in place).
+            if !e.meta.is_dir && is_vault_name(&e.name) {
+                out.vault_files.push(rel);
+                continue;
+            }
             if is_internal(&e.name)
-                || (!e.meta.is_dir && is_vault_name(&e.name))
                 || !rel.is_safe()
                 || matches_exclude_ci(&job.excludes, &rel, e.meta.is_dir, ci_match)
             {
@@ -103,6 +109,7 @@ pub(crate) struct Recover<'a> {
 ///   whose old copy is in the last run's archive is renamed into place, exactly once.
 /// - Any other part file is deleted.
 /// - A case-rename temporary goes back to its final name when that name is free.
+/// - A leftover of a vault file is settled as [`settle_vault`] says.
 pub(crate) fn recover(
     r: &Recover<'_>,
     tgt: &mut Target,
@@ -113,9 +120,11 @@ pub(crate) fn recover(
     for (rel, part_meta) in std::mem::take(&mut tgt.parts) {
         let final_ = rel.under(&r.roots.target)?;
         let part = final_.with_file_name(crate::names::part_name(rel.file_name()));
-        // The part file of a vault file is never finished: it holds raw vault bytes.
-        let vault = is_vault_name(rel.file_name());
-        if !vault && finish_ok(r, &rel, &part_meta, man) && r.fs.metadata(&final_).is_err() {
+        if is_vault_name(rel.file_name()) {
+            settle_vault(r, tgt, rel, &part)?;
+            continue;
+        }
+        if finish_ok(r, &rel, &part_meta, man) && r.fs.metadata(&final_).is_err() {
             r.fs.rename(&part, &final_)?;
             let dst = r.fs.metadata(&final_)?;
             let src = r.src.stat(&rel.under(r.source)?)?;
@@ -135,9 +144,14 @@ pub(crate) fn recover(
     for rel in std::mem::take(&mut tgt.case_tmps) {
         let final_ = rel.under(&r.roots.target)?;
         let tmp = final_.with_file_name(crate::names::case_name(rel.file_name()));
+        if is_vault_name(rel.file_name()) {
+            settle_vault(r, tgt, rel, &tmp)?;
+            continue;
+        }
         let key = r.keyer.key(&rel.0);
         let taken = (tgt.files.iter().map(|f| &f.rel))
             .chain(tgt.dirs.iter())
+            .chain(tgt.vault_files.iter())
             .any(|k| r.keyer.key(&k.0) == key);
         if taken {
             warnings.push(Warning {
@@ -154,6 +168,32 @@ pub(crate) fn recover(
         }
     }
     Ok(changed)
+}
+
+/// A part file or case-rename temporary of a vault file: deleted when its final file exists.
+/// When the final file is missing it is renamed into place if it is a whole vault file without
+/// Hello data (a yank during the rename of the arrival strip's rewrite left only it), and
+/// deleted otherwise: it holds raw vault bytes, or never became a file.
+fn settle_vault(
+    r: &Recover<'_>,
+    tgt: &mut Target,
+    rel: RelPath,
+    leftover: &Path,
+) -> io::Result<()> {
+    let final_ = rel.under(&r.roots.target)?;
+    match r.fs.metadata(&final_) {
+        Ok(_) => r.fs.remove_file(leftover),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            if r.fs.read(leftover).is_ok_and(|b| clean_vault_header(&b)) {
+                r.fs.rename(leftover, &final_)?;
+                tgt.vault_files.push(rel);
+                Ok(())
+            } else {
+                r.fs.remove_file(leftover)
+            }
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// The recovery rule's conditions, except "final is missing".

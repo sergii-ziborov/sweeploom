@@ -34,6 +34,21 @@ pub(crate) fn strip(bytes: &[u8]) -> Result<Vec<u8>, String> {
     serde_json::to_vec(&v).map_err(|e| e.to_string())
 }
 
+/// The arrival strip with the stand-in over `folders`: nothing live, never stopped.
+pub(crate) fn strip_on(
+    meta: &Path,
+    folders: &[PathBuf],
+    fs: &dyn crate::TargetFs,
+) -> crate::StripReport {
+    let cancel = AtomicBool::new(false);
+    let scope = crate::StripScope {
+        folders,
+        live: &[],
+        cancel: &cancel,
+    };
+    crate::strip_vault_copies(meta, &scope, fs, &strip).unwrap()
+}
+
 fn setup(bytes: &[u8]) -> (Fx, Job) {
     let f = fx(TargetFsKind::ExFat);
     fs::write(f.src.join("vault.slv.json"), bytes).unwrap();

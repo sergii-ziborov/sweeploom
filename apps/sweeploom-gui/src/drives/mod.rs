@@ -98,6 +98,8 @@ mod tests_state;
 #[cfg(test)]
 mod tests_strip;
 #[cfg(test)]
+mod tests_strip_scope;
+#[cfg(test)]
 mod tests_sync;
 
 #[cfg(debug_assertions)]

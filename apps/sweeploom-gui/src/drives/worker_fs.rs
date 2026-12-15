@@ -2,11 +2,12 @@
 //! `StdFs` (B1) wrapped by `fs_win::WinFs` (B2) for `ReplaceFileW` and the real free space.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::SystemTime;
 
-use sweeploom_drivesync::{Job, Source, StdFs, StripReport, TargetFs, TargetFsKind};
+use sweeploom_drivesync::{StdFs, StripReport, StripScope, TargetFs, TargetFsKind};
 
 use super::super::fs_win::WinFs;
 use super::Target;
@@ -40,17 +41,48 @@ pub(in crate::drives) fn prepare_vault(bytes: &[u8]) -> Result<Vec<u8>, String> 
 }
 
 /// Rewrite the vault files a drive already holds that still carry Hello slots: the Vault job's
-/// copies, the archive, and the targets of `jobs` that are folder jobs (an older version copied
-/// vault files there byte for byte). Once: a later call finds them stripped and writes nothing.
-pub(in crate::drives) fn strip_copies(target: &Target, jobs: &[Job]) -> io::Result<StripReport> {
-    let meta = Path::new(&target.guid).join(".sweeploom-sync");
-    let folders: Vec<PathBuf> = jobs
-        .iter()
-        .filter(|job| matches!(job.source, Source::Folder(_)))
-        .filter_map(|job| super::run::roots(target, job).ok())
-        .map(|roots| roots.target)
+/// copies, the archive, and the whole sync folder (an older version copied vault files into job
+/// folders byte for byte, also of jobs since deleted or renamed). The live vault folder of this
+/// PC (`target.vault` names its file) is never touched. The sync folder and the archive are
+/// walked until one walk ends cleanly; `<meta>\vault` is checked on every call.
+pub(in crate::drives) fn strip_copies(
+    target: &Target,
+    cancel: &AtomicBool,
+) -> io::Result<StripReport> {
+    let guid = Path::new(&target.guid);
+    let folders: Vec<PathBuf> = sweeploom_drivesync::check_rel_dir(&target.root_dir)
+        .map(|()| guid.join(&target.root_dir))
+        .into_iter()
         .collect();
-    sweeploom_drivesync::strip_vault_copies(&meta, &folders, &*target_fs(), &prepare_vault)
+    let live = live_folders(target);
+    let scope = StripScope {
+        folders: &folders,
+        live: &live,
+        cancel,
+    };
+    let meta = guid.join(".sweeploom-sync");
+    sweeploom_drivesync::strip_vault_copies(&meta, &scope, &*target_fs(), &prepare_vault)
+}
+
+/// The live vault folder as configured and, when it is on this drive, through the drive's GUID
+/// path, which is how the strip walks it.
+fn live_folders(target: &Target) -> Vec<PathBuf> {
+    let Some(folder) = target.vault.as_deref().and_then(Path::parent) else {
+        return Vec::new();
+    };
+    let mut out = vec![folder.to_path_buf()];
+    let same = |guid: String| {
+        guid.trim_end_matches('\\')
+            .eq_ignore_ascii_case(target.guid.trim_end_matches('\\'))
+    };
+    if sweeploom_devices::guid_of(folder).is_ok_and(same) {
+        let rest: PathBuf = folder
+            .components()
+            .skip_while(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
+            .collect();
+        out.push(Path::new(&target.guid).join(rest));
+    }
+    out
 }
 
 #[cfg(test)]

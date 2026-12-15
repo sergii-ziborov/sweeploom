@@ -60,6 +60,19 @@ pub(crate) fn free_path_for(
     ))
 }
 
+/// `name` without the ` (2)`, ` (3)` … that [`free_path_for`] adds.
+pub(crate) fn unnumbered(name: &str) -> &str {
+    let Some(open) = name.strip_suffix(')').and_then(|rest| rest.rfind(" (")) else {
+        return name;
+    };
+    let digits = &name[open + 2..name.len() - 1];
+    if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+        &name[..open]
+    } else {
+        name
+    }
+}
+
 /// Remove archive folders older than `keep_days`, always keeping the newest `keep_runs` runs and
 /// the newest archived version of every path. Returns how many run folders were removed.
 ///
@@ -208,5 +221,10 @@ mod tests {
         std::fs::write(&first, b"1").unwrap();
         let second = free_path_for(&StdFs, dir.path(), "s", "Work", &rel).unwrap();
         assert_eq!(second.file_name().unwrap(), "a.txt (2)");
+        assert_eq!(unnumbered("a.txt (2)"), "a.txt");
+        assert_eq!(unnumbered("vault.slv.json (12)"), "vault.slv.json");
+        for same in ["a.txt", "a (x)", "a ()", "(2)", "a(2)"] {
+            assert_eq!(unnumbered(same), same);
+        }
     }
 }

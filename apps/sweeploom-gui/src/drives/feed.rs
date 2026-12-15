@@ -43,7 +43,8 @@ impl Drives {
     /// Stop the running job of a drive.
     pub(crate) fn stop(&mut self, id: &DriveId) {
         self.worker.stop(&id.0);
-        if self.worker.busy_drive() != Some(id.0.as_str()) {
+        // A stopped strip ends with no run status: the guard must hear that the run is over.
+        if !self.worker.holds(&id.0) {
             link::finished(self, &id.0, RunStatus::Finished { done: false });
         }
     }

@@ -69,7 +69,7 @@ pub(super) fn request_sync(
     front: bool,
     approved: Option<&str>,
 ) -> bool {
-    if drives.worker.busy_drive() == Some(id) || (drives.worker.queued(id) && !front) {
+    if drives.worker.holds(id) || (drives.worker.queued(id) && !front) {
         return false;
     }
     let (drive, target) = match prepare(drives, id) {

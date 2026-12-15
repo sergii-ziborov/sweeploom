@@ -46,12 +46,10 @@ pub(super) fn execute(cmd: Cmd, io: &Io) {
             let result = fs::clean(&target, keep_days);
             io.send(Msg::Cleaned { drive, result });
         }
-        Cmd::Strip {
-            drive,
-            target,
-            jobs,
-        } => {
-            let result = fs::strip_copies(&target, &jobs).map_err(|error| error.to_string());
+        Cmd::Strip { drive, target } => {
+            // Upkeep, never in a hurry: it must not slow the PC down on every arrival.
+            let _background = sweeploom_devices::background_io();
+            let result = fs::strip_copies(&target, &io.cancel).map_err(|error| error.to_string());
             io.send(Msg::Stripped { drive, result });
         }
     }

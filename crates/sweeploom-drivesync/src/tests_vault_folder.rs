@@ -4,16 +4,16 @@
 
 use std::fs;
 
+use crate::Outcome;
 use crate::archive;
 use crate::fs::StdFs;
 use crate::manifest;
 use crate::names::part_name;
 use crate::plan::VAULT_LEFT_OUT;
 use crate::tests_util::{Fx, fx, t};
-use crate::tests_vault_strip::{leaks, strip, vault_dir, with_hello};
+use crate::tests_vault_strip::{leaks, strip, strip_on, vault_dir, with_hello};
 use crate::types::{Action, Mode, TargetFsKind};
 use crate::walk::RelPath;
-use crate::{Outcome, strip_vault_copies};
 
 const VAULT_NAMES: [&str; 4] = [
     "vault.slv.json",
@@ -97,7 +97,7 @@ fn vault_files_already_on_the_drive_are_stripped_in_place_and_never_touched_by_t
     assert_eq!(leaks(&f).len(), 4);
 
     let folders = [f.roots.target.clone()];
-    let r = strip_vault_copies(&f.roots.meta, &folders, &StdFs, &strip).unwrap();
+    let r = strip_on(&f.roots.meta, &folders, &StdFs);
     assert_eq!((r.rewritten, r.parts_removed, r.failed.len()), (3, 1, 0));
     assert!(leaks(&f).is_empty(), "{:?}", leaks(&f));
     assert!(!part.exists());
@@ -110,10 +110,12 @@ fn vault_files_already_on_the_drive_are_stripped_in_place_and_never_touched_by_t
         strip(&with_hello("archived")).unwrap(),
         "rewritten in place, not archived again"
     );
-    let again = strip_vault_copies(&f.roots.meta, &folders, &StdFs, &strip).unwrap();
+    assert_eq!((r.parts_hello, r.walked), (1, true));
+    let again = strip_on(&f.roots.meta, &folders, &StdFs);
     assert_eq!(
-        (again.rewritten, again.unchanged, again.parts_removed),
-        (0, 3, 0)
+        (again.rewritten, again.parts_removed, again.walked),
+        (0, 0, false),
+        "the marker of the clean walk spares the next arrival the walk"
     );
 
     // Mirror never moves the drive's vault files into the archive, and the source's are not copied.
@@ -170,10 +172,10 @@ fn leftover_part_files_of_vault_copies_are_deleted_and_reported() {
     fs::write(&cut, with_hello("yanked")).unwrap();
     let other = dir.join(part_name("notes.txt"));
     fs::write(&other, b"not ours").unwrap();
-    let r = strip_vault_copies(&f.roots.meta, &[], &StdFs, &strip).unwrap();
+    let r = strip_on(&f.roots.meta, &[], &StdFs);
     assert_eq!((r.parts_removed, r.rewritten, r.failed.len()), (1, 0, 0));
     assert!(!cut.exists() && other.exists());
     assert!(leaks(&f).is_empty());
-    let again = strip_vault_copies(&f.roots.meta, &[], &StdFs, &strip).unwrap();
+    let again = strip_on(&f.roots.meta, &[], &StdFs);
     assert_eq!(again.parts_removed, 0);
 }

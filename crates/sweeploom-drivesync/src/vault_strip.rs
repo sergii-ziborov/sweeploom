@@ -6,19 +6,41 @@
 //! that cannot be rewritten stays as it was and is reported; the others go on. A rewrite is not a
 //! secure erase: flash storage can keep the old bytes.
 //!
-//! Where it looks: the Vault job's `<meta>\vault`, the archive tree, and the folders the caller
-//! names (the folder jobs' targets). Leftover part files of vault files are deleted: a yank cut
-//! their write short, so they never became a file, but they can hold the raw bytes.
+//! Where it looks: the Vault job's `<meta>\vault` on every call; the archive tree and the folders
+//! the caller names (the drive's sync folder) until a walk of them ended cleanly, which a small
+//! marker in `<meta>` records. A folder that holds a live vault (`vault.slv.lock`, or a folder
+//! the caller names as live) is never read or written: its vault is in use. Leftover part files
+//! and case-rename temporaries of vault files are settled: renamed into place when they are the
+//! only, whole copy without Hello data, deleted otherwise.
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+
+use serde::{Deserialize, Serialize};
 
 use crate::archive;
 use crate::fs::TargetFs;
-use crate::names::{is_internal, is_vault_name, part_target};
 use crate::report::PrepareVault;
 use crate::vault_job::write;
 use crate::vault_keep;
+use crate::vault_strip_walk::{Walk, settle_leftovers};
+
+/// The marker that records a clean walk of the archive and the folders.
+const MARKER: &str = "vault-strip.json";
+/// Raised when the strip learns to find more: every drive is walked once more.
+const MARKER_VERSION: u32 = 1;
+
+/// Where [`strip_vault_copies`] looks besides `<meta>\vault`, and what stops it.
+pub struct StripScope<'a> {
+    /// Folders walked for vault files by name: the drive's sync folder, so the targets of
+    /// deleted or renamed jobs are found too.
+    pub folders: &'a [PathBuf],
+    /// Live vault folders of this PC: never read or written.
+    pub live: &'a [PathBuf],
+    /// Set by the caller to stop the walk; the marker is then not written.
+    pub cancel: &'a AtomicBool,
+}
 
 /// What [`strip_vault_copies`] did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -27,19 +49,35 @@ pub struct StripReport {
     pub rewritten: usize,
     /// Files that were already as `prepare` makes them.
     pub unchanged: usize,
-    /// Leftover part files of vault files that were deleted.
+    /// Leftover part files and case-rename temporaries of vault files that were deleted.
     pub parts_removed: usize,
+    /// Of `parts_removed`, the ones that held Windows Hello data.
+    pub parts_hello: usize,
+    /// Leftovers renamed into place: their final file was missing and they were a whole vault
+    /// file without Hello data (a yank during the rewrite's rename).
+    pub parts_restored: usize,
+    /// Folders left alone because they hold a live vault.
+    pub skipped: Vec<String>,
+    /// The archive and the folders were walked, not only `<meta>\vault`.
+    pub walked: bool,
+    /// The caller stopped the walk before its end.
+    pub stopped: bool,
     /// Files left as they were, with the reason: (file name or path, text).
     pub failed: Vec<(String, String)>,
 }
 
+#[derive(Default, Deserialize, Serialize)]
+struct Marker {
+    version: u32,
+    folders: Vec<String>,
+}
+
 /// Rewrite every vault file on the drive that `prepare` changes. `meta` is the drive's
-/// `.sweeploom-sync`; `folders` are the folder jobs' targets. Only an unreadable `<meta>\vault`
-/// is an error; one bad file is a `failed` entry, and a folder that cannot be listed is skipped
-/// (the next arrival tries again).
+/// `.sweeploom-sync`. Only an unreadable `<meta>\vault` is an error; one bad file is a `failed`
+/// entry, and a folder that cannot be listed is skipped (the next arrival tries again).
 pub fn strip_vault_copies(
     meta: &Path,
-    folders: &[PathBuf],
+    scope: &StripScope<'_>,
     fs: &dyn TargetFs,
     prepare: PrepareVault<'_>,
 ) -> io::Result<StripReport> {
@@ -60,78 +98,58 @@ pub fn strip_vault_copies(
             Err(text) => report.failed.push((copy.name, text)),
         }
     }
-    for entry in fs.read_dir(&dir).unwrap_or_default() {
-        if !entry.meta.is_dir {
-            remove_part(fs, &dir, &entry.name, &mut report);
-        }
+    settle_leftovers(fs, &dir, prepare, &mut report);
+    let keys = folder_keys(meta, scope.folders);
+    let mut marker = read_marker(fs, meta);
+    if keys.iter().all(|key| marker.folders.contains(key)) {
+        return Ok(report);
     }
-    let mut trees = vec![archive::root(meta)];
-    trees.extend(folders.iter().cloned());
-    for root in trees {
-        strip_tree(fs, &root, prepare, &mut report);
+    report.walked = true;
+    let before = report.failed.len();
+    let mut walk = Walk {
+        fs,
+        prepare,
+        live: scope.live,
+        cancel: scope.cancel,
+        report: &mut report,
+    };
+    walk.tree(&archive::root(meta), false);
+    for folder in scope.folders {
+        walk.tree(folder, true);
+    }
+    // A drive without `<meta>` gets none made here.
+    let clean = !report.stopped && report.failed.len() == before;
+    if clean && fs.metadata(meta).is_ok_and(|m| m.is_dir) {
+        marker.version = MARKER_VERSION;
+        marker.folders.extend(keys);
+        marker.folders.sort();
+        marker.folders.dedup();
+        // A marker that cannot be written only means the next arrival walks again.
+        if let Ok(bytes) = serde_json::to_vec(&marker) {
+            let _ = write(fs, meta, MARKER, &bytes);
+        }
     }
     Ok(report)
 }
 
-/// Delete `name` in `dir` when it is the part file of a vault file.
-fn remove_part(fs: &dyn TargetFs, dir: &Path, name: &str, report: &mut StripReport) {
-    if !part_target(name).is_some_and(is_vault_name) {
-        return;
-    }
-    match fs.remove_file(&dir.join(name)) {
-        Ok(()) => report.parts_removed += 1,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => report.failed.push((shown(dir, name), e.to_string())),
-    }
+/// The marker of an earlier clean walk, or an empty one when it is missing, unreadable or of
+/// another version.
+fn read_marker(fs: &dyn TargetFs, meta: &Path) -> Marker {
+    fs.read(&meta.join(MARKER))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Marker>(&bytes).ok())
+        .filter(|marker| marker.version == MARKER_VERSION)
+        .unwrap_or_default()
 }
 
-/// Every vault file under `root` that parses as a vault header and holds what `prepare` removes
-/// is rewritten in place. A vault-named file that is not a vault file is left alone.
-fn strip_tree(fs: &dyn TargetFs, root: &Path, prepare: PrepareVault<'_>, report: &mut StripReport) {
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs.read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries {
-            if entry.meta.is_dir {
-                if !is_internal(&entry.name) {
-                    stack.push(dir.join(&entry.name));
-                }
-                continue;
-            }
-            remove_part(fs, &dir, &entry.name, report);
-            if is_vault_name(&entry.name) {
-                rewrite(fs, &dir, &entry.name, prepare, report);
-            }
-        }
-    }
-}
-
-fn rewrite(
-    fs: &dyn TargetFs,
-    dir: &Path,
-    name: &str,
-    prepare: PrepareVault<'_>,
-    report: &mut StripReport,
-) {
-    let bytes = match fs.read(&dir.join(name)) {
-        Ok(bytes) => bytes,
-        Err(e) => return report.failed.push((shown(dir, name), e.to_string())),
-    };
-    let Ok(prepared) = prepare(&bytes) else {
-        return;
-    };
-    if prepared == bytes {
-        report.unchanged += 1;
-        return;
-    }
-    match write(fs, dir, name, &prepared) {
-        Ok(()) => report.rewritten += 1,
-        Err(e) => report.failed.push((shown(dir, name), e.to_string())),
-    }
-}
-
-fn shown(dir: &Path, name: &str) -> String {
-    dir.join(name).display().to_string()
+/// The folders as the marker keeps them: relative to the drive when they are on it (the GUID
+/// path differs between PCs), lower case. The archive always has the key "".
+fn folder_keys(meta: &Path, folders: &[PathBuf]) -> Vec<String> {
+    let drive = meta.parent().unwrap_or(meta);
+    let mut keys = vec![String::new()];
+    keys.extend(folders.iter().map(|folder| {
+        let rel = folder.strip_prefix(drive).unwrap_or(folder);
+        rel.to_string_lossy().replace('/', "\\").to_lowercase()
+    }));
+    keys
 }

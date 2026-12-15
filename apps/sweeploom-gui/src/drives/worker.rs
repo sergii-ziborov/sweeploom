@@ -73,23 +73,20 @@ pub(super) enum Cmd {
         keep_days: u32,
     },
     /// Rewrite the vault files a drive already holds without their Hello slots: its Vault job
-    /// copies, its archive and its folder jobs' targets. Once per arrival of a sure drive.
-    Strip {
-        drive: String,
-        target: Target,
-        jobs: Vec<Job>,
-    },
+    /// copies, its archive and its sync folder. Once per arrival of a sure drive.
+    Strip { drive: String, target: Target },
 }
 
 impl Cmd {
-    /// The drive the command keeps busy. A strip keeps none: a run of the same drive may queue
-    /// behind it.
+    /// The drive the command keeps busy. A strip keeps its drive busy and stoppable, but a run
+    /// of the same drive may still queue behind it.
     fn drive(&self) -> &str {
         match self {
-            Self::Preview { drive, .. } | Self::Sync { drive, .. } | Self::Clean { drive, .. } => {
-                drive
-            }
-            Self::Volumes { .. } | Self::Add { .. } | Self::Strip { .. } => "",
+            Self::Preview { drive, .. }
+            | Self::Sync { drive, .. }
+            | Self::Clean { drive, .. }
+            | Self::Strip { drive, .. } => drive,
+            Self::Volumes { .. } | Self::Add { .. } => "",
         }
     }
 }
@@ -168,6 +165,8 @@ pub(super) struct Worker {
     rx: Receiver<Msg>,
     cancel: Arc<AtomicBool>,
     busy: Option<String>,
+    /// The running command is a strip.
+    stripping: bool,
     queue: VecDeque<Cmd>,
     check: VaultHook,
     /// Progress of the running job.
@@ -185,6 +184,7 @@ impl Worker {
             rx,
             cancel: Arc::new(AtomicBool::new(false)),
             busy: None,
+            stripping: false,
             queue: VecDeque::new(),
             check,
             running: None,
@@ -192,9 +192,14 @@ impl Worker {
         }
     }
 
-    /// The drive being synced, previewed or pruned.
+    /// The drive being synced, previewed, pruned or stripped.
     pub(super) fn busy_drive(&self) -> Option<&str> {
         self.busy.as_deref().filter(|id| !id.is_empty())
+    }
+
+    /// `drive` is busy with something a new sync must not queue behind: anything but a strip.
+    pub(super) fn holds(&self, drive: &str) -> bool {
+        !self.stripping && self.busy_drive() == Some(drive)
     }
 
     /// A command is running.
@@ -236,6 +241,7 @@ impl Worker {
         };
         self.cancel.store(false, Ordering::SeqCst);
         self.busy = Some(cmd.drive().to_owned());
+        self.stripping = matches!(cmd, Cmd::Strip { .. });
         self.running = None;
         self.rate = Rate::default();
         let io = Io {
@@ -248,7 +254,7 @@ impl Worker {
             .name("sweeploom-drive-sync".to_owned())
             .spawn(move || run::execute(cmd, &io));
         if spawned.is_err() {
-            self.busy = None;
+            (self.busy, self.stripping) = (None, false);
         }
     }
 
@@ -271,6 +277,7 @@ impl Worker {
             }
             if msg.ends_command() {
                 self.busy = None;
+                self.stripping = false;
                 self.running = None;
             }
         }
