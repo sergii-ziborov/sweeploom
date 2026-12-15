@@ -47,7 +47,7 @@ sweeploom-workstation = { workspace = true }
 sweeploom-disks = { workspace = true }
 sweeploom-devices = { workspace = true, features = ["real-lock"] }
 sweeploom-drivesync = { workspace = true }
-sweeploom-oskit = { workspace = true, features = ["ui"] }
+sweeploom-oskit = { workspace = true, features = ["ui", "pipe"] }
 sweeploom-hostperf = { workspace = true }
 sweeploom-watchos = { workspace = true }
 raw-window-handle = "0.6"

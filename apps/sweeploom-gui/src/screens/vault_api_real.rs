@@ -19,6 +19,10 @@ pub(crate) struct RealApi {
 #[path = "vault_api_more.rs"]
 mod more;
 
+#[cfg(test)]
+#[path = "vault_api_decide_tests.rs"]
+mod decide_tests;
+
 use more::{OskitHello, now_ms, pending_rows, random, sync_report};
 
 impl RealApi {
@@ -211,15 +215,12 @@ impl VaultApi for RealApi {
     }
 
     fn decide(&self, id: &str, approve: bool) -> Res<()> {
-        let dir = Layout::current().pending_dir();
-        if approve {
-            sweeploom_vault::approve(&dir, id)?;
-        } else {
-            sweeploom_vault::deny(&dir, id)?;
-        }
-        Ok(())
+        more::decide(self.hello.as_ref(), id, approve)
     }
 
+    fn control_warning(&self) -> Option<String> {
+        crate::keyd::hub().warning()
+    }
     fn candidates(&self, folder: &Path) -> Vec<Candidate> {
         super::super::restore::scan(folder)
     }

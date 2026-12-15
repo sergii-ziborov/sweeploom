@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use sweeploom_vault::{Layout, create, items, put_token, unlock};
 
+#[path = "cmd_vault_approve.rs"]
+mod approve;
 #[path = "cmd_vault_login.rs"]
 mod login;
 #[path = "cmd_vault_prf.rs"]
@@ -24,8 +26,8 @@ pub fn run(args: impl Iterator<Item = String>) {
         Some("rm") => login::rm(args.get(1)),
         Some("items" | "list") => list_items(),
         Some("pending") => list_pending(),
-        Some("approve") => decide(args.get(1), true),
-        Some("deny") => decide(args.get(1), false),
+        Some("approve") => approve::approve(args.get(1)),
+        Some("deny") => approve::deny(args.get(1)),
         Some("pin") => sync::pin(&args[1..]),
         Some("sync") => sync::sync(args.get(1)),
         Some("watch") => sync::watch(),
@@ -59,6 +61,9 @@ usage:
   sweeploom vault unlock-prf [folder]
 Passphrase: prompt, or stdin when not a terminal.
 SWEEPLOOM_VAULT_PASSPHRASE and SWEEPLOOM_VAULT_SECRET are local overrides.
+Never put them in an agent's environment.
+approve and deny go to the SweepLoom app, which must be running. approve
+needs a terminal and the passphrase typed there; it ignores both variables.
 login-put reads the password like put-token reads the token. A target is a
 rule such as app:FortiClient.exe or site:github.com. Re-running replaces it.
 sync fast-forwards pinned files. It stops when the two sides diverge.
@@ -112,21 +117,13 @@ fn list_items() -> sweeploom_vault::Result<()> {
 }
 
 fn list_pending() -> sweeploom_vault::Result<()> {
-    for row in sweeploom_vault::pending(&Layout::current().pending_dir())? {
+    let rows = sweeploom_vault::pending(&Layout::current().pending_dir())?;
+    for row in &rows {
         println!("{}\t{}\t{}\t{}", row.id, row.op, row.name, row.detail);
     }
-    Ok(())
-}
-
-fn decide(id: Option<&String>, allow: bool) -> sweeploom_vault::Result<()> {
-    let id = id.ok_or_else(|| sweeploom_vault::Error::Bad("id required".to_owned()))?;
-    let dir = Layout::current().pending_dir();
-    if allow {
-        sweeploom_vault::approve(&dir, id)?;
-        println!("approved {id}");
-    } else {
-        sweeploom_vault::deny(&dir, id)?;
-        println!("denied {id}");
+    if !rows.is_empty() {
+        // Any program can write these files; the app's card is the app's own record.
+        eprintln!("Check what an id asks for in the SweepLoom app before you approve it.");
     }
     Ok(())
 }

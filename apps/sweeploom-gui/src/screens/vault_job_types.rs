@@ -105,6 +105,8 @@ pub(in crate::screens::vault) enum Job {
         file: PathBuf,
         pass: Zeroizing<String>,
     },
+    /// Answer an MCP request (approve asks Windows Hello first where it can prompt).
+    Decide { id: String, approve: bool },
 }
 
 impl Job {
@@ -137,6 +139,7 @@ impl Job {
             Self::ChangePass { .. } => "passphrase",
             Self::RestoreFrom { .. } => "restore",
             Self::HelloBind | Self::HelloRemove | Self::HelloProbe => "hello",
+            Self::Decide { .. } => "decide",
             _ => "other",
         }
     }
@@ -204,6 +207,8 @@ pub(in crate::screens::vault) enum Done {
     Pins(Vec<String>),
     Note(String),
     Restored,
+    /// An MCP request was answered.
+    Decided,
     Failed {
         label: &'static str,
         fail: Fail,

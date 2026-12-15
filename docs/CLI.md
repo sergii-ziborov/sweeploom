@@ -220,5 +220,34 @@ $ sweeploom ai
 no local AI stores under the home directory
 ```
 
+## 6. Vault approvals — a person, in the app or at a terminal
+
+An MCP `vault_token` or `vault_create_passkey` call waits for the SweepLoom
+app. Approve it there, or from a terminal:
+
+```text
+$ sweeploom vault pending
+4f1c9a7e2b3d5c60	token	github	reveal token github
+Check what an id asks for in the SweepLoom app before you approve it.
+$ sweeploom vault approve 4f1c9a7e2b3d5c60
+Approving 4f1c9a7e2b3d5c60. The SweepLoom app shows what it asks for.
+Vault passphrase:
+approved 4f1c9a7e2b3d5c60
+```
+
+`vault pending` reads files that any program can write. The card in the app
+is the app's own record of the request: check it there.
+
+- `approve` needs a real terminal and the passphrase typed there with no
+  echo. It ignores `SWEEPLOOM_VAULT_PASSPHRASE` and `SWEEPLOOM_VAULT_SECRET`;
+  run from a script or by an agent it fails.
+- The app must be running: `approve` and `deny` talk to it over its control
+  pipe and never write a file. Without it they print
+  `SweepLoom GUI not found; open it to approve`.
+- `deny <id>` asks for nothing.
+- Never put `SWEEPLOOM_VAULT_PASSPHRASE` in an agent's environment.
+
+Details and limits: [SAFETY.md](SAFETY.md#vault-approvals).
+
 Continued in [CLI-CLEAN.md](CLI-CLEAN.md): bench, browser, clean,
 the agent contract, the companion, and the one-liners you will type.

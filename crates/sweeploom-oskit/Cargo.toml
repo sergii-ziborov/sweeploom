@@ -39,6 +39,18 @@ ui = [
     "windows-sys/Win32_Graphics_Gdi",
     "windows-sys/Win32_UI_HiDpi",
     "windows-sys/Win32_UI_Input_KeyboardAndMouse",
+    "windows/Security_Credentials_UI",
+    "windows/Win32_System_WinRT",
+    "windows/Win32_Foundation",
+]
+# A local named pipe with a DACL, PIDs, images and SIDs: the GUI control pipe.
+pipe = [
+    "windows-sys/Win32_Security",
+    "windows-sys/Win32_Security_Authorization",
+    "windows-sys/Win32_Storage_FileSystem",
+    "windows-sys/Win32_System_IO",
+    "windows-sys/Win32_System_Pipes",
+    "windows-sys/Win32_System_Threading",
 ]
 
 [dependencies]

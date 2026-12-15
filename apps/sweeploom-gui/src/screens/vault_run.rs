@@ -190,6 +190,10 @@ fn run_rest(api: &dyn VaultApi, job: Job, now: i64) -> Res<Done> {
             api.restore_from(&folder, &file, &pass)?;
             Done::Restored
         }
+        Job::Decide { id, approve } => {
+            api.decide(&id, approve)?;
+            Done::Decided
+        }
         _ => Done::Note(String::new()),
     })
 }

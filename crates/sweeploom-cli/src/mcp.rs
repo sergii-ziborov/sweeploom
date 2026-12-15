@@ -194,18 +194,7 @@ mod tests {
         sweeploom_vault::Layout::current()
             .save_session(&folder, &dek)
             .unwrap();
-        let pending = sweeploom_vault::Layout::current().pending_dir();
-        std::thread::spawn(move || {
-            for _ in 0..150 {
-                if let Ok(rows) = sweeploom_vault::pending(&pending)
-                    && let Some(row) = rows.first()
-                {
-                    let _ = sweeploom_vault::approve(&pending, &row.id);
-                    return;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            }
-        });
+        crate::mcp_vault::set_test_channel(Some(std::sync::Arc::new(ApproveAll)));
         let text = call_tool(
             r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"vault_token","arguments":{"name":"openai"}}}"#,
         );
@@ -236,6 +225,20 @@ mod tests {
         fn drop(&mut self) {
             sweeploom_vault::set_app_data_override(None);
             crate::mcp_vault::set_wait_ms(None);
+            crate::mcp_vault::set_test_channel(None);
+        }
+    }
+
+    /// The in-process approver: a person who says yes to everything.
+    struct ApproveAll;
+
+    impl sweeploom_vault::ConsentChannel for ApproveAll {
+        fn ask(
+            &self,
+            _: &sweeploom_vault::Pending,
+            _: std::time::Duration,
+        ) -> sweeploom_vault::Result<()> {
+            Ok(())
         }
     }
 

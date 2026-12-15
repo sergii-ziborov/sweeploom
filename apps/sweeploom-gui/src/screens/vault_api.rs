@@ -33,6 +33,11 @@ pub(crate) trait HelloApi: Send + Sync {
     fn sign(&self, key: &str, challenge: &[u8; 32]) -> Result<Vec<u8>, HelloError>;
     /// Delete the key.
     fn delete(&self, key: &str) -> Result<(), HelloError>;
+    /// Ask the person to confirm `message` with Hello (`UserConsentVerifier`); the prompt shows.
+    /// `Unsupported` means Hello cannot prompt here and a click must do.
+    fn verify(&self, _message: &str) -> Result<bool, HelloError> {
+        Err(HelloError::Unsupported)
+    }
 }
 
 /// Everything the Vault screen asks of the vault, in the unlocked session when one is needed.
@@ -107,13 +112,17 @@ pub(crate) trait VaultApi: Send + Sync {
     fn sync_pins(&self) -> Res<String> {
         Ok("Nothing to sync.".to_owned())
     }
-    /// MCP requests waiting for a person.
+    /// MCP requests waiting for a person, from the control pipe.
     fn pending(&self) -> Vec<PendingRow> {
         Vec::new()
     }
-    /// Approve or deny a request.
+    /// Approve or deny a request. Approve asks Windows Hello first where Hello can prompt.
     fn decide(&self, _id: &str, _approve: bool) -> Res<()> {
         Ok(())
+    }
+    /// Why MCP requests cannot reach this app (the control pipe did not start).
+    fn control_warning(&self) -> Option<String> {
+        None
     }
     /// Files that may hold a vault, for the `FileMissing` and `Unreadable` cards.
     fn candidates(&self, _folder: &Path) -> Vec<Candidate> {

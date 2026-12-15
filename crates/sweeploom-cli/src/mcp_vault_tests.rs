@@ -2,7 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use sweeploom_vault::{Field, FieldKind, ItemDraft, KdfParams, Layout, PlainSeal};
+use std::time::Duration;
+
+use sweeploom_vault::{Field, FieldKind, ItemDraft, KdfParams, Layout, Pending, PlainSeal};
 use zeroize::Zeroizing;
 
 use super::*;
@@ -13,6 +15,7 @@ impl Drop for Reset {
     fn drop(&mut self) {
         sweeploom_vault::set_app_data_override(None);
         set_wait_ms(None);
+        set_test_channel(None);
         seal::set_mcp_titles(None);
         let _ = std::fs::remove_dir_all(&self.0);
     }
@@ -54,21 +57,25 @@ fn password_item(folder: &Path, dek: &Dek) {
     sweeploom_vault::save_item(folder, dek, &draft, 1).unwrap();
 }
 
-/// Approve the first request; run `before` first.
-fn approver(before: impl FnOnce() + Send + 'static) -> std::thread::JoinHandle<()> {
-    let pending = Layout::current().pending_dir();
-    std::thread::spawn(move || {
-        for _ in 0..200 {
-            if let Ok(rows) = sweeploom_vault::pending(&pending)
-                && let Some(row) = rows.first()
-            {
-                before();
-                let _ = sweeploom_vault::approve(&pending, &row.id);
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-    })
+/// The in-process stand-in for the GUI: runs `before`, then gives `answer`.
+struct TestApprover {
+    before: Box<dyn Fn(&Pending) + Send + Sync>,
+    answer: fn() -> sweeploom_vault::Result<()>,
+}
+
+impl sweeploom_vault::ConsentChannel for TestApprover {
+    fn ask(&self, request: &Pending, _timeout: Duration) -> sweeploom_vault::Result<()> {
+        (self.before)(request);
+        (self.answer)()
+    }
+}
+
+/// Approve every request; run `before` first.
+fn approver(before: impl Fn() + Send + Sync + 'static) {
+    set_test_channel(Some(std::sync::Arc::new(TestApprover {
+        before: Box::new(move |_| before()),
+        answer: || Ok(()),
+    })));
 }
 
 #[test]
@@ -109,9 +116,8 @@ fn password_items_are_revealed_after_approval() {
     let (_reset, folder, dek) = unlocked("password");
     set_wait_ms(Some(4_000));
     password_item(&folder, &dek);
-    let waiter = approver(|| {});
+    approver(|| {});
     let text = vault_token("visa-ending-4242".to_owned()).unwrap();
-    waiter.join().unwrap();
     assert!(text.contains("pw-for-agent"), "{text}");
     let rows = sweeploom_vault::pending(&Layout::current().pending_dir()).unwrap();
     assert!(rows.is_empty());
@@ -123,10 +129,50 @@ fn a_lock_during_the_wait_wins() {
     let (_reset, folder, dek) = unlocked("locked");
     set_wait_ms(Some(4_000));
     sweeploom_vault::put_token(&folder, &dek, "openai", "sk-not-leaked").unwrap();
-    let waiter = approver(|| Layout::current().clear_session().unwrap());
+    approver(|| Layout::current().clear_session().unwrap());
     let error = vault_token("openai".to_owned()).unwrap_err();
-    waiter.join().unwrap();
     assert!(error.message().contains("vault is locked"), "{error}");
     let after = vault_items().unwrap();
     assert!(after.contains("\"locked\": true"), "{after}");
+}
+
+#[test]
+fn a_hand_written_decision_file_does_not_release_the_token() {
+    let _guard = env_lock();
+    let (_reset, folder, dek) = unlocked("forged");
+    sweeploom_vault::put_token(&folder, &dek, "openai", "sk-never-out").unwrap();
+    let pending = Layout::current().pending_dir();
+    // Nobody answers in the app; meanwhile an agent writes the old approval file by hand.
+    set_test_channel(Some(std::sync::Arc::new(TestApprover {
+        before: Box::new(move |request: &Pending| {
+            let forged = pending.join(format!("{}.decision", request.id));
+            std::fs::write(&forged, "approved").unwrap();
+        }),
+        answer: || Err(sweeploom_vault::Error::Timeout),
+    })));
+    let error = vault_token("openai".to_owned()).unwrap_err();
+    assert!(error.message().contains("timed out"), "{error}");
+    assert!(!error.message().contains("sk-never-out"));
+    let dir = Layout::current().pending_dir();
+    let left: Vec<_> = std::fs::read_dir(&dir).unwrap().collect();
+    assert!(left.is_empty(), "request and forged decision are removed");
+}
+
+#[test]
+fn without_the_app_the_tools_say_so_and_read_no_files() {
+    let _guard = env_lock();
+    let (_reset, folder, dek) = unlocked("noapp");
+    sweeploom_vault::put_token(&folder, &dek, "openai", "sk-not-here").unwrap();
+    set_test_channel(Some(std::sync::Arc::new(TestApprover {
+        before: Box::new(|_| {}),
+        answer: || {
+            Err(sweeploom_vault::Error::Bad(
+                sweeploom_vault::GUI_MISSING.to_owned(),
+            ))
+        },
+    })));
+    let error = vault_token("openai".to_owned()).unwrap_err();
+    assert!(error.message().contains("GUI not found"), "{error}");
+    let error = vault_create_passkey("gpt".into(), "chatgpt.com".into(), "ada".into()).unwrap_err();
+    assert!(error.message().contains("GUI not found"), "{error}");
 }

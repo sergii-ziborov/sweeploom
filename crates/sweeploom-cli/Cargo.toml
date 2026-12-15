@@ -47,7 +47,7 @@ sweeploom-general = { workspace = true }
 sweeploom-browser = { workspace = true }
 sweeploom-ai = { workspace = true }
 sweeploom-vault = { workspace = true }
-sweeploom-oskit = { workspace = true }
+sweeploom-oskit = { workspace = true, features = ["pipe"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 mcport = { version = "0.6.1", optional = true }

@@ -47,7 +47,7 @@ pub(crate) fn vault_items() -> Result<String, ToolError> {
     }))
 }
 
-/// Return one stored API token or password item's password. Blocks until a person runs `sweeploom vault approve` on this machine. There is no confirm argument. Passkey private keys are never returned.
+/// Return one stored API token or password item's password. Blocks until a person approves in the SweepLoom app on this machine. There is no confirm argument. Passkey private keys are never returned.
 #[mcport::tool]
 pub(crate) fn vault_token(name: String) -> Result<String, ToolError> {
     let (folder, dek) = session()?;
@@ -134,11 +134,45 @@ fn session() -> Result<(PathBuf, Dek), ToolError> {
         .ok_or_else(|| ToolError::new("vault is locked; run sweeploom vault unlock"))
 }
 
+/// Ask a person through the SweepLoom app. Only the control pipe's answer approves: the request
+/// file is a listing for `vault pending`, and no file in the folder is ever read as a decision.
 fn approve(op: &str, name: &str, detail: &str) -> Result<(), ToolError> {
     let dir = Layout::current().pending_dir();
-    let id = sweeploom_vault::submit(&dir, op, name, detail).map_err(tool_err)?;
-    eprintln!("sweeploom vault: waiting for approval {id} ({detail})");
-    sweeploom_vault::wait(&dir, &id, wait_budget()).map_err(tool_err)
+    let request = sweeploom_vault::submit(&dir, op, name, detail).map_err(tool_err)?;
+    eprintln!(
+        "sweeploom vault: waiting for approval {} in the SweepLoom app ({detail})",
+        request.id
+    );
+    #[cfg(test)]
+    if let Some(channel) = test_channel() {
+        return sweeploom_vault::wait(&dir, &request, channel.as_ref(), wait_budget())
+            .map_err(tool_err);
+    }
+    sweeploom_vault::wait(&dir, &request, &crate::control::PipeConsent, wait_budget())
+        .map_err(tool_err)
+}
+
+/// Tests answer in-process instead of the GUI. Compiled into test builds only.
+#[cfg(test)]
+type TestChannel = std::sync::Arc<dyn sweeploom_vault::ConsentChannel + Send + Sync>;
+
+#[cfg(test)]
+static TEST_CHANNEL: std::sync::Mutex<Option<TestChannel>> = std::sync::Mutex::new(None);
+
+#[cfg(test)]
+fn test_channel() -> Option<TestChannel> {
+    TEST_CHANNEL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+/// Install (or remove) the in-process approver of the tests.
+#[cfg(test)]
+pub(crate) fn set_test_channel(channel: Option<TestChannel>) {
+    *TEST_CHANNEL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = channel;
 }
 
 fn wait_budget() -> Duration {

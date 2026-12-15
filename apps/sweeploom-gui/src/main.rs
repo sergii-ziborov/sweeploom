@@ -25,6 +25,7 @@ mod icons;
 #[cfg(feature = "mas")]
 mod iconset;
 mod inspect;
+mod keyd;
 mod live;
 mod mark;
 mod metrics_gate;
@@ -78,6 +79,8 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
     crash_log::install();
+    // The control pipe for MCP vault approvals: this process is the only place they are decided.
+    keyd::start();
     let start_hidden = std::env::args().any(|item| item == "--tray");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

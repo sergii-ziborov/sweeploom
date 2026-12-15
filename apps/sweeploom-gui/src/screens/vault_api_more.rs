@@ -1,9 +1,9 @@
 //! The helpers of the real API: Windows Hello through oskit, this PC's device id, random bytes for
-//! ids and challenges, and the pending-request and pin-report readers.
+//! ids and challenges, the pending requests of the control pipe and the pin-report reader.
 
 use sweeploom_vault::{Dek, Error, Layout};
 
-use super::{HelloApi, PendingRow, RealApi, Res};
+use super::{Fail, HelloApi, PendingRow, RealApi, Res};
 
 /// Windows Hello through oskit.
 pub(super) struct OskitHello;
@@ -27,6 +27,10 @@ impl HelloApi for OskitHello {
 
     fn delete(&self, key: &str) -> Result<(), sweeploom_oskit::hello::HelloError> {
         sweeploom_oskit::hello::delete(key)
+    }
+
+    fn verify(&self, message: &str) -> Result<bool, sweeploom_oskit::hello::HelloError> {
+        sweeploom_oskit::hello::verify(message, None)
     }
 }
 
@@ -90,22 +94,71 @@ pub(super) fn now_ms() -> i64 {
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
-/// The requests waiting in ault-pending/, as structured rows.
+/// The requests the control pipe holds for a person, as structured rows. Never read from files.
 pub(super) fn pending_rows() -> Vec<PendingRow> {
-    let dir = Layout::current().pending_dir();
-    sweeploom_vault::pending(&dir)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|row| PendingRow {
-            rp_id: rp_of(&row.op, &row.detail),
-            op: row.op,
-            id: row.id,
-            name: row.name,
-            process: None,
-        })
-        .collect()
+    crate::keyd::hub().rows().into_iter().map(row_of).collect()
 }
 
+/// A pipe request as a row: fixed fields, the relying party only when it is a host name.
+pub(super) fn row_of(request: crate::keyd::Request) -> PendingRow {
+    PendingRow {
+        rp_id: rp_of(&request.op, &request.detail),
+        op: request.op,
+        id: request.id,
+        name: request.name,
+        process: request.process,
+    }
+}
+
+/// What the Windows Hello prompt says, from the cleaned fixed fields.
+pub(super) fn consent_message(row: &PendingRow) -> String {
+    let shown = crate::screens::vault::approvals::describe(row);
+    match row.op.as_str() {
+        "passkey" => match &shown.site {
+            Some(site) => format!(
+                "Allow SweepLoom to create the passkey \"{}\" for {site} (once)",
+                shown.name
+            ),
+            None => format!(
+                "Allow SweepLoom to create the passkey \"{}\" (once)",
+                shown.name
+            ),
+        },
+        "password" => format!(
+            "Allow SweepLoom to release the password \"{}\" to an app (once)",
+            shown.name
+        ),
+        _ => format!(
+            "Allow SweepLoom to release the token \"{}\" to an app (once)",
+            shown.name
+        ),
+    }
+}
+/// Answer request `id` of the control pipe. Approve asks Windows Hello first where it can prompt;
+/// otherwise the click after the review delay is the consent.
+pub(super) fn decide(hello: &dyn HelloApi, id: &str, approve: bool) -> Res<()> {
+    use sweeploom_oskit::hello::HelloError;
+
+    let gone = || Fail::other("That request is gone.");
+    let hub = crate::keyd::hub();
+    let row = hub.row(id).map(row_of).ok_or_else(gone)?;
+    if approve {
+        match hello.verify(&consent_message(&row)) {
+            Ok(true) | Err(HelloError::Unsupported) => {}
+            Ok(false) => {
+                return Err(Fail::other(
+                    "Windows Hello did not confirm. Nothing was approved.",
+                ));
+            }
+            Err(error) => return Err(Fail::from(error)),
+        }
+    }
+    if hub.answer(id, approve, std::time::Instant::now()) {
+        Ok(())
+    } else {
+        Err(gone())
+    }
+}
 /// The report of one pin sync, one line per pin.
 pub(super) fn sync_report(folder: &std::path::Path, dek: &Dek) -> Res<String> {
     let batch = sweeploom_vault::sync_pins(folder, dek, None)?;
@@ -143,6 +196,31 @@ mod tests {
             ),
             None,
             "free text is not a host name"
+        );
+    }
+
+    #[test]
+    fn the_hello_message_names_the_item_cleaned() {
+        let row = row_of(crate::keyd::Request {
+            id: "a1".into(),
+            op: "passkey".into(),
+            name: "gpt\u{202e}".into(),
+            detail: "create passkey gpt for chatgpt.com (ada)".into(),
+            process: Some("sweeploom.exe (pid 9)".into()),
+        });
+        assert_eq!(row.process.as_deref(), Some("sweeploom.exe (pid 9)"));
+        assert_eq!(
+            consent_message(&row),
+            "Allow SweepLoom to create the passkey \"gpt\" for chatgpt.com (once)"
+        );
+        let token = PendingRow {
+            op: "token".into(),
+            rp_id: None,
+            ..row
+        };
+        assert_eq!(
+            consent_message(&token),
+            "Allow SweepLoom to release the token \"gpt\" to an app (once)"
         );
     }
 

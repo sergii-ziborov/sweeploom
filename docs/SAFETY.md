@@ -78,6 +78,48 @@ error contains `confirm=true`.
 A bad agent that skips review gets this refusal; see
 [Chat B](MCP-CHATS.md#chat-b--agent-tries-to-skip-review-must-fail).
 
+## Vault approvals
+
+`vault_token` and `vault_create_passkey` wait for a person. The SweepLoom
+app is the only place that decision is made.
+
+- The MCP server asks the app over the named pipe
+  `\\.\pipe\sweeploom-keyd-<your SID>`. Only SYSTEM and your user can open
+  it, and remote clients are refused. Before it sends anything, the MCP
+  server checks that the pipe is served by `sweeploom-gui.exe` from the same
+  folder as `sweeploom.exe`, running as your user. If the app is not running
+  or the check fails, the tool answers
+  `SweepLoom GUI not found; open it to approve`. Nothing falls back to files.
+- In the app: **Review**, wait one second, **Approve**. Where Windows Hello
+  can prompt, Approve opens a Hello prompt. Without Hello a click approves,
+  and the card says so: anything running as you can click this button.
+- `sweeploom vault approve <id>` works only in a real terminal. It asks for
+  the vault passphrase with no echo and sends it to the app, which checks it
+  against the unlocked vault. `SWEEPLOOM_VAULT_PASSPHRASE` and
+  `SWEEPLOOM_VAULT_SECRET` are ignored for `approve`.
+- Anyone may run `sweeploom vault deny <id>`. It only removes access.
+- Files in `vault-pending/` only list requests for `vault pending`. A
+  `<id>.decision` file approves nothing; it is ignored and deleted.
+- Limits: 5 requests wait at most, each for 60 s. Three denials within 60 s
+  for one program deny its requests without asking for 5 minutes.
+
+Never put `SWEEPLOOM_VAULT_PASSPHRASE` in an agent's environment. An agent
+that has the passphrase can unlock the vault by itself, with no approval.
+
+**What this does not stop.** It closes the documented interfaces (the MCP
+tools and the CLI). It is a policy boundary, not a crypto boundary: Windows
+has no boundary between processes of one user. A program that runs as your
+user can still decrypt the session file with DPAPI, read the app's memory,
+click Approve through UI Automation, or replace the programs in the folder
+where `sweeploom.exe` lives if it can write there. Windows Hello answers a
+yes or no to a process of your user, so it is strong but not a proof.
+
+After approval `vault_token` returns the token in plain text to the agent.
+"Use without seeing" does not cover tokens yet.
+
+The control pipe is Windows only in this version. On macOS and Linux the
+two vault tools cannot be approved.
+
 ## Invariants
 
 The engine-level invariants (independent Safety and Recommendation axes,

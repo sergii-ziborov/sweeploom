@@ -58,6 +58,18 @@ pub fn delete(key: &str) -> Result<(), HelloError> {
     imp::delete(key)
 }
 
+/// `UserConsentVerifier` can prompt on this PC. Blocks, so call it from a worker thread.
+#[must_use]
+pub fn verify_available() -> bool {
+    imp::verify_available()
+}
+
+/// Ask the person to confirm `message` with Windows Hello, owned by `hwnd` (or by this process's
+/// main window). `Ok(true)` when verified; `Unsupported` when Hello cannot prompt here.
+pub fn verify(message: &str, hwnd: Option<isize>) -> Result<bool, HelloError> {
+    imp::verify(message, hwnd)
+}
+
 #[cfg(all(windows, feature = "ui"))]
 mod imp {
     use windows::Security::Credentials::{
@@ -73,7 +85,7 @@ mod imp {
     const KEY_MISSING: HRESULT = HRESULT(0x8009_000D_u32 as i32);
     use super::front;
 
-    fn init_com() {
+    pub(super) fn init_com() {
         // SAFETY: plain COM initialization of the calling thread. A thread that is already
         // initialized (S_FALSE or a different apartment) is fine: the WinRT calls below work in both.
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
@@ -156,6 +168,15 @@ mod imp {
         from_buffer(&signed.Result().map_err(fail)?).map_err(fail)
     }
 
+    pub(super) fn verify_available() -> bool {
+        super::verify::available()
+    }
+
+    pub(super) fn verify(message: &str, hwnd: Option<isize>) -> Result<bool, HelloError> {
+        init_com();
+        super::verify::verify(message, hwnd)
+    }
+
     pub(super) fn delete(key: &str) -> Result<(), HelloError> {
         init_com();
         match KeyCredentialManager::DeleteAsync(&HSTRING::from(key)).and_then(|action| action.get())
@@ -185,10 +206,20 @@ mod imp {
     pub(super) fn delete(_key: &str) -> Result<(), HelloError> {
         Err(HelloError::Unsupported)
     }
+
+    pub(super) fn verify_available() -> bool {
+        false
+    }
+
+    pub(super) fn verify(_message: &str, _hwnd: Option<isize>) -> Result<bool, HelloError> {
+        Err(HelloError::Unsupported)
+    }
 }
 
 #[cfg(all(windows, feature = "ui"))]
 mod front;
+#[cfg(all(windows, feature = "ui"))]
+mod verify;
 
 #[cfg(test)]
 mod tests {
@@ -219,6 +250,8 @@ mod tests {
         assert_eq!(create("k"), Err(HelloError::Unsupported));
         assert_eq!(sign("k", &[0; 32]), Err(HelloError::Unsupported));
         assert_eq!(delete("k"), Err(HelloError::Unsupported));
+        assert!(!verify_available());
+        assert_eq!(verify("m", None), Err(HelloError::Unsupported));
     }
 
     #[cfg(all(windows, feature = "ui"))]

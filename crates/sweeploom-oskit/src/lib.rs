@@ -3,6 +3,7 @@
 //! * [`dpapi`] (default feature): seal and open bytes for the current Windows user.
 //! * [`hello`], [`picker`], [`capture`], [`keys`], [`window`], [`monitor`] (feature `ui`):
 //!   Windows Hello, the folder picker, capture exclusion, Caps Lock, popup placement.
+//! * [`pipe`] (feature `pipe`): a local named pipe for JSON lines and process identity checks.
 //!
 //! Everything has a stub for other platforms that returns `Unsupported`, `None` or `false`.
 
@@ -12,6 +13,8 @@ pub mod hello;
 pub mod keys;
 pub mod monitor;
 pub mod picker;
+#[cfg(feature = "pipe")]
+pub mod pipe;
 pub mod window;
 
 /// A rectangle in physical pixels.

@@ -155,10 +155,20 @@ Tests: `cargo test -p sweeploom silent_asks_never_name_the_product`.
 | `vault_create_passkey` | `name`, `rp_id`, `user_name` strings | **after a person approves** |
 
 `vault_token` and `vault_create_passkey` do not take `confirm`. The call
-blocks until someone runs `sweeploom vault approve <id>` on this machine
-(`vault pending` lists ids). A locked vault returns `locked: true` from
+blocks until a person approves it in the SweepLoom app on this machine
+(Review, then Approve; Windows Hello confirms where it can prompt). The MCP
+server reaches the app over its control pipe and first checks that the pipe
+is served by `sweeploom-gui.exe` from the folder of `sweeploom.exe`, running
+as the same user. If the app is not running, the call fails with
+`SweepLoom GUI not found; open it to approve`. No file approves anything:
+`vault pending` only lists ids. A person can also run
+`sweeploom vault approve <id>` in a real terminal and type the vault
+passphrase, which the app checks; `SWEEPLOOM_VAULT_PASSPHRASE` is ignored
+there and must never be in an agent's environment. Limits and what this
+does not stop: [SAFETY.md](SAFETY.md#vault-approvals).
+A locked vault returns `locked: true` from
 `vault_items` until `sweeploom vault unlock`. The token tool returns that
-one token. The passkey tool returns the public key only and does not
+one token in plain text. The passkey tool returns the public key only and does not
 register it with the site. There is no tool that returns a passkey
 private key. Pinning files and syncing them is a person, in the Vault screen
 or with `vault pin`, `vault sync`, and `vault watch`. There is no MCP tool

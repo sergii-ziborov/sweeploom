@@ -41,7 +41,7 @@ unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> i32 {
     1
 }
 
-fn own_window() -> Option<HWND> {
+pub(super) fn own_window() -> Option<HWND> {
     let mut found: HWND = std::ptr::null_mut();
     // SAFETY: the callback only writes through the pointer, and `found` outlives the call.
     unsafe { EnumWindows(Some(visit), &raw mut found as LPARAM) };

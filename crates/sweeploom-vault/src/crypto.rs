@@ -109,3 +109,13 @@ fn hex_nibble(byte: u8) -> Result<u8> {
         _ => Err(Error::Bad("bad hex".to_owned())),
     }
 }
+
+impl crate::store::Dek {
+    /// The two keys are the same, compared in constant time.
+    #[must_use]
+    pub fn same_key(&self, other: &Self) -> bool {
+        let pairs = self.as_bytes().iter().zip(other.as_bytes());
+        let diff = pairs.fold(0u8, |acc, (a, b)| acc | (a ^ b));
+        std::hint::black_box(diff) == 0
+    }
+}

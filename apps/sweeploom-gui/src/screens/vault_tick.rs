@@ -35,6 +35,7 @@ impl VaultScreen {
         }
         if self.unlocked && visible && !self.fake && self.approvals.due(now) {
             self.approvals.set(self.api.pending(), now);
+            self.approvals.warning = self.api.control_warning();
         }
         if self.unlocked && visible {
             ctx.request_repaint_after(super::approvals::POLL);

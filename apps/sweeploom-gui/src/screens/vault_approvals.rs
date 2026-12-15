@@ -1,7 +1,9 @@
-//! MCP approvals banner (A.8). The row is built from structured fields in fixed widgets: the
-//! operation, the item name and, for a passkey, the relying party, each cut to 40 characters and
-//! stripped of control and bidi characters. The agent's free-text `detail` is never shown. Approve
-//! takes two steps: Review opens a card, and Approve works one second after it opened.
+//! MCP approvals banner (A.8). The requests come from the app's control pipe, never from files.
+//! The row is built from structured fields in fixed widgets: the operation, the item name and, for
+//! a passkey, the relying party, each cut to 40 characters and stripped of control and bidi
+//! characters. The agent's free-text `detail` is never shown. Approve takes two steps: Review opens
+//! a card, and Approve works one second after it opened; then Windows Hello confirms where it can
+//! prompt. Without Hello the card warns that anything running as the user can click the button.
 
 use std::time::{Duration, Instant};
 
@@ -15,7 +17,7 @@ use crate::widgets;
 
 /// How long Review must be open before Approve works.
 const REVIEW_DELAY: Duration = Duration::from_secs(1);
-/// How often `vault-pending/` is read while the screen is visible.
+/// How often the control pipe's requests are read while the screen is visible.
 pub(crate) const POLL: Duration = Duration::from_secs(1);
 
 /// The waiting requests and the Review state.
@@ -25,7 +27,14 @@ pub(crate) struct Approvals {
     last_poll: Option<Instant>,
     pub(super) index: usize,
     review: Option<(String, Instant)>,
+    /// The request whose answer is on a worker (the Hello prompt may be open).
+    deciding: Option<String>,
+    /// Why requests cannot reach the app, shown in the banner.
+    pub(super) warning: Option<String>,
 }
+
+/// Under the card when Windows Hello cannot confirm the click.
+pub(crate) const CLICK_WARNING: &str = "Anything running as you can click this button.";
 
 /// The three fixed fields of a request, safe to draw.
 #[derive(Debug, PartialEq, Eq)]
@@ -52,9 +61,14 @@ pub(crate) fn describe(row: &PendingRow) -> Shown {
 }
 
 impl Approvals {
-    /// A request is waiting.
+    /// A request is waiting, or the banner has a warning about the pipe.
     pub(crate) fn any(&self) -> bool {
-        !self.rows.is_empty()
+        !self.rows.is_empty() || self.warning.is_some()
+    }
+
+    /// The answer to `id` is on its way.
+    pub(crate) fn deciding(&self, id: &str) -> bool {
+        self.deciding.as_deref() == Some(id)
     }
 
     /// Time to read the folder again.
@@ -77,6 +91,11 @@ impl Approvals {
             && !self.rows.iter().any(|row| &row.id == id)
         {
             self.review = None;
+        }
+        if let Some(id) = &self.deciding
+            && !self.rows.iter().any(|row| &row.id == id)
+        {
+            self.deciding = None;
         }
     }
 
@@ -108,6 +127,9 @@ impl Approvals {
 /// The banner row: what is asked, Review or Approve, and Deny.
 pub(super) fn row(app: &mut SweepLoomApp, ui: &mut egui::Ui, rect: egui::Rect) {
     let Some(current) = app.vault.approvals.current().cloned() else {
+        if let Some(text) = app.vault.approvals.warning.clone() {
+            ui.add(egui::Label::new(RichText::new(text).size(13.0).strong()).truncate());
+        }
         return;
     };
     let shown = describe(&current);
@@ -126,25 +148,27 @@ pub(super) fn row(app: &mut SweepLoomApp, ui: &mut egui::Ui, rect: egui::Rect) {
     );
     let now = Instant::now();
     let reviewing = app.vault.approvals.reviewing(&current.id);
+    let idle = !app.vault.approvals.deciding(&current.id);
     if reviewing {
-        let ready = app.vault.approvals.approve_ready(&current.id, now);
+        let ready = idle && app.vault.approvals.approve_ready(&current.id, now);
         if widgets::button(ui, "Approve", ready).clicked() {
-            app.vault.decide(&current.id, true);
+            app.vault.decide(ui.ctx(), &current.id, true);
         }
         ui.ctx().request_repaint_after(Duration::from_millis(250));
-    } else if widgets::button(ui, "Review", true).clicked() {
+    } else if widgets::button(ui, "Review", idle).clicked() {
         app.vault.approvals.open_review(now);
     }
-    if widgets::button(ui, "Deny", true).clicked() {
-        app.vault.decide(&current.id, false);
+    if widgets::button(ui, "Deny", idle).clicked() {
+        app.vault.decide(ui.ctx(), &current.id, false);
     }
     if reviewing {
-        review_card(ui.ctx(), rect, &current);
+        let hello = app.vault.hello.supported == Some(true);
+        review_card(ui.ctx(), rect, &current, hello);
     }
 }
 
 /// The 3-line card under the banner. It floats, so the layout does not move.
-fn review_card(ctx: &egui::Context, banner: egui::Rect, row: &PendingRow) {
+fn review_card(ctx: &egui::Context, banner: egui::Rect, row: &PendingRow, hello: bool) {
     let shown = describe(row);
     let process = row
         .process
@@ -167,17 +191,25 @@ fn review_card(ctx: &egui::Context, banner: egui::Rect, row: &PendingRow) {
                         ui,
                         format!("Requested by an MCP client ({process}). Approve only if you asked for it."),
                     );
+                    if !hello {
+                        widgets::caption(ui, CLICK_WARNING);
+                    }
                 });
         });
 }
 
 impl super::state::VaultScreen {
-    /// Approve or deny a request, then read the folder again.
-    pub(super) fn decide(&mut self, id: &str, approve: bool) {
-        if self.api.decide(id, approve).is_err() {
-            self.toasts.info("That request is gone.", Instant::now());
-        }
+    /// Approve or deny a request on the worker: approve may open the Hello prompt.
+    pub(super) fn decide(&mut self, ctx: &egui::Context, id: &str, approve: bool) {
+        self.approvals.deciding = Some(id.to_owned());
         self.approvals.close_review();
+        let id = id.to_owned();
+        self.run(ctx, super::jobs::Job::Decide { id, approve });
+    }
+
+    /// The answer went out (or failed): read the requests again.
+    pub(super) fn decided(&mut self) {
+        self.approvals.deciding = None;
         self.approvals.set(self.api.pending(), Instant::now());
         self.api.touch();
     }
@@ -237,5 +269,20 @@ mod tests {
         approvals.set(Vec::new(), t0 + POLL);
         assert!(!approvals.reviewing("1") && !approvals.any());
         assert!(approvals.due(t0 + POLL + POLL));
+    }
+
+    #[test]
+    fn a_pipe_warning_shows_and_an_answer_in_flight_clears_when_the_request_goes() {
+        let mut approvals = Approvals {
+            warning: Some("pipe taken".into()),
+            ..Approvals::default()
+        };
+        assert!(approvals.any() && approvals.current().is_none());
+        let t0 = Instant::now();
+        approvals.set(vec![pending("1", "token", "a", None)], t0);
+        approvals.deciding = Some("1".into());
+        assert!(approvals.deciding("1"));
+        approvals.set(Vec::new(), t0 + POLL);
+        assert!(!approvals.deciding("1"));
     }
 }

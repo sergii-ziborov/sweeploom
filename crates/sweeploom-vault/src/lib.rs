@@ -9,6 +9,7 @@
 #![cfg_attr(not(test), warn(missing_docs))]
 
 mod consent;
+mod consent_wire;
 mod crypto;
 mod files;
 mod generate;
@@ -30,7 +31,10 @@ mod store;
 mod strength;
 mod totp;
 
-pub use consent::{Pending, approve, deny, pending, submit, wait};
+pub use consent::{ConsentChannel, Pending, clean_pending, pending, submit, wait};
+pub use consent_wire::{
+    ControlOutcome, ControlRequest, GUI_MISSING, WIRE_VERSION, decode_ok, encode_ok,
+};
 pub use crypto::KdfParams;
 pub use generate::{GenSpec, WordSpec, generate, passphrase};
 pub use hello_slot::{HelloView, bind_hello, hello_slot, unbind_hello, unlock_hello};

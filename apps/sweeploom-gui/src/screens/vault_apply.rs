@@ -130,6 +130,7 @@ impl VaultScreen {
                 self.recover = Default::default();
                 self.reload();
             }
+            Done::Decided => self.decided(),
             _ => {}
         }
     }

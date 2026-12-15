@@ -55,17 +55,29 @@ fn passkey_public_view_can_sign() {
 
 #[test]
 fn approval_gates_the_wait() {
+    struct Approve;
+    impl consent::ConsentChannel for Approve {
+        fn ask(&self, _: &consent::Pending, _: Duration) -> crate::Result<()> {
+            Ok(())
+        }
+    }
     let root = scratch();
     let dir = root.join("pending");
-    let id = consent::submit(&dir, "token", "openai", "reveal openai").unwrap();
-    let watch = dir.clone();
-    let copy = id.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(40));
-        consent::approve(&watch, &copy).unwrap();
-    });
-    consent::wait(&dir, &id, Duration::from_secs(2)).unwrap();
+    let request = consent::submit(&dir, "token", "openai", "reveal openai").unwrap();
+    consent::wait(&dir, &request, &Approve, Duration::from_secs(2)).unwrap();
     assert!(consent::pending(&dir).unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn same_key_tells_one_vault_from_another() {
+    let root = scratch();
+    let (one, two) = (root.join("one"), root.join("two"));
+    create_with(&one, "test-pass-ok", KdfParams::FAST).unwrap();
+    create_with(&two, "test-pass-ok", KdfParams::FAST).unwrap();
+    let first = unlock(&one, "test-pass-ok").unwrap();
+    assert!(first.same_key(&unlock(&one, "test-pass-ok").unwrap()));
+    assert!(!first.same_key(&unlock(&two, "test-pass-ok").unwrap()));
     let _ = std::fs::remove_dir_all(root);
 }
 

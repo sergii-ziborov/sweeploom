@@ -39,6 +39,10 @@ impl VaultScreen {
             ("import", _) => self.import.failed(fail.text),
             ("passphrase", _) => self.error = Some(fail.text),
             ("restore", _) => self.recover.error = Some(fail.text),
+            ("decide", _) => {
+                self.decided();
+                self.toasts.info(fail.text, now);
+            }
             (_, FailKind::Changed) => {
                 self.banners.changed = true;
                 self.refresh(ctx);

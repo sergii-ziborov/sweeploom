@@ -49,6 +49,7 @@ mod cmd_osv;
 mod cmd_projects;
 mod cmd_sessions;
 mod cmd_vault;
+mod control;
 #[cfg(feature = "mcp")]
 mod mcp;
 #[cfg(feature = "mcp")]
