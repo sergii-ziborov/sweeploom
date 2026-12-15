@@ -151,6 +151,25 @@ pub(crate) struct Candidate {
     pub modified_ms: i64,
 }
 
+/// Whether a request can be approved here: it is checked against this app's unlocked vault.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Binding {
+    /// Bound to the unlocked vault: it may be approved.
+    #[default]
+    Bound,
+    /// No unlocked vault, so nothing can check it: unlock first.
+    Locked,
+    /// A vault is unlocked and the request is bound to another one.
+    Foreign,
+}
+
+impl Binding {
+    /// The request may be approved here.
+    pub(crate) fn approvable(self) -> bool {
+        self == Self::Bound
+    }
+}
+
 /// One MCP request waiting for a person. Built from structured fields only.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct PendingRow {
@@ -166,9 +185,8 @@ pub(crate) struct PendingRow {
     pub user_name: Option<String>,
     /// The process that asked, when the record says.
     pub process: Option<String>,
-    /// The request is bound to another vault than this app's unlocked one: it cannot be
-    /// approved here.
-    pub foreign: bool,
+    /// Whether this app's unlocked vault is the one the request is bound to.
+    pub binding: Binding,
 }
 
 #[cfg(test)]

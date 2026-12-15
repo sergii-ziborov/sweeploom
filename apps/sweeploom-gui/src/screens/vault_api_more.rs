@@ -4,6 +4,7 @@
 use sweeploom_vault::{Dek, Error, Layout};
 
 use super::{Fail, HelloApi, PendingRow, RealApi, Res};
+use crate::screens::vault::api::Binding;
 
 impl RealApi {
     /// 16 hex characters that name this PC. Lives in `%LOCALAPPDATA%`, never roams.
@@ -61,11 +62,16 @@ pub(super) fn pending_rows(session: Option<&Dek>) -> Vec<PendingRow> {
 
 /// A pipe request as a row: fixed fields only. The site is the request's own `rp_id` field, and
 /// only when it is a host name; the free-text `detail` is never read. Without an unlocked vault
-/// the request counts as foreign: nothing here can check it.
+/// the request is `Locked`: nothing here can check it yet. With one, a request bound to another
+/// vault is `Foreign`.
 pub(super) fn row_of(request: crate::keyd::Request, session: Option<&Dek>) -> PendingRow {
     let passkey = request.op == "passkey";
     PendingRow {
-        foreign: !session.is_some_and(|dek| request.bound_to(dek)),
+        binding: match session {
+            None => Binding::Locked,
+            Some(dek) if request.bound_to(dek) => Binding::Bound,
+            Some(_) => Binding::Foreign,
+        },
         rp_id: request
             .rp_id
             .filter(|rp| passkey && sweeploom_vault::valid_host(rp)),

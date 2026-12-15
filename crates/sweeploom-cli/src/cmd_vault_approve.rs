@@ -10,7 +10,7 @@
 
 use std::io::{BufRead, IsTerminal, Write};
 
-use sweeploom_vault::{ControlRow, Error, Layout, Result, shown_text};
+use sweeploom_vault::{ControlRow, Error, Layout, MAX_HOST, Result, shown_host, shown_text};
 use zeroize::Zeroizing;
 
 use crate::control;
@@ -126,7 +126,7 @@ pub(super) fn line(row: &ControlRow) -> String {
     let site = row
         .rp_id
         .as_deref()
-        .map_or("-".to_owned(), |rp| shown_text(rp, 64));
+        .map_or("-".to_owned(), |rp| shown_host(rp, MAX_HOST));
     let process = row
         .process
         .as_deref()
@@ -147,7 +147,7 @@ pub(super) fn card(row: &ControlRow) -> String {
         "passkey" => {
             let mut text = format!("create the passkey \"{name}\"");
             if let Some(rp) = &row.rp_id {
-                text.push_str(&format!(" for {}", shown_text(rp, 64)));
+                text.push_str(&format!(" for {}", shown_host(rp, MAX_HOST)));
             }
             if let Some(user) = &row.user_name {
                 text.push_str(&format!(" as {}", shown_text(user, 64)));

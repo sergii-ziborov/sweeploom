@@ -51,6 +51,8 @@ pipe = [
     "windows-sys/Win32_System_IO",
     "windows-sys/Win32_System_Pipes",
     "windows-sys/Win32_System_Threading",
+    "windows-sys/Win32_System_Com",
+    "windows-sys/Win32_UI_Shell",
 ]
 
 [dependencies]

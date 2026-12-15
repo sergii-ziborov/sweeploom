@@ -21,6 +21,9 @@ pub enum Error {
 /// Result alias.
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// The folder name SweepLoom uses under the user's config and data directories.
+pub const APP_DIR: &str = "sweeploom";
+
 /// Well-known user and system locations. Discovery only — never delete from here
 /// without going through `sweeploom-exec`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,11 +50,11 @@ impl UserLocations {
         let strategy = etcetera::choose_base_strategy().ok();
         let app_config = strategy.as_ref().map_or_else(
             || home.join(".sweeploom"),
-            |item| item.config_dir().join("sweeploom"),
+            |item| item.config_dir().join(APP_DIR),
         );
         let app_data = strategy.as_ref().map_or_else(
             || home.join(".sweeploom"),
-            |item| item.data_dir().join("sweeploom"),
+            |item| item.data_dir().join(APP_DIR),
         );
         let cache = strategy.as_ref().map(BaseStrategy::cache_dir);
         Self {

@@ -8,8 +8,9 @@
 //! binding must match the vault that passphrase opened; a deny needs nothing. `show` and `list`
 //! read the hub's rows, cleaned, and change nothing.
 //!
-//! A release build started with `SWEEPLOOM_APP_DATA` (another data folder, another vault) does not
-//! serve the pipe at all: it shows [`ISOLATED`] and answers nothing.
+//! A release build whose data folder is not the Windows known folder (Roaming `AppData`) plus the
+//! app folder, however it was moved (`SWEEPLOOM_APP_DATA`, `APPDATA`, `USERPROFILE`: another vault)
+//! does not serve the pipe at all: it shows [`ISOLATED`] and answers nothing.
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use std::path::Path;
@@ -58,13 +59,28 @@ impl PassCheck for VaultPass {
     }
 }
 
-/// The banner when a release build runs on another data folder.
-pub(crate) const ISOLATED: &str = "SweepLoom runs on another data folder (SWEEPLOOM_APP_DATA), \
-     so it takes no MCP approvals. Start it without that variable to approve requests.";
+/// The banner when a release build runs on a data folder that is not the profile's own.
+pub(crate) const ISOLATED: &str = "SweepLoom runs on another data folder (set by \
+     SWEEPLOOM_APP_DATA, APPDATA or USERPROFILE), so it takes no MCP approvals. Start it \
+     without those variables to approve requests.";
 
-/// The pipe may be served: on the person's own data folder, or in a debug build (tests, tours).
-pub(crate) fn may_serve(isolated: bool, debug: bool) -> bool {
-    !isolated || debug
+/// The pipe may be served: in a debug build (tests, tours), or when the data folder is the one
+/// Windows gives this user (`known`: the Roaming `AppData` known folder, read from the shell and
+/// not from the environment) plus the app's folder. A release build with any environment
+/// variable that moves the data folder (`SWEEPLOOM_APP_DATA`, `APPDATA`, `USERPROFILE`) lands
+/// elsewhere and serves nothing. No known folder: nothing is served.
+pub(crate) fn may_serve(root: &Path, known: Option<&Path>, debug: bool) -> bool {
+    debug || known.is_some_and(|known| same_folder(root, &known.join(sweeploom_platform::APP_DIR)))
+}
+
+/// The same folder by name: separators and trailing ones ignored, case ignored (Windows).
+fn same_folder(a: &Path, b: &Path) -> bool {
+    fn parts(path: &Path) -> Vec<String> {
+        path.components()
+            .map(|part| part.as_os_str().to_string_lossy().to_lowercase())
+            .collect()
+    }
+    parts(a) == parts(b)
 }
 
 /// The hub's rows as `show` and `list` send them: the name cleaned and cut like the card, the

@@ -29,13 +29,18 @@ pub(crate) fn hub() -> &'static Hub {
 }
 
 /// Start the pipe server once, from `main`. Old decision files go first. When the pipe cannot
-/// start, the Vault screen shows why. A release build on another data folder
-/// (`SWEEPLOOM_APP_DATA`) never serves it: it would answer for a vault that is not the person's.
+/// start, the Vault screen shows why. A release build whose data folder is not the Windows known
+/// folder (Roaming `AppData`, env vars ignored) plus the app folder never serves it: it would
+/// answer for a vault that is not the person's.
 pub(crate) fn start() {
-    let pending = sweeploom_vault::Layout::current().pending_dir();
-    let _ = sweeploom_vault::clean_pending(&pending, STALE);
-    let isolated = std::env::var_os("SWEEPLOOM_APP_DATA").is_some();
-    if !control::may_serve(isolated, cfg!(debug_assertions)) {
+    let layout = sweeploom_vault::Layout::current();
+    let _ = sweeploom_vault::clean_pending(&layout.pending_dir(), STALE);
+    let root = layout.root;
+    if !cfg!(windows) {
+        return;
+    }
+    let known = sweeploom_oskit::known_folder::roaming_app_data();
+    if !control::may_serve(&root, known.as_deref(), cfg!(debug_assertions)) {
         eprintln!("sweeploom keyd: {}", control::ISOLATED);
         hub().set_warning(control::ISOLATED);
         return;

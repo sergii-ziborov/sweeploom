@@ -21,7 +21,7 @@ mod real;
 mod types;
 
 pub(crate) use real::RealApi;
-pub(crate) use types::{Candidate, Fail, FailKind, PendingRow, Probe, Res, SessionState};
+pub(crate) use types::{Binding, Candidate, Fail, FailKind, PendingRow, Probe, Res, SessionState};
 
 /// Windows Hello, behind a trait so no test opens the prompt (I.2).
 pub(crate) trait HelloApi: Send + Sync {

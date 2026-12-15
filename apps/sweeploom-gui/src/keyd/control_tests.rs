@@ -209,12 +209,44 @@ fn show_and_list_answer_the_hubs_cleaned_rows_and_change_nothing() {
     assert!(waiter.join().unwrap().unwrap().contains("denied"));
 }
 
+#[cfg(windows)]
 #[test]
-fn a_release_build_on_another_data_folder_serves_nothing() {
-    assert!(may_serve(false, false));
-    assert!(!may_serve(true, false), "release + SWEEPLOOM_APP_DATA");
-    assert!(may_serve(true, true), "debug builds: tests and tours");
-    assert!(ISOLATED.contains("SWEEPLOOM_APP_DATA"));
+fn a_release_build_serves_only_the_known_folder_plus_the_app_folder() {
+    let known = Path::new("C:\\Users\\Ann\\AppData\\Roaming");
+    let own = known.join("sweeploom");
+    assert!(
+        may_serve(&own, Some(known), false),
+        "the profile's own folder"
+    );
+    assert!(
+        may_serve(
+            Path::new("c:\\users\\ann\\appdata\\roaming\\SweepLoom\\"),
+            Some(known),
+            false
+        ),
+        "case and a trailing separator do not matter"
+    );
+    // APPDATA / USERPROFILE / SWEEPLOOM_APP_DATA moved the folder: the shell says otherwise.
+    for moved in [
+        "C:\\Temp\\evil\\sweeploom",
+        "C:\\Users\\Ann\\AppData\\Roaming",
+        "C:\\Users\\Ann\\AppData\\Roaming\\sweeploom\\inner",
+        "C:\\Users\\Ann\\AppData\\Roaming\\sweeploom-x",
+    ] {
+        assert!(!may_serve(Path::new(moved), Some(known), false), "{moved}");
+    }
+    assert!(
+        !may_serve(&own, None, false),
+        "no known folder: nothing is served"
+    );
+    assert!(
+        may_serve(Path::new("C:\\Temp\\x"), Some(known), true),
+        "debug: tests, tours"
+    );
+    assert!(may_serve(Path::new("C:\\Temp\\x"), None, true));
+    for name in ["SWEEPLOOM_APP_DATA", "APPDATA", "USERPROFILE"] {
+        assert!(ISOLATED.contains(name), "{name}");
+    }
 }
 
 #[cfg(windows)]

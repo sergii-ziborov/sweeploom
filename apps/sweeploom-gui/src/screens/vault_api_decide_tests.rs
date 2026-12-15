@@ -11,6 +11,7 @@ use sweeploom_vault::{ControlOutcome, Dek, KdfParams, Layout, Pending, PlainSeal
 
 use super::*;
 use crate::keyd::{Request, hub};
+use crate::screens::vault::api::Binding;
 use crate::screens::vault::approvals::FOREIGN;
 
 struct Stub {
@@ -113,7 +114,7 @@ fn approve_asks_hello_then_answers_the_pipe() {
         .into_iter()
         .find(|row| row.id == "d0a1")
         .unwrap();
-    assert!(!row.foreign);
+    assert_eq!(row.binding, Binding::Bound);
     api.decide("d0a1", true).unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(
@@ -170,7 +171,11 @@ fn a_click_cannot_approve_a_request_of_another_vault() {
         .into_iter()
         .find(|row| row.id == "d0d1")
         .unwrap();
-    assert!(row.foreign, "the card says so before anyone clicks");
+    assert_eq!(
+        row.binding,
+        Binding::Foreign,
+        "the card says so before anyone clicks"
+    );
     let error = api.decide("d0d1", true).unwrap_err();
     assert!(error.text.contains(FOREIGN), "{}", error.text);
     assert_eq!(calls.load(Ordering::SeqCst), 0, "no Hello prompt for it");
@@ -186,7 +191,7 @@ fn a_locked_app_approves_nothing() {
     assert!(
         api.pending()
             .into_iter()
-            .any(|row| row.id == "d0e1" && row.foreign)
+            .any(|row| row.id == "d0e1" && row.binding == Binding::Locked)
     );
     let error = api.decide("d0e1", true).unwrap_err();
     assert!(error.text.contains("Unlock"), "{}", error.text);

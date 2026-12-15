@@ -78,12 +78,17 @@ pub(crate) fn valid_binding(binding: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-/// A relying party as a passkey request may name it: a host name such as `chatgpt.com`. Anything
-/// else is free text from the client and is never shown as a site.
+/// The longest relying party a request may name. Short enough to show in full on a card, so the
+/// registrable domain at the right end is never hidden behind a long run of subdomains.
+pub const MAX_HOST: usize = 64;
+
+/// A relying party as a passkey request may name it: a host name such as `chatgpt.com`, at most
+/// [`MAX_HOST`] characters. Anything else is free text from the client and is never shown as a
+/// site.
 #[must_use]
 pub fn valid_host(rp: &str) -> bool {
     !rp.is_empty()
-        && rp.len() <= 253
+        && rp.len() <= MAX_HOST
         && !rp.starts_with(['.', '-'])
         && !rp.ends_with(['.', '-'])
         && !rp.contains("..")
@@ -113,6 +118,20 @@ pub fn shown_text(text: &str, max: usize) -> String {
         let cut: String = clean.chars().take(max.saturating_sub(1)).collect();
         format!("{cut}\u{2026}")
     }
+}
+
+/// A host for the screen: control and bidi characters removed, shown in full up to `max`
+/// characters. When it must be cut, the cut comes off the left with a leading ellipsis, so the
+/// registrable domain at the right end stays visible. A host is never cut from the right.
+#[must_use]
+pub fn shown_host(host: &str, max: usize) -> String {
+    let clean: Vec<char> = host.chars().filter(|ch| !hidden(*ch)).collect();
+    if clean.len() <= max {
+        return clean.into_iter().collect();
+    }
+    let keep = max.saturating_sub(1);
+    let tail: String = clean[clean.len() - keep..].iter().collect();
+    format!("\u{2026}{tail}")
 }
 
 #[cfg(test)]
@@ -192,5 +211,37 @@ mod tests {
         assert!(has_control("a\nb") && has_control("a\u{202e}b") && !has_control("a b"));
         assert_eq!(shown_text("a\u{202e}b\u{7}c", 40), "abc");
         assert_eq!(shown_text(&"x".repeat(80), 40).chars().count(), 40);
+    }
+
+    #[test]
+    fn a_host_is_capped_at_64_characters() {
+        let at_cap = format!("{}.com", "a".repeat(MAX_HOST - 4));
+        assert_eq!(at_cap.len(), MAX_HOST);
+        assert!(valid_host(&at_cap));
+        assert!(!valid_host(&format!("a{at_cap}")), "65 characters");
+        let lure = "accounts.google.com.signin-verify-0123456789.account-security.evil.example";
+        assert!(lure.len() > MAX_HOST);
+        assert!(!valid_host(lure), "the MCP and the wire refuse it");
+        assert!(
+            !valid_host(&format!("{}.com", "a.".repeat(100))),
+            "253 was the old cap"
+        );
+    }
+
+    #[test]
+    fn a_host_is_shown_in_full_or_cut_from_the_left() {
+        let lure = "accounts.google.com.signin-verify-0123456789.account-security.evil.example";
+        assert_eq!(shown_host("chatgpt.com", 64), "chatgpt.com");
+        assert_eq!(shown_host(lure, lure.len()), lure, "shown in full");
+        let cut = shown_host(lure, 40);
+        assert_eq!(cut.chars().count(), 40);
+        assert!(cut.starts_with('\u{2026}'), "{cut}");
+        assert!(
+            cut.ends_with("evil.example"),
+            "the registrable domain stays: {cut}"
+        );
+        assert!(!cut.contains("accounts.google.com"), "{cut}");
+        assert_eq!(shown_host("a\u{202e}b.com", 64), "ab.com");
+        assert_eq!(shown_host("abc.example", 1), "\u{2026}");
     }
 }

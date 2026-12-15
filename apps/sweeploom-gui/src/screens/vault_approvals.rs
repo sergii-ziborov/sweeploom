@@ -1,19 +1,22 @@
 //! MCP approvals banner (A.8). The requests come from the app's control pipe, never from files.
 //! The row is built from structured fields in fixed widgets: the operation, the item name and, for
-//! a passkey, the relying party, each cut to 40 characters and stripped of control and bidi
+//! a passkey, the relying party (a host, never cut from the right), each cut to 40 characters and stripped of control and bidi
 //! characters. The agent's free-text `detail` is never shown. Approve takes two steps: Review opens
 //! a card, and Approve works one second after it opened; then Windows Hello confirms where it can
 //! prompt. The card's note comes from the same Hello verifier check the approval makes: without
 //! Hello it warns that anything running as the user can click the button; with a busy Hello it
-//! says the approval will be refused until Hello answers. A request bound to another vault than
-//! the unlocked one says so, and Approve stays off.
+//! says the approval will be refused until Hello answers. Without an unlocked vault the card says
+//! to unlock it; a request bound to another vault than the unlocked one says so. Approve stays
+//! off in both. The relying party is shown in full (a request names at most 64 characters); a
+//! longer one would be cut from the left, never from the right.
 
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align2, RichText, vec2};
 use sweeploom_oskit::hello::Verifier;
+use sweeploom_vault::{MAX_HOST, shown_host};
 
-use super::api::PendingRow;
+use super::api::{Binding, PendingRow};
 use super::parts::plain;
 use crate::app::SweepLoomApp;
 use crate::theme;
@@ -39,8 +42,10 @@ pub(crate) struct Approvals {
 
 /// Under the card when there is no Windows Hello to confirm the click.
 pub(crate) const CLICK_WARNING: &str = "Anything running as you can click this button.";
-/// Under the card when the request is bound to another vault than the unlocked one.
+/// Under the card when a vault is unlocked and the request is bound to another one.
 pub(crate) const FOREIGN: &str = "This request came from another vault.";
+/// Under the card when no vault is unlocked, so the request cannot be checked yet.
+pub(crate) const LOCKED: &str = "Unlock the vault to approve.";
 /// Under the card when Windows Hello is there but not answering.
 pub(crate) const HELLO_BUSY: &str =
     "Windows Hello is not answering. Approve asks it again and refuses until it confirms.";
@@ -53,6 +58,16 @@ pub(crate) fn confirm_note(verifier: Option<Verifier>) -> Option<&'static str> {
         Some(Verifier::Ready) => None,
         Some(Verifier::Unusable) => Some(HELLO_BUSY),
         Some(Verifier::Absent) | None => Some(CLICK_WARNING),
+    }
+}
+
+/// The note under the card: the vault state first, then what confirms the click.
+#[must_use]
+pub(crate) fn card_note(binding: Binding, verifier: Option<Verifier>) -> Option<&'static str> {
+    match binding {
+        Binding::Locked => Some(LOCKED),
+        Binding::Foreign => Some(FOREIGN),
+        Binding::Bound => confirm_note(verifier),
     }
 }
 
@@ -77,19 +92,20 @@ pub(crate) fn describe(row: &PendingRow) -> Shown {
     Shown {
         op,
         name: plain(&row.name, 40),
-        site: row.rp_id.as_deref().map(|site| plain(site, 40)),
+        site: row.rp_id.as_deref().map(|site| shown_host(site, MAX_HOST)),
         account: row.user_name.as_deref().map(|user| plain(user, 40)),
     }
 }
 
-/// The banner text: the item in quotes, so a name cannot pass for the site.
+/// The banner text: the site before the item in quotes, so a name cannot pass for the site and a
+/// banner that has to clip loses the end of the name, never the end of the host.
 #[must_use]
 pub(crate) fn banner_line(row: &PendingRow, waiting: usize) -> String {
     let shown = describe(row);
-    let mut line = format!("{}: \"{}\"", shown.op, shown.name);
-    if let Some(site) = &shown.site {
-        line.push_str(&format!(" for {site}"));
-    }
+    let mut line = match &shown.site {
+        Some(site) => format!("{} for {site}: \"{}\"", shown.op, shown.name),
+        None => format!("{}: \"{}\"", shown.op, shown.name),
+    };
     if waiting > 1 {
         line.push_str(&format!("  ({waiting} waiting)"));
     }
@@ -178,7 +194,9 @@ pub(super) fn row(app: &mut SweepLoomApp, ui: &mut egui::Ui, rect: egui::Rect) {
     let reviewing = app.vault.approvals.reviewing(&current.id);
     let idle = !app.vault.approvals.deciding(&current.id);
     if reviewing {
-        let ready = idle && !current.foreign && app.vault.approvals.approve_ready(&current.id, now);
+        let ready = idle
+            && current.binding.approvable()
+            && app.vault.approvals.approve_ready(&current.id, now);
         if widgets::button(ui, "Approve", ready).clicked() {
             app.vault.decide(ui.ctx(), &current.id, true);
         }
@@ -190,11 +208,7 @@ pub(super) fn row(app: &mut SweepLoomApp, ui: &mut egui::Ui, rect: egui::Rect) {
         app.vault.decide(ui.ctx(), &current.id, false);
     }
     if reviewing {
-        let note = if current.foreign {
-            Some(FOREIGN)
-        } else {
-            confirm_note(app.vault.hello.verifier)
-        };
+        let note = card_note(current.binding, app.vault.hello.verifier);
         review_card(ui.ctx(), rect, &current, note);
     }
 }

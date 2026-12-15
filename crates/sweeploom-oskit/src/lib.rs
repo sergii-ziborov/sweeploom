@@ -4,6 +4,8 @@
 //! * [`hello`], [`picker`], [`capture`], [`keys`], [`window`], [`monitor`] (feature `ui`):
 //!   Windows Hello, the folder picker, capture exclusion, Caps Lock, popup placement.
 //! * [`pipe`] (feature `pipe`): a local named pipe for JSON lines and process identity checks.
+//! * [`known_folder`] (feature `pipe`): the Roaming `AppData` folder from the shell, not the
+//!   environment.
 //!
 //! Everything has a stub for other platforms that returns `Unsupported`, `None` or `false`.
 
@@ -11,6 +13,8 @@ pub mod capture;
 pub mod dpapi;
 pub mod hello;
 pub mod keys;
+#[cfg(feature = "pipe")]
+pub mod known_folder;
 pub mod monitor;
 pub mod picker;
 #[cfg(feature = "pipe")]

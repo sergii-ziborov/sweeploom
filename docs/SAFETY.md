@@ -100,9 +100,12 @@ app is the only place that decision is made.
   vault is still unlocked with the same key and folder, else it releases
   nothing. An app started on another data folder, or a session file swapped
   during the wait, cannot approve or change where the secret comes from.
-- A release build of the app started with `SWEEPLOOM_APP_DATA` (another data
-  folder) does not serve the pipe at all: it shows a banner and answers
-  nothing. Debug builds (tests, tours) still serve it.
+- A release build of the app serves the pipe only when its data folder is the
+  Roaming `AppData` known folder that Windows gives this user (asked from the
+  shell with `SHGetKnownFolderPath`, environment ignored) plus `sweeploom`.
+  Any other data folder, however it was moved (`SWEEPLOOM_APP_DATA`, `APPDATA`,
+  `USERPROFILE`), gets a banner and no answers. Debug builds (tests, tours)
+  still serve it.
 - In the app: **Review**, wait one second, **Approve**. A request bound to
   another vault than the unlocked one says "This request came from another
   vault", Approve stays off, and approving it anyway denies it. Approve then

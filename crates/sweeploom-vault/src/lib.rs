@@ -38,7 +38,7 @@ pub use consent::{ConsentChannel, Pending, clean_pending, pending, record, submi
 pub use consent_answer::{
     ControlOutcome, ControlRow, decode_ok, decode_rows, encode_ok, encode_rows,
 };
-pub use consent_check::{has_control, shown_text, valid_host};
+pub use consent_check::{MAX_HOST, has_control, shown_host, shown_text, valid_host};
 pub use consent_wire::{ControlRequest, GUI_MISSING, WIRE_VERSION};
 pub use crypto::KdfParams;
 pub use drive_copy::{drive_copy, has_hello};
