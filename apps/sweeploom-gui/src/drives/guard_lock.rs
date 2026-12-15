@@ -27,6 +27,7 @@ impl Guard {
         }
         self.push(Out::Vault(VaultSignal::VolumeRemoved(guid.to_owned())));
         self.vols.remove(guid);
+        self.declined.retain(|(_, volume)| volume != guid);
         if let Some(index) = self
             .states
             .iter()

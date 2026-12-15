@@ -76,6 +76,7 @@ fn row(id: &str, name: &str, letter: Option<char>, state: RowState, armed: bool)
         state,
         armed,
         attention: false,
+        ask: None,
     }
 }
 

@@ -52,7 +52,8 @@ mod tests_yank;
 
 pub use archive::prune_archive;
 pub use config::{
-    DriveConfig, DriveKey, DriveMarker, DriveSyncConfig, LIMITS, Limits, LocalConfig, VERSION,
+    DriveConfig, DriveKey, DriveMarker, DriveSyncConfig, LIMITS, Limits, LocalConfig,
+    SERIAL_HISTORY, VERSION, adopt_serial,
 };
 pub use config_check::{
     Field, Problem, check_config, check_drive, check_id, check_rel_dir, default_target,

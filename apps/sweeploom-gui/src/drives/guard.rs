@@ -61,6 +61,8 @@ pub(crate) enum Out {
     Run(RunRequest),
     /// The event, for subscribers (Disks).
     Event(DeviceEvent),
+    /// A person said "use it" for a copy of a drive: the GUI stores this serial number.
+    Adopt(DriveId, u32),
     /// Rows changed: repaint.
     Changed,
 }
@@ -100,6 +102,8 @@ pub(crate) struct Guard {
     pub(super) running: Option<DriveId>,
     pub(super) busy: HashSet<String>,
     pub(super) confirmed: HashSet<String>,
+    /// (drive id, volume) pairs answered "Not this drive" since the volume arrived.
+    pub(super) declined: HashSet<(String, String)>,
     /// Volumes present when SweepLoom started: armed at once, auto-start after the grace.
     pub(super) initial: HashSet<String>,
     pub(super) started: Instant,
@@ -142,6 +146,7 @@ impl Guard {
             running: None,
             busy: HashSet::new(),
             confirmed: HashSet::new(),
+            declined: HashSet::new(),
             initial: HashSet::new(),
             started: now,
             armed_set: Vec::new(),

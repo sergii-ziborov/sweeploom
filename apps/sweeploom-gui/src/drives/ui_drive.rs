@@ -6,7 +6,7 @@ use sweeploom_drivesync::DriveConfig;
 
 use super::ui_parts::{folders_header, last_text, now_ms, toggles};
 use super::ui_tab::{Act, View};
-use super::{DriveId, DriveRow, RowState, ui_jobs};
+use super::{Ask, DriveId, DriveRow, RowState, ui_jobs};
 use crate::format::format_bytes;
 use crate::theme;
 use crate::widgets;
@@ -186,8 +186,15 @@ fn buttons(
                 && row.state != RowState::Locked
                 && row.state != RowState::Settling;
             let has_jobs = drive.jobs.iter().any(|job| job.enabled);
-            if ready && !row.sure && widgets::button(ui, "Use this drive", true).clicked() {
-                acts.push(Act::Confirm(row.id.clone()));
+            if ready && !row.sure {
+                let copy = row.ask == Some(Ask::SerialChanged);
+                let yes = if copy { "Use it" } else { "Use this drive" };
+                if widgets::button(ui, yes, true).clicked() {
+                    acts.push(Act::Confirm(row.id.clone()));
+                }
+                if copy && widgets::button(ui, "Not this drive", true).clicked() {
+                    acts.push(Act::Decline(row.id.clone()));
+                }
             }
             let ready = ready && row.sure;
             if widgets::button(ui, "Sync now", ready && has_jobs).clicked() {

@@ -57,6 +57,7 @@ fn drive(jobs: Vec<Job>) -> DriveConfig {
             fs: "exFAT".into(),
             size: 1,
             serial_only: false,
+            serial_history: Vec::new(),
         },
         root_dir: "SweepLoom Sync".into(),
         auto_start: true,
@@ -257,4 +258,30 @@ fn limits_ids_and_the_vault_job_are_enforced() {
     ] {
         assert!(fields.contains(&want), "{want:?} in {fields:?}");
     }
+}
+
+#[test]
+fn adopting_a_serial_keeps_four_old_ones_and_old_files_still_load() {
+    let mut key = drive(Vec::new()).key;
+    for next in 2..=7 {
+        key.adopt_serial(next);
+    }
+    assert_eq!(
+        (key.serial, key.serial_history.clone()),
+        (7, vec![6, 5, 4, 3])
+    );
+    key.adopt_serial(5);
+    assert_eq!(
+        (key.serial, key.serial_history.clone()),
+        (5, vec![7, 6, 4, 3])
+    );
+    key.adopt_serial(5);
+    assert_eq!(key.serial_history, vec![7, 6, 4, 3]);
+    let config = parse_config(SAMPLE).unwrap();
+    assert!(config.drives[0].key.serial_history.is_empty());
+    let text = serde_json::to_string(&config).unwrap();
+    assert!(
+        !text.contains("serial_history"),
+        "an empty list is not written"
+    );
 }

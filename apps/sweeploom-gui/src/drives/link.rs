@@ -41,6 +41,7 @@ struct Pulled {
     rows: Vec<DriveRow>,
     guids: Vec<(String, String)>,
     runs: Vec<super::state::RunRequest>,
+    adopted: Vec<(DriveId, u32)>,
     vault: Vec<VaultSignal>,
     notices: Vec<String>,
     log: Vec<String>,
@@ -71,6 +72,13 @@ impl Link {
     pub(super) fn confirm(&self, id: DriveId) {
         if let Some(hub) = &self.hub {
             hub.confirm(id);
+        }
+    }
+
+    /// "Not this drive" answered: the guard forgets the volume until it is plugged in again.
+    pub(super) fn decline(&self, id: DriveId) {
+        if let Some(hub) = &self.hub {
+            hub.decline(id);
         }
     }
 
@@ -167,6 +175,7 @@ fn pull(drives: &Drives) -> Option<Pulled> {
         rows,
         guids,
         runs: hub.take_runs(),
+        adopted: hub.take_adopted(),
         vault: hub.take_vault_events(),
         notices: hub.take_notices(),
         log: hub.take_log(),
@@ -211,6 +220,9 @@ fn apply(drives: &mut Drives, pulled: Pulled) {
     drives.set_windows_locked(pulled.locked);
     for (id, path) in pulled.guids {
         drives.set_guid(&DriveId(id), &path);
+    }
+    for (id, serial) in pulled.adopted {
+        super::rows::adopt_serial(drives, &id, serial);
     }
     for signal in pulled.vault {
         drives.push_vault_signal(signal);

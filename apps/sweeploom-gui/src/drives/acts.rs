@@ -226,6 +226,7 @@ fn drive_act(d: &mut Drives, act: Act) {
         Act::Sync(id) => d.sync_now(Some(&id)),
         Act::Stop(id) => d.stop(&id),
         Act::Confirm(id) => d.link.confirm(id),
+        Act::Decline(id) => d.link.decline(id),
         Act::AddFolder(id) => open_editor(d, &id.0, None),
         Act::EditJob(id, job) => open_editor(d, &id.0, Some(&job)),
         Act::PreviewJob(id, job) => open_preview(d, &id.0, &job),

@@ -5,7 +5,7 @@ use eframe::egui::{self, Align, Layout, RichText, Sense, vec2};
 use super::config_rules;
 use super::ui_parts::review_text;
 use super::ui_tab::{Act, View};
-use super::{DriveId, DriveRow, RowState};
+use super::{Ask, DriveId, DriveRow, RowState};
 use crate::os_words;
 use crate::theme::{self, Tone};
 use crate::widgets;
@@ -64,6 +64,10 @@ pub(super) fn slot(view: &View, row: &DriveRow) -> Option<Slot> {
             Tone::Caution,
             Some((label, SlotAct::Explorer)),
         ));
+    }
+    if row.present && row.ask == Some(Ask::SerialChanged) {
+        let text = super::guard_config::copy_prompt(&row.name);
+        return Some(slot_of(&text, Tone::Caution, None));
     }
     if row.state == RowState::Failed || note.failed.is_some() {
         let why = note.failed.as_deref().unwrap_or("it did not finish");
@@ -154,7 +158,13 @@ pub(super) fn slot_row(ui: &mut egui::Ui, slot: &Slot, row: &DriveRow, acts: &mu
             ui.add(egui::Spinner::new().size(14.0));
         }
         let color = theme::tone(ui, slot.tone);
-        ui.add(egui::Label::new(RichText::new(&slot.text).size(12.5).color(color)).truncate());
+        let label = egui::Label::new(RichText::new(&slot.text).size(12.5).color(color));
+        // The copy question is long and must be read in full.
+        ui.add(if slot.text.len() > 70 {
+            label.wrap()
+        } else {
+            label.truncate()
+        });
     });
 }
 

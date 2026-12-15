@@ -45,6 +45,7 @@ pub(super) enum Msg {
     Run(DriveId, RunStatus),
     Busy(String, bool),
     Confirm(DriveId),
+    Decline(DriveId),
     Subscribe(Sender<DeviceEvent>),
     Stop,
 }
@@ -69,6 +70,7 @@ pub(super) struct Shared {
     pub(super) session_locked: bool,
     pub(super) vault: Vec<VaultSignal>,
     pub(super) runs: Vec<RunRequest>,
+    pub(super) adopted: Vec<(DriveId, u32)>,
     pub(super) notices: Vec<String>,
     pub(super) logs: Vec<String>,
 }
@@ -158,6 +160,11 @@ impl Hub {
         std::mem::take(&mut held(&self.shared).runs)
     }
 
+    /// Serial numbers a person said "use it" to: the GUI saves them.
+    pub(crate) fn take_adopted(&self) -> Vec<(DriveId, u32)> {
+        std::mem::take(&mut held(&self.shared).adopted)
+    }
+
     /// Toasts (test mode, closed gate).
     pub(crate) fn take_notices(&self) -> Vec<String> {
         std::mem::take(&mut held(&self.shared).notices)
@@ -186,6 +193,11 @@ impl Hub {
     /// "Use this drive?" was answered yes.
     pub(crate) fn confirm(&self, id: DriveId) {
         let _ = self.tx.send(Msg::Confirm(id));
+    }
+
+    /// "Not this drive" was answered.
+    pub(crate) fn decline(&self, id: DriveId) {
+        let _ = self.tx.send(Msg::Decline(id));
     }
 
     /// Device events for Disks and the vault hub; the one fan-out, never a second watcher.

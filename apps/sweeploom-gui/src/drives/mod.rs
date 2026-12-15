@@ -20,6 +20,8 @@ mod guard_run;
 #[cfg(test)]
 mod guard_tests;
 #[cfg(test)]
+mod guard_tests_copy;
+#[cfg(test)]
 mod guard_tests_hub;
 #[cfg(test)]
 mod guard_tests_lock;
@@ -99,7 +101,7 @@ pub(crate) use fake::{Scene, ShotDialog};
 #[cfg(debug_assertions)]
 pub(crate) use types::FakeDrive;
 pub(super) use types::Note;
-pub(crate) use types::{DriveId, DriveRow, RowState, VaultSignal};
+pub(crate) use types::{Ask, DriveId, DriveRow, RowState, VaultSignal};
 
 use config_io::{Log, Paths};
 use opts::{Opts, real_vault_file};

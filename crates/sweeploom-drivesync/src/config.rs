@@ -83,6 +83,33 @@ pub struct DriveKey {
     pub size: u64,
     /// Matched by serial, size and file system only (no marker could be written).
     pub serial_only: bool,
+    /// Serial numbers this drive had before the person said "use it" for a copy with another
+    /// serial, newest first (at most [`SERIAL_HISTORY`]). A stick with one of these is not asked
+    /// about again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub serial_history: Vec<u32>,
+}
+
+/// How many old serial numbers a drive remembers.
+pub const SERIAL_HISTORY: usize = 4;
+
+/// Make `new` the current serial: the old one goes to the front of `history` (no repeats, at
+/// most [`SERIAL_HISTORY`]) and `new` leaves it. Does nothing when `new` is already current.
+pub fn adopt_serial(serial: &mut u32, history: &mut Vec<u32>, new: u32) {
+    if *serial == new {
+        return;
+    }
+    history.retain(|old| *old != new && *old != *serial);
+    history.insert(0, *serial);
+    history.truncate(SERIAL_HISTORY);
+    *serial = new;
+}
+
+impl DriveKey {
+    /// "Use it" was answered for a drive that has this marker and another serial number.
+    pub fn adopt_serial(&mut self, new: u32) {
+        adopt_serial(&mut self.serial, &mut self.serial_history, new);
+    }
 }
 
 /// `local_dir/drive-sync.local.json`: per-PC facts that never roam.
