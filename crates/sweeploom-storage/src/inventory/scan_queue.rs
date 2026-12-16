@@ -178,7 +178,7 @@ impl<'a> Queue<'a> {
                             fold.record_project(&path, self.root, limits.max_projects);
                             children.push(path);
                         }
-                        Ok(_) => match file_meta(&path) {
+                        Ok(_) => match file_meta(&entry) {
                             Some(meta) if !self.shared.capped() => {
                                 self.shared.count();
                                 fold.record_project(&path, self.root, limits.max_projects);

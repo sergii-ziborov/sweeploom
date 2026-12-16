@@ -1,8 +1,9 @@
 //! Parallel walk and bottom-up aggregation.
 //!
 //! Folders are read on a bounded worker pool from a shared stack; each folder
-//! folds into its parent once its last child is done. Each file costs exactly
-//! one `lstat`; folder names and types come from `readdir`.
+//! folds into its parent once its last child is done. Names, types and (on
+//! Windows) file sizes come from the directory listing; on Unix each file costs
+//! one `lstat`.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
