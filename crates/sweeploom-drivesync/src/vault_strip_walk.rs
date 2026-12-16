@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 use crate::archive::unnumbered;
 use crate::clock::to_ns;
 use crate::fs::{Entry, TargetFs};
-use crate::names::{is_internal, is_vault_lock, is_vault_name};
+use crate::names::{is_internal, is_vault_name};
 use crate::report::PrepareVault;
 use crate::vault_job::write;
 use crate::vault_strip::StripReport;
@@ -28,13 +28,6 @@ const HEADER_FIELDS: [&str; 5] = ["salt", "dek_nonce", "dek", "body_nonce", "bod
 /// A vault file's name, also with the ` (2)` an archive adds when a name is taken.
 pub(crate) fn is_vault_file_name(name: &str) -> bool {
     is_vault_name(unnumbered(name))
-}
-
-/// A file the strip may read, settle or rewrite, or the lock a vault holds while it writes.
-fn needs_lock(entry: &Entry) -> bool {
-    let name = entry.name.as_str();
-    !entry.meta.is_dir
-        && (is_vault_lock(name) || is_vault_file_name(name) || leftover_target(name).is_some())
 }
 
 /// True when `bytes` are a whole vault header without Hello data: the file can stand as a copy.
@@ -80,10 +73,13 @@ impl Walk<'_, '_> {
     /// removes is rewritten in place. A vault-named file that is not a vault file is left alone.
     /// With `guard_live`, one of this PC's live folders is skipped with everything below it.
     ///
-    /// A folder that holds a vault file, a leftover of one or a lock file is worked on only
-    /// under its vault lock ([`take`]), held from a second listing through every read, prepare
-    /// and rename of that folder, so no vault commit lands in between. A lock someone else holds
-    /// skips the folder with everything below it and keeps the walk incomplete.
+    /// A folder that needs work (a leftover of a vault write, or a vault file not recorded clean
+    /// at its present size and mtime) is worked on only under its vault lock ([`take`]), held
+    /// from a second listing through every read, prepare and rename of that folder, so no vault
+    /// commit lands in between. A lock someone else holds, or one that cannot be created, skips
+    /// the folder with everything below it and keeps the walk incomplete. A folder whose vault
+    /// files are all recorded clean takes no lock and writes nothing: a drive that is already
+    /// clean (or write-protected) is walked without touching it.
     pub(crate) fn tree(&mut self, root: &Path, guard_live: bool) {
         let mut stack = vec![root.to_path_buf()];
         while let Some(dir) = stack.pop() {
@@ -99,7 +95,7 @@ impl Walk<'_, '_> {
                 continue;
             };
             let mut lock = None;
-            if entries.iter().any(needs_lock) {
+            if entries.iter().any(|entry| self.needs_work(&dir, entry)) {
                 match self.lock(&dir) {
                     // Listed again under the lock: what a vault committed before it counts.
                     Some(held) => lock = Some(held),
@@ -171,12 +167,36 @@ impl Walk<'_, '_> {
         self.live.iter().any(|live| key(live) == dir)
     }
 
-    /// Skip a file an earlier walk found clean and that has not changed since; check the rest.
-    fn check(&mut self, dir: &Path, entry: &Entry) {
+    /// The marker key of a file and its present (size, mtime in ns).
+    fn stamp(&self, dir: &Path, entry: &Entry) -> (String, (u64, i64)) {
         let path = dir.join(&entry.name);
         let rel = path.strip_prefix(self.drive).unwrap_or(&path);
         let key = rel.to_string_lossy().replace('/', "\\");
-        let stamp = (entry.meta.size, to_ns(entry.meta.mtime));
+        (key, (entry.meta.size, to_ns(entry.meta.mtime)))
+    }
+
+    /// True when the entry is something the strip may read, settle or rewrite: a leftover of a
+    /// vault write, or a vault file an earlier complete walk did not find clean as it is now.
+    /// Decided from the listing alone, without the lock.
+    fn needs_work(&self, dir: &Path, entry: &Entry) -> bool {
+        let name = entry.name.as_str();
+        if entry.meta.is_dir {
+            return false;
+        }
+        if leftover_target(name).is_some() {
+            return true;
+        }
+        if !is_vault_file_name(name) {
+            return false;
+        }
+        let (key, stamp) = self.stamp(dir, entry);
+        self.known.get(&key) != Some(&stamp)
+    }
+
+    /// Skip a file an earlier walk found clean and that has not changed since; check the rest.
+    fn check(&mut self, dir: &Path, entry: &Entry) {
+        let path = dir.join(&entry.name);
+        let (key, stamp) = self.stamp(dir, entry);
         if self.known.get(&key) == Some(&stamp) {
             self.report.known += 1;
             self.seen.insert(key, stamp);

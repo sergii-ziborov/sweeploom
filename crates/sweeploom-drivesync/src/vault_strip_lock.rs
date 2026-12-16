@@ -4,10 +4,14 @@
 //! strip holds it no vault process commits to that folder: what the strip reads there, prepares
 //! and renames into place cannot overwrite a newer commit. The strip never waits for it.
 //!
-//! A lock file the strip created is removed again; one that was there is never deleted. On
-//! Windows it is removed after the release: a vault that opened it meanwhile holds it with no
-//! sharing and the delete fails, so the file stays. Elsewhere it is unlinked just before the
-//! release, which leaves only the gap between a vault's `open` and its `try_lock`.
+//! A lock file the strip created is removed again when it can be; one that was there is never
+//! deleted. On Windows it is removed after the handle closes: a vault that opened it meanwhile
+//! holds it with no sharing, or an antivirus has it open, and the delete fails, so the file
+//! stays. Elsewhere it is never removed (as the vault itself leaves it): unlinking a file while
+//! holding its `flock` would let another process lock the old inode while a third creates a new
+//! one. A strip that is interrupted (drive yanked while held, process killed) can also leave the
+//! empty `vault.slv.lock` behind. That is harmless: the vault treats an existing lock file that
+//! nobody holds as free.
 
 use std::fs::{self, File, OpenOptions};
 use std::io;
@@ -19,16 +23,14 @@ use crate::names::VAULT_LOCK;
 pub(crate) struct FolderLock {
     file: Option<File>,
     path: PathBuf,
-    /// The strip made the file: it is removed on drop.
+    /// The strip made the file: on Windows it is removed after the handle closes, when it can be.
     created: bool,
 }
 
 impl Drop for FolderLock {
     fn drop(&mut self) {
-        if cfg!(not(windows)) && self.created {
-            let _ = fs::remove_file(&self.path);
-        }
         drop(self.file.take());
+        // Only Windows: elsewhere a removed lock file would break the `flock` exclusion.
         if cfg!(windows) && self.created {
             let _ = fs::remove_file(&self.path);
         }
@@ -144,14 +146,30 @@ pub(crate) fn hold(lock: &Path) -> File {
 mod tests {
     use super::*;
 
+    /// Unlinking the file while holding its flock would break the exclusion: it stays.
+    #[cfg(not(windows))]
     #[test]
-    fn a_lock_made_here_goes_and_one_that_was_there_stays() {
+    fn a_lock_file_made_here_is_left_in_place_when_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = dir.path().join(VAULT_LOCK);
+        drop(take(dir.path()).unwrap().unwrap());
+        assert!(
+            lock.is_file(),
+            "the empty lock file is left, as the vault leaves it"
+        );
+        assert!(!lock_held(dir.path()), "and nobody holds it");
+    }
+
+    #[test]
+    fn a_lock_made_here_goes_on_windows_and_one_that_was_there_stays() {
         let dir = tempfile::tempdir().unwrap();
         let lock = dir.path().join(VAULT_LOCK);
         let taken = take(dir.path()).unwrap().unwrap();
         assert!(lock.is_file() && lock_held(dir.path()), "held while taken");
         drop(taken);
-        assert!(!lock.exists(), "a lock file the strip made is removed");
+        // Windows removes a file it made; elsewhere removing it would break the flock exclusion.
+        assert_eq!(lock.exists(), cfg!(not(windows)));
+        fs::write(&lock, b"").unwrap();
         fs::write(&lock, b"").unwrap();
         drop(take(dir.path()).unwrap().unwrap());
         assert!(lock.is_file(), "one that was there is kept");

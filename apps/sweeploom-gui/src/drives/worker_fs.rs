@@ -46,7 +46,9 @@ pub(in crate::drives) fn prepare_vault(bytes: &[u8]) -> Result<Vec<u8>, String> 
 /// PC (`target.vault` names its file) is never touched. Every other folder with a vault file is
 /// worked on only while the strip holds that folder's vault lock, taken as the vault takes it, so
 /// no vault commit lands between its read and its rename; a folder whose lock is held elsewhere is
-/// left for the next arrival. Everything is walked on every call, names only; a vault file a
+/// left for the next arrival. A folder whose vault files are all recorded clean takes no lock. A
+/// lock file the strip created is removed when it can be; an empty `vault.slv.lock` may be left
+/// behind after an interrupted strip, harmlessly (the vault treats an unheld lock file as free). Everything is walked on every call, names only; a vault file a
 /// complete walk found clean is not read again while its size and mtime stay the same.
 pub(in crate::drives) fn strip_copies(
     target: &Target,

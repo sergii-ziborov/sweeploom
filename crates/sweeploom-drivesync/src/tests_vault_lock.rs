@@ -1,7 +1,8 @@
 //! The arrival strip works on a folder only while it holds that folder's vault lock: a vault
 //! process cannot commit between the strip's read and its rename. A lock held elsewhere skips the
-//! folder and keeps the marker away; a lock file the strip made is removed, one that was there
-//! stays.
+//! folder and keeps the marker away; a lock file the strip made is removed on Windows (elsewhere
+//! it is left), one that was there stays. A folder whose vault files are all recorded clean takes
+//! no lock at all.
 
 use std::fs;
 use std::io;
@@ -13,7 +14,7 @@ use crate::archive;
 use crate::fs::{Entry, Meta, StdFs, TargetFs, WriteSync};
 use crate::names::{VAULT_LOCK, part_name};
 use crate::tests_util::fx;
-use crate::tests_vault_strip::{PLANTED, strip_on, with_hello};
+use crate::tests_vault_strip::{PLANTED, strip, strip_on, with_hello};
 use crate::types::TargetFsKind;
 use crate::vault_strip_lock::{hold, lock_held};
 
@@ -110,11 +111,122 @@ fn every_read_and_rename_of_a_vault_file_happens_under_its_folders_lock() {
         assert!(held, "{what} {path:?} without the lock");
     }
     for dir in [copied.parent().unwrap(), &only, archived.parent().unwrap()] {
-        assert!(
-            !dir.join(VAULT_LOCK).exists(),
-            "a lock file the strip made is removed"
-        );
+        // Removed after the handle closes on Windows; elsewhere left, as the vault leaves it.
+        assert_eq!(dir.join(VAULT_LOCK).exists(), cfg!(not(windows)), "{dir:?}");
     }
+}
+
+/// `StdFs` that refuses every write, as a write-protected drive does, and counts reads.
+#[derive(Default)]
+struct ReadOnly(Mutex<usize>);
+
+fn denied<T>() -> io::Result<T> {
+    Err(io::Error::from(io::ErrorKind::PermissionDenied))
+}
+
+impl TargetFs for ReadOnly {
+    fn create_part(&self, _: &Path) -> io::Result<Box<dyn WriteSync>> {
+        denied()
+    }
+    fn rename(&self, _: &Path, _: &Path) -> io::Result<()> {
+        denied()
+    }
+    fn replace_with_backup(&self, _: &Path, _: &Path, _: &Path) -> io::Result<()> {
+        denied()
+    }
+    fn remove_file(&self, _: &Path) -> io::Result<()> {
+        denied()
+    }
+    fn create_dir_all(&self, _: &Path) -> io::Result<()> {
+        denied()
+    }
+    fn metadata(&self, path: &Path) -> io::Result<Meta> {
+        StdFs.metadata(path)
+    }
+    fn read_dir(&self, path: &Path) -> io::Result<Vec<Entry>> {
+        StdFs.read_dir(path)
+    }
+    fn free_space(&self, path: &Path) -> io::Result<u64> {
+        StdFs.free_space(path)
+    }
+    fn set_mtime(&self, _: &Path, _: SystemTime) -> io::Result<()> {
+        denied()
+    }
+    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+        *self.0.lock().unwrap() += 1;
+        StdFs.read(path)
+    }
+}
+
+#[test]
+fn a_folder_of_known_clean_files_takes_no_lock_and_makes_no_file() {
+    let f = fx(TargetFsKind::ExFat);
+    let sync = f.vol.join("Sync");
+    let dir = sync.join("Clean");
+    let clean = put(
+        &dir,
+        "vault.slv.json",
+        &strip(&with_hello("clean")).unwrap(),
+    );
+    let first = strip_on(&f.roots.meta, std::slice::from_ref(&sync), &StdFs);
+    assert!(first.complete && first.unchanged == 1, "{first:?}");
+    let names = |dir: &Path| {
+        let mut all: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        all.sort();
+        all
+    };
+    // Someone holds the folder's lock: taking it would skip the folder and leave the walk
+    // incomplete, so a complete walk shows the strip never asked for it.
+    let held = hold(&dir.join(VAULT_LOCK));
+    let before_held = names(&dir);
+    let watch = Watch::default();
+    let r = strip_on(&f.roots.meta, &[sync], &watch);
+    assert!(
+        r.complete && r.skipped.is_empty() && r.unlisted.is_empty(),
+        "{r:?}"
+    );
+    assert_eq!((r.known, r.unchanged, r.rewritten), (1, 0, 0), "{r:?}");
+    assert!(
+        watch
+            .0
+            .into_inner()
+            .unwrap()
+            .iter()
+            .all(|(_, p, _)| p != &clean)
+    );
+    assert_eq!(names(&dir), before_held);
+    drop(held);
+}
+
+#[test]
+fn a_write_protected_drive_with_everything_known_clean_completes_the_walk() {
+    let f = fx(TargetFsKind::ExFat);
+    let sync = f.vol.join("Sync");
+    let dir = sync.join("Clean");
+    put(
+        &dir,
+        "vault.slv.json",
+        &strip(&with_hello("clean")).unwrap(),
+    );
+    assert!(strip_on(&f.roots.meta, std::slice::from_ref(&sync), &StdFs).complete);
+    let ro = ReadOnly::default();
+    let r = strip_on(&f.roots.meta, std::slice::from_ref(&sync), &ro);
+    assert!(
+        r.complete && r.unlisted.is_empty() && r.failed.is_empty(),
+        "{r:?}"
+    );
+    assert_eq!((r.known, r.rewritten), (1, 0), "{r:?}");
+    assert_eq!(*ro.0.lock().unwrap(), 1, "only the marker is read");
+    assert!(!dir.join(VAULT_LOCK).exists() || cfg!(not(windows)));
+    // A folder that does need work still reports when it cannot be locked.
+    let raw = put(&sync.join("Raw"), "vault.slv.json", &with_hello("raw"));
+    let held = hold(&sync.join("Raw").join(VAULT_LOCK));
+    let r = strip_on(&f.roots.meta, &[sync], &ro);
+    assert!(!r.complete && holds_hello(&raw), "{r:?}");
+    drop(held);
 }
 
 #[test]

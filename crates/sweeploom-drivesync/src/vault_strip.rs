@@ -14,15 +14,19 @@
 //! vault files a complete walk found clean (path, size, mtime): they are not read again while
 //! they stay the same.
 //!
-//! One of this PC's live vault folders is never read or written. Every other folder that holds a
-//! vault file, a leftover of one or a lock file (`<meta>\vault` and archive folders included) is
-//! worked on only while the strip holds its `vault.slv.lock`, taken exactly as the vault takes it
+//! One of this PC's live vault folders is never read or written. Every other folder that needs
+//! work (a leftover of a vault write, or a vault file not recorded clean; `<meta>\vault` and
+//! archive folders included) is worked on only while the strip holds its `vault.slv.lock`, taken exactly as the vault takes it
 //! and held from listing the folder again through every read, prepare and rename there: a vault
 //! process cannot commit to that folder meanwhile, so the strip never puts older bytes over a
 //! newer commit. A lock another process holds is not waited for: that folder is left alone,
 //! reported in `skipped`, and the walk is not complete (no marker). A lock file nobody holds is
 //! only a file (an older folder job copied it) and stays; one the strip had to create is removed
-//! again. Leftover part files and case-rename temporaries of vault files are settled: a whole one
+//! again when it can be (on Windows, after the handle closes; elsewhere it is left, as the vault
+//! leaves it). An empty `vault.slv.lock` can also stay behind after an interrupted strip: it is
+//! harmless, the vault treats an existing lock file nobody holds as free. A folder whose vault
+//! files the marker records clean at their present size and mtime, with no leftover, takes no
+//! lock and is not written to, so a clean or write-protected drive is walked untouched. Leftover part files and case-rename temporaries of vault files are settled: a whole one
 //! that is the only copy is renamed into place (and rewritten there without Hello data), the
 //! others are deleted.
 
