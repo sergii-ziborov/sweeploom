@@ -170,7 +170,6 @@ mod tests {
         // Windows removes a file it made; elsewhere removing it would break the flock exclusion.
         assert_eq!(lock.exists(), cfg!(not(windows)));
         fs::write(&lock, b"").unwrap();
-        fs::write(&lock, b"").unwrap();
         drop(take(dir.path()).unwrap().unwrap());
         assert!(lock.is_file(), "one that was there is kept");
         let held = hold(&lock);
