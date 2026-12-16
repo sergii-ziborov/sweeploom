@@ -4,7 +4,7 @@
 //! `GetPerformanceInfo` and `CallNtPowerInformation`; memory from `GlobalMemoryStatusEx`,
 //! `GetPerformanceInfo`, PDH and the SMBIOS table; interfaces from `GetIfTable2` and
 //! `GetAdaptersAddresses`; Wi-Fi from the WLAN API; GPU from PDH `GPU Engine`, `GPU Adapter Memory`
-//! and `GPU Process Memory`.
+//! and `GPU Process Memory`, with adapter facts from D3DKMT, CfgMgr32 and the System event log.
 //!
 //! [`WinSource`] is a unit value (the frozen `source()` builds it that way), so the readers' state
 //! lives with the thread that reads: one sampler thread, one set of PDH queries.
@@ -17,14 +17,23 @@ mod ffi;
 #[cfg(windows)]
 pub mod gpu;
 pub mod gpu_build;
+#[cfg(windows)]
+mod gpu_facts;
+pub mod gpu_match;
 pub mod gpu_split;
+#[cfg(windows)]
+mod kmt;
 #[cfg(windows)]
 pub mod mem;
 #[cfg(windows)]
 pub mod net;
 #[cfg(windows)]
 pub mod pdh;
+#[cfg(windows)]
+mod pnp;
 pub mod smbios;
+#[cfg(windows)]
+mod tdr;
 pub mod topology;
 pub mod wifi_text;
 #[cfg(windows)]

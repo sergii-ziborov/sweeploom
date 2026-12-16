@@ -43,4 +43,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Power",
     "Win32_NetworkManagement_WiFi",
     "Wdk_System_SystemInformation",
+    # GPU facts: the kernel adapter list and types (D3DKMT, resolved at run time from gdi32), Plug
+    # and Play problem codes, and driver resets from the System event log.
+    "Wdk_Graphics_Direct3D",
+    "Win32_System_LibraryLoader",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_System_EventLog",
 ] }

@@ -11,7 +11,7 @@ use crate::{AdapterKind, DriverInfo, GpuAdapter, GpuIssue, GpuNow};
 
 /// What is known of one adapter apart from the counters: registry name and sizes, and (once the
 /// kernel and Plug and Play are asked) kind, driver and problem code.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Known {
     /// Marketing name.
     pub name: Option<String>,

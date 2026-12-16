@@ -1,13 +1,13 @@
-//! GPU engines and memory from PDH (`GPU Engine`, `GPU Adapter Memory`, `GPU Process Memory`), and
-//! adapter names and sizes from the DirectX adapter list in the registry. The 500-instance engine
-//! query costs a few milliseconds, so the sampler only asks while a GPU view is on screen. The
-//! counters are parsed here; `gpu_build` turns them into a reading and tells the NPU apart.
-
-use std::collections::HashMap;
+//! GPU engines and memory from PDH (`GPU Engine`, `GPU Adapter Memory`, `GPU Process Memory`).
+//! Names, kinds, sizes, drivers, problems and resets come from `gpu_facts` (kernel adapter list,
+//! DirectX registry, Plug and Play, event log), cached there. The 500-instance engine query costs
+//! a few milliseconds, so the sampler only asks while a GPU view is on screen. The counters are
+//! parsed here; `gpu_build` turns them into a reading and tells the NPU apart.
 
 use super::calc::EngineSample;
-use super::ffi;
-use super::gpu_build::{self, AdapterMem, Known};
+use super::gpu_build::{self, AdapterMem};
+use super::gpu_facts::FactsCache;
+use super::gpu_match;
 use super::gpu_split::ProcMem;
 use super::pdh::{Counter, Query};
 use crate::{GpuNow, gpu_instance, gpu_luid, gpu_process_instance, now_ms};
@@ -25,7 +25,7 @@ struct Counters {
 /// State between readings.
 pub struct GpuReader {
     pdh: Option<Counters>,
-    known: Option<HashMap<String, Known>>,
+    facts: FactsCache,
 }
 
 fn counters() -> Option<Counters> {
@@ -43,29 +43,6 @@ fn counters() -> Option<Counters> {
         proc_committed: query.add(r"\GPU Process Memory(*)\Total Committed"),
         query,
     })
-}
-
-/// `HKLM\SOFTWARE\Microsoft\DirectX\{...}`: `AdapterLuid`, `Description`, memory sizes.
-fn known() -> HashMap<String, Known> {
-    let root = r"SOFTWARE\Microsoft\DirectX";
-    let mut out = HashMap::new();
-    for sub in ffi::reg_subkeys(root) {
-        let key = format!(r"{root}\{sub}");
-        let Some(luid) = ffi::reg_number(&key, "AdapterLuid") else {
-            continue;
-        };
-        let text = format!("0x{:08X}_0x{:08X}", luid >> 32, luid & 0xFFFF_FFFF);
-        out.insert(
-            text,
-            Known {
-                name: ffi::reg_text(&key, "Description"),
-                dedicated: ffi::reg_number(&key, "DedicatedVideoMemory").filter(|b| *b > 0),
-                shared: ffi::reg_number(&key, "SharedSystemMemory").filter(|b| *b > 0),
-                ..Known::default()
-            },
-        );
-    }
-    out
 }
 
 fn key(luid: &str) -> String {
@@ -124,7 +101,7 @@ impl GpuReader {
     pub fn new() -> Self {
         Self {
             pdh: None,
-            known: None,
+            facts: FactsCache::default(),
         }
     }
 
@@ -141,20 +118,24 @@ impl GpuReader {
         if !self.present() {
             return None;
         }
-        let known = self.known.get_or_insert_with(known);
         let pdh = self.pdh.as_mut()?;
         pdh.query.collect();
         if pdh.query.collections() < 2 {
             return None;
         }
         let q = &pdh.query;
-        Some(gpu_build::build(
-            engine_samples(q, pdh),
-            &adapter_memory(q, pdh),
+        let samples = engine_samples(q, pdh);
+        let mem = adapter_memory(q, pdh);
+        let facts = self.facts.get(&samples, &mem);
+        let mut now = gpu_build::build(
+            samples,
+            &mem,
             &process_memory(q, pdh),
-            known,
+            &facts.by_luid,
             now_ms() / 1000,
-        ))
+        );
+        gpu_match::finish(&mut now, facts);
+        Some(now)
     }
 }
 
