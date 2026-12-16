@@ -164,7 +164,11 @@ as the same user. If the app is not running, the call fails with
 `vault pending` only lists ids. Each request is bound to the session the
 call loaded (a keyed MAC from its data key); only an approval made with the
 same vault counts, and the secret is read with that same session, so an app
-on another data folder or a swapped session file gets nothing. A person can
+on another data folder or a swapped session file gets nothing. A release
+build of the app takes no approvals when its data folder is not the
+profile's own Roaming `AppData`; on a managed PC whose Roaming `AppData` is
+redirected (for example by Group Policy) these two tools stay off and the
+vault is used in the app directly. A person can
 also run `sweeploom vault approve <id>` in a real terminal: it shows the
 app's record of the request, asks `y/N`, then the vault passphrase, which
 the app checks; `SWEEPLOOM_VAULT_PASSPHRASE` is ignored there and must never

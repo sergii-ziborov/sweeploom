@@ -1,5 +1,6 @@
 //! The walk of [`crate::strip_vault_copies`]: vault files found by name, live vault folders
-//! left alone, and the leftovers of interrupted vault writes settled without losing a copy.
+//! left alone, every other folder with vault files worked on under its vault lock, and the
+//! leftovers of interrupted vault writes settled ([`crate::vault_strip_settle`]).
 
 use std::collections::BTreeMap;
 use std::io;
@@ -11,11 +12,12 @@ use serde_json::{Map, Value};
 use crate::archive::unnumbered;
 use crate::clock::to_ns;
 use crate::fs::{Entry, TargetFs};
-use crate::names::{case_target, is_internal, is_vault_lock, is_vault_name, part_target};
+use crate::names::{is_internal, is_vault_lock, is_vault_name};
 use crate::report::PrepareVault;
 use crate::vault_job::write;
 use crate::vault_strip::StripReport;
-use crate::vault_strip_lock::lock_held;
+use crate::vault_strip_lock::{FolderLock, take};
+use crate::vault_strip_settle::{leftover_target, settle};
 
 /// Vault files found clean: path relative to the drive → (size, mtime in ns).
 pub(crate) type Clean = BTreeMap<String, (u64, i64)>;
@@ -28,11 +30,11 @@ pub(crate) fn is_vault_file_name(name: &str) -> bool {
     is_vault_name(unnumbered(name))
 }
 
-/// The final name of a leftover part file or case-rename temporary of a vault file.
-fn leftover_target(name: &str) -> Option<&str> {
-    part_target(name)
-        .or_else(|| case_target(name))
-        .filter(|target| is_vault_file_name(target))
+/// A file the strip may read, settle or rewrite, or the lock a vault holds while it writes.
+fn needs_lock(entry: &Entry) -> bool {
+    let name = entry.name.as_str();
+    !entry.meta.is_dir
+        && (is_vault_lock(name) || is_vault_file_name(name) || leftover_target(name).is_some())
 }
 
 /// True when `bytes` are a whole vault header without Hello data: the file can stand as a copy.
@@ -52,97 +54,6 @@ fn holds_hello(map: &Map<String, Value>) -> bool {
         None | Some(Value::Null) => false,
         Some(Value::Array(slots)) => !slots.is_empty(),
         Some(_) => true,
-    }
-}
-
-/// True when `bytes` held Windows Hello data. A file `prepare` refuses (a write cut short) counts
-/// when it still names the `hello` field; one that could not be read counts too.
-fn held_hello(bytes: Option<&[u8]>, prepare: PrepareVault<'_>) -> bool {
-    let Some(bytes) = bytes else {
-        return true;
-    };
-    match prepare(bytes) {
-        Ok(prepared) => prepared != bytes,
-        Err(_) => bytes.windows(7).any(|w| w == b"\"hello\""),
-    }
-}
-
-/// Settle every leftover of a vault write in `dir`.
-pub(crate) fn settle_leftovers(
-    fs: &dyn TargetFs,
-    dir: &Path,
-    prepare: PrepareVault<'_>,
-    report: &mut StripReport,
-) {
-    for entry in fs.read_dir(dir).unwrap_or_default() {
-        if !entry.meta.is_dir {
-            settle(fs, dir, &entry.name, prepare, report);
-        }
-    }
-}
-
-/// A leftover whose final file exists is deleted. One whose final file is missing may be the
-/// only copy: when it is a whole vault file it is renamed into place and, if it held Hello
-/// data, rewritten there without it. Any other one never became a file and is deleted.
-fn settle(
-    fs: &dyn TargetFs,
-    dir: &Path,
-    name: &str,
-    prepare: PrepareVault<'_>,
-    report: &mut StripReport,
-) {
-    let Some(target) = leftover_target(name) else {
-        return;
-    };
-    let path = dir.join(name);
-    let bytes = fs.read(&path).ok();
-    match fs.metadata(&dir.join(target)) {
-        Ok(_) => {}
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            // It may be the only copy: one that cannot be read is left for the next arrival.
-            let Some(b) = bytes.as_deref() else {
-                let text = "the leftover could not be read".to_owned();
-                return report.failed.push((shown(dir, name), text));
-            };
-            if let Ok(prepared) = prepare(b) {
-                return restore(fs, dir, name, target, prepared != b, &prepared, report);
-            }
-        }
-        Err(e) => return report.failed.push((shown(dir, name), e.to_string())),
-    }
-    match fs.remove_file(&path) {
-        Ok(()) => {
-            report.parts_removed += 1;
-            if held_hello(bytes.as_deref(), prepare) {
-                report.parts_hello += 1;
-            }
-        }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => report.failed.push((shown(dir, name), e.to_string())),
-    }
-}
-
-/// Rename the only copy into place first (one atomic step, nothing lost), then rewrite it there
-/// through the part file path when it held Hello data. A cut rewrite leaves the final file and a
-/// part file: the next arrival deletes the part file and rewrites the final file.
-fn restore(
-    fs: &dyn TargetFs,
-    dir: &Path,
-    name: &str,
-    target: &str,
-    hello: bool,
-    prepared: &[u8],
-    report: &mut StripReport,
-) {
-    if let Err(e) = fs.rename(&dir.join(name), &dir.join(target)) {
-        return report.failed.push((shown(dir, name), e.to_string()));
-    }
-    report.parts_restored += 1;
-    if hello {
-        report.parts_hello += 1;
-        if let Err(e) = write(fs, dir, target, prepared) {
-            report.failed.push((shown(dir, target), e.to_string()));
-        }
     }
 }
 
@@ -167,8 +78,12 @@ pub(crate) struct Walk<'a, 'r> {
 impl Walk<'_, '_> {
     /// Every vault file under `root` that parses as a vault header and holds what `prepare`
     /// removes is rewritten in place. A vault-named file that is not a vault file is left alone.
-    /// With `guard_live`, a live vault folder is skipped with everything below it: one of this
-    /// PC's live folders, or one whose `vault.slv.lock` is held right now.
+    /// With `guard_live`, one of this PC's live folders is skipped with everything below it.
+    ///
+    /// A folder that holds a vault file, a leftover of one or a lock file is worked on only
+    /// under its vault lock ([`take`]), held from a second listing through every read, prepare
+    /// and rename of that folder, so no vault commit lands in between. A lock someone else holds
+    /// skips the folder with everything below it and keeps the walk incomplete.
     pub(crate) fn tree(&mut self, root: &Path, guard_live: bool) {
         let mut stack = vec![root.to_path_buf()];
         while let Some(dir) = stack.pop() {
@@ -180,16 +95,20 @@ impl Walk<'_, '_> {
                 self.report.skipped.push(dir.display().to_string());
                 continue;
             }
-            let entries = match self.fs.read_dir(&dir) {
-                Ok(entries) => entries,
-                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-                Err(e) => {
-                    self.unlisted(&dir, &e);
-                    continue;
-                }
-            };
-            if guard_live && self.in_use(&dir, &entries) {
+            let Some(mut entries) = self.list(&dir) else {
                 continue;
+            };
+            let mut lock = None;
+            if entries.iter().any(needs_lock) {
+                match self.lock(&dir) {
+                    // Listed again under the lock: what a vault committed before it counts.
+                    Some(held) => lock = Some(held),
+                    None => continue,
+                }
+                let Some(again) = self.list(&dir) else {
+                    continue;
+                };
+                entries = again;
             }
             for entry in entries {
                 if entry.meta.is_dir {
@@ -203,6 +122,19 @@ impl Walk<'_, '_> {
                     self.check(&dir, &entry);
                 }
             }
+            drop(lock);
+        }
+    }
+
+    /// The folder's entries; `None` when it is gone or cannot be listed (reported).
+    fn list(&mut self, dir: &Path) -> Option<Vec<Entry>> {
+        match self.fs.read_dir(dir) {
+            Ok(entries) => Some(entries),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => {
+                self.unlisted(dir, &e);
+                None
+            }
         }
     }
 
@@ -212,24 +144,20 @@ impl Walk<'_, '_> {
         self.report.unlisted.push((shown, e.to_string()));
     }
 
-    /// True when the folder's vault lock is held right now (or cannot be checked).
-    fn in_use(&mut self, dir: &Path, entries: &[Entry]) -> bool {
-        let Some(lock) = entries
-            .iter()
-            .find(|e| !e.meta.is_dir && is_vault_lock(&e.name))
-        else {
-            return false;
-        };
-        match lock_held(&dir.join(&lock.name)) {
-            Ok(false) => false,
-            Ok(true) => {
+    /// The folder's vault lock, or `None` when it is held elsewhere or cannot be taken (both
+    /// reported: the walk is then not complete).
+    fn lock(&mut self, dir: &Path) -> Option<FolderLock> {
+        match take(dir) {
+            Ok(Some(lock)) => Some(lock),
+            Ok(None) => {
                 self.incomplete = true;
                 self.report.skipped.push(dir.display().to_string());
-                true
+                None
             }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
             Err(e) => {
                 self.unlisted(dir, &e);
-                true
+                None
             }
         }
     }
@@ -294,6 +222,6 @@ impl Walk<'_, '_> {
     }
 }
 
-fn shown(dir: &Path, name: &str) -> String {
+pub(crate) fn shown(dir: &Path, name: &str) -> String {
     dir.join(name).display().to_string()
 }

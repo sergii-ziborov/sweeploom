@@ -105,10 +105,22 @@ app is the only place that decision is made.
   shell (`SHGetKnownFolderPath`, environment ignored) for both the Roaming
   `AppData` folder and the profile folder, and requires the first to be the
   second plus `AppData\Roaming` (compared case-insensitively, after
-  canonicalisation). Any other data folder, however it was moved
-  (`SWEEPLOOM_APP_DATA`, `APPDATA`, `USERPROFILE`), or a Roaming `AppData`
-  redirected in the user's registry, gets a banner and no answers. Debug
-  builds (tests, tours) still serve it. This is defense in depth, not a
+  canonicalisation). A data folder moved by the environment the app was
+  started with (`SWEEPLOOM_APP_DATA`, `APPDATA`, `USERPROFILE`) gets a banner
+  that says to start it without those changes, and no answers. A Roaming
+  `AppData` that Windows itself redirects away from the profile gets a
+  different banner and no answers either: the person cannot undo that by
+  starting the app again. Debug builds (tests, tours) still serve it.
+- **Managed PCs: AI approvals are off where Roaming `AppData` is
+  redirected.** Folder redirection by Group Policy (Roaming `AppData` on a
+  network share, common on managed PCs) or a registry change looks the same
+  to the app as an attack that moves the folder, so a release build refuses
+  the control pipe there and says so: "Roaming AppData on this PC is
+  redirected ... AI approvals are off on this PC; use the vault in the app
+  directly." MCP `vault_token` and `vault_create_passkey` then fail with
+  `SweepLoom GUI not found; open it to approve`; the vault itself works in the
+  app as usual. There is no setting to turn the check off.
+- The data folder gate is defense in depth, not a
   boundary: the shell answer for Roaming `AppData` follows
   `HKCU\...\User Shell Folders`, which any process running as you can write,
   and such a process can also start the app with its own environment. The

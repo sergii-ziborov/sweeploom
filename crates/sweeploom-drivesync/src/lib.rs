@@ -33,6 +33,7 @@ mod vault_job;
 mod vault_keep;
 mod vault_strip;
 mod vault_strip_lock;
+mod vault_strip_settle;
 mod vault_strip_walk;
 mod walk;
 
@@ -54,6 +55,8 @@ mod tests_vault;
 mod tests_vault_folder;
 #[cfg(test)]
 mod tests_vault_leftover;
+#[cfg(test)]
+mod tests_vault_lock;
 #[cfg(test)]
 mod tests_vault_rewrite;
 #[cfg(test)]

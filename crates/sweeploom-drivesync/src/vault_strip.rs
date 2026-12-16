@@ -14,11 +14,17 @@
 //! vault files a complete walk found clean (path, size, mtime): they are not read again while
 //! they stay the same.
 //!
-//! A folder that holds a live vault is never read or written: one of this PC's live folders, or
-//! one whose `vault.slv.lock` another process holds right now. A lock file nobody holds is only a
-//! file an older folder job copied. Leftover part files and case-rename temporaries of vault
-//! files are settled: a whole one that is the only copy is renamed into place (and rewritten
-//! there without Hello data), the others are deleted.
+//! One of this PC's live vault folders is never read or written. Every other folder that holds a
+//! vault file, a leftover of one or a lock file (`<meta>\vault` and archive folders included) is
+//! worked on only while the strip holds its `vault.slv.lock`, taken exactly as the vault takes it
+//! and held from listing the folder again through every read, prepare and rename there: a vault
+//! process cannot commit to that folder meanwhile, so the strip never puts older bytes over a
+//! newer commit. A lock another process holds is not waited for: that folder is left alone,
+//! reported in `skipped`, and the walk is not complete (no marker). A lock file nobody holds is
+//! only a file (an older folder job copied it) and stays; one the strip had to create is removed
+//! again. Leftover part files and case-rename temporaries of vault files are settled: a whole one
+//! that is the only copy is renamed into place (and rewritten there without Hello data), the
+//! others are deleted.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -31,7 +37,9 @@ use crate::fs::TargetFs;
 use crate::report::PrepareVault;
 use crate::vault_job::write;
 use crate::vault_keep;
-use crate::vault_strip_walk::{Clean, Walk, settle_leftovers};
+use crate::vault_strip_lock::take;
+use crate::vault_strip_settle::settle_leftovers;
+use crate::vault_strip_walk::{Clean, Walk};
 
 /// The marker that records the vault files a complete walk found clean.
 const MARKER: &str = "vault-strip.json";
@@ -93,24 +101,8 @@ pub fn strip_vault_copies(
     fs: &dyn TargetFs,
     prepare: PrepareVault<'_>,
 ) -> io::Result<StripReport> {
-    let dir = meta.join("vault");
     let mut report = StripReport::default();
-    for copy in vault_keep::list(fs, &dir)? {
-        let path = dir.join(&copy.name);
-        let one = fs
-            .read(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|bytes| Ok((prepare(&bytes)?, bytes)));
-        match one {
-            Ok((prepared, bytes)) if prepared == bytes => report.unchanged += 1,
-            Ok((prepared, _)) => match write(fs, &dir, &copy.name, &prepared) {
-                Ok(()) => report.rewritten += 1,
-                Err(e) => report.failed.push((copy.name, e.to_string())),
-            },
-            Err(text) => report.failed.push((copy.name, text)),
-        }
-    }
-    settle_leftovers(fs, &dir, prepare, &mut report);
+    let copies_done = strip_job_copies(&meta.join("vault"), fs, prepare, &mut report)?;
     let before = report.failed.len();
     let known = read_marker(fs, meta);
     let mut walk = Walk {
@@ -131,7 +123,8 @@ pub fn strip_vault_copies(
     let Walk {
         seen, incomplete, ..
     } = walk;
-    report.complete = !incomplete && !report.stopped && report.failed.len() == before;
+    report.complete =
+        copies_done && !incomplete && !report.stopped && report.failed.len() == before;
     // A drive without `<meta>` gets none made here. Unchanged marker bytes are not written again.
     if report.complete && fs.metadata(meta).is_ok_and(|m| m.is_dir) && seen != known.clean {
         let marker = Marker {
@@ -144,6 +137,47 @@ pub fn strip_vault_copies(
         }
     }
     Ok(report)
+}
+
+/// The Vault job's copies in `<meta>\vault`, under that folder's vault lock like every other
+/// folder. `Ok(false)`: the lock is held elsewhere or could not be taken (reported); the copies
+/// wait for the next arrival. A missing folder has nothing to strip.
+fn strip_job_copies(
+    dir: &Path,
+    fs: &dyn TargetFs,
+    prepare: PrepareVault<'_>,
+    report: &mut StripReport,
+) -> io::Result<bool> {
+    let shown = dir.display().to_string();
+    let lock = match take(dir) {
+        Ok(Some(lock)) => lock,
+        Ok(None) => {
+            report.skipped.push(shown);
+            return Ok(false);
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(true),
+        Err(e) => {
+            report.unlisted.push((shown, e.to_string()));
+            return Ok(false);
+        }
+    };
+    for copy in vault_keep::list(fs, dir)? {
+        let one = fs
+            .read(&dir.join(&copy.name))
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| Ok((prepare(&bytes)?, bytes)));
+        match one {
+            Ok((prepared, bytes)) if prepared == bytes => report.unchanged += 1,
+            Ok((prepared, _)) => match write(fs, dir, &copy.name, &prepared) {
+                Ok(()) => report.rewritten += 1,
+                Err(e) => report.failed.push((copy.name, e.to_string())),
+            },
+            Err(text) => report.failed.push((copy.name, text)),
+        }
+    }
+    settle_leftovers(fs, dir, prepare, report);
+    drop(lock);
+    Ok(true)
 }
 
 /// The marker of an earlier complete walk, or an empty one when it is missing, unreadable or of
