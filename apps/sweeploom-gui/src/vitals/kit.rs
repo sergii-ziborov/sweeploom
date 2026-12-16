@@ -1,14 +1,14 @@
 //! Building blocks every modal body shares: KPI boxes, a history chart card with the range
-//! control, and the facts table where every value carries a plain one-line explanation.
+//! control (the facts table is in kit_facts).
 
 use eframe::egui::{self, Align, Layout, RichText, Sense, vec2};
-use egui_extras::Column;
 
 use super::Range;
 use super::history::{Pick, Rings};
+pub(super) use super::kit_facts::{Fact, fact, fact_text, facts, group};
 use crate::theme::{self, Tone};
+use crate::widgets;
 use crate::widgets::series::{Line, Style, TimeChart, Unit, time_chart};
-use crate::widgets::{self, TABLE_ROW};
 
 /// Height of a KPI row.
 pub(super) const KPI_H: f32 = 56.0;
@@ -150,89 +150,6 @@ pub(super) fn now_s() -> u32 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as u32)
-}
-
-/// One row of a facts table. A row with an empty `value` is a group heading.
-pub(super) struct Fact {
-    pub label: String,
-    pub value: String,
-    pub help: &'static str,
-    pub tone: Tone,
-}
-
-/// A fact with neutral tone.
-pub(super) fn fact(label: impl Into<String>, value: impl Into<String>, help: &'static str) -> Fact {
-    Fact {
-        label: label.into(),
-        value: value.into(),
-        help,
-        tone: Tone::Neutral,
-    }
-}
-
-/// A group heading inside a facts table.
-pub(super) fn group(label: &str) -> Fact {
-    fact(label, "", "")
-}
-
-/// Label, value and what it means, as the trailing block (it scrolls inside itself).
-pub(super) fn facts(ui: &mut egui::Ui, id: &str, rows: &[Fact]) {
-    super::rows::trailing(ui, |ui, body| {
-        let label_w = (ui.available_width() * 0.3).clamp(150.0, 260.0);
-        widgets::table(ui, id)
-            .striped(true)
-            .min_scrolled_height(body)
-            .max_scroll_height(body)
-            .cell_layout(Layout::left_to_right(Align::Center))
-            .column(Column::exact(label_w).clip(true))
-            .column(Column::exact(150.0).clip(true))
-            .column(Column::remainder().clip(true))
-            .header(TABLE_ROW, |mut head| {
-                for name in ["What", "Now", "What it means"] {
-                    head.col(|ui| {
-                        ui.label(RichText::new(name).size(12.0).color(theme::muted(ui)));
-                    });
-                }
-            })
-            .body(|body| {
-                body.rows(TABLE_ROW, rows.len(), |mut row| {
-                    let Some(item) = rows.get(row.index()) else {
-                        return;
-                    };
-                    if item.value.is_empty() && item.help.is_empty() {
-                        row.col(|ui| {
-                            ui.label(RichText::new(&item.label).size(12.5).strong());
-                        });
-                        row.col(|_| {});
-                        row.col(|_| {});
-                        return;
-                    }
-                    row.col(|ui| {
-                        ui.add(egui::Label::new(RichText::new(&item.label).size(13.0)).truncate());
-                    });
-                    row.col(|ui| {
-                        let color = if item.tone == Tone::Neutral {
-                            ui.visuals().strong_text_color()
-                        } else {
-                            theme::tone(ui, item.tone)
-                        };
-                        ui.add(
-                            egui::Label::new(RichText::new(&item.value).size(13.0).color(color))
-                                .truncate(),
-                        );
-                    });
-                    row.col(|ui| {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(item.help).size(12.0).color(theme::muted(ui)),
-                            )
-                            .truncate(),
-                        )
-                        .on_hover_text(item.help);
-                    });
-                });
-            });
-    });
 }
 
 /// Bytes, or "—" when unknown.

@@ -122,8 +122,24 @@ impl Vitals {
             return;
         };
         if let Some(gpu) = &mut now.reading.gpu {
-            for (proc, pid) in gpu.per_pid.iter_mut().zip(pids) {
-                proc.pid = *pid;
+            // One fake pid becomes one real pid everywhere it appears: the totals, each adapter's
+            // processes and the NPU's.
+            let mut map = std::collections::HashMap::new();
+            let mut next = 0;
+            let mut real = |pid: u32| -> u32 {
+                *map.entry(pid).or_insert_with(|| {
+                    let at = next;
+                    next += 1;
+                    pids.get(at).copied().unwrap_or(pid)
+                })
+            };
+            let adapters = gpu.adapters.iter_mut().chain(gpu.npu.as_mut());
+            let procs = gpu
+                .per_pid
+                .iter_mut()
+                .chain(adapters.flat_map(|a| a.procs.iter_mut()));
+            for proc in procs {
+                proc.pid = real(proc.pid);
             }
         }
         let pattern = std::mem::take(&mut now.proc_mem);

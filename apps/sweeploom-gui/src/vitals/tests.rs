@@ -23,6 +23,15 @@ fn every_modal_has_its_tabs_and_the_detail_tabs_exist() {
     );
     assert_eq!(labels(Vital::Network), ["Overview", "Adapters", "Apps"]);
     assert_eq!(labels(Vital::Gpu), ["Overview", "Engines", "Apps"]);
+    let with_npu: Vec<_> = Vital::Gpu
+        .tabs_on(true)
+        .iter()
+        .map(|tab| tab.label())
+        .collect();
+    assert_eq!(with_npu, ["Overview", "Engines", "Apps", "NPU"]);
+    for vital in Vital::ALL.into_iter().filter(|v| *v != Vital::Gpu) {
+        assert_eq!(vital.tabs_on(true), vital.tabs(), "{vital:?}");
+    }
     assert!(Vital::Idle.tabs().is_empty());
     assert_eq!(Vital::Disk.first_tab(), Tab::Volumes);
     assert_eq!(Vital::Idle.first_tab(), Tab::Overview);
@@ -183,7 +192,12 @@ fn drawing_every_modal_in_a_layout_app_starts_no_thread() {
     app.nav = Nav::Overview;
     let ctx = egui::Context::default();
     for vital in Vital::ALL {
-        for tab in vital.tabs().iter().copied().chain([vital.first_tab()]) {
+        for tab in vital
+            .tabs_on(true)
+            .iter()
+            .copied()
+            .chain([vital.first_tab()])
+        {
             app.vitals
                 .open(vital, Some(tab), Focus::None, None, Nav::Overview);
             let _ = ctx.run(egui::RawInput::default(), |ctx| {

@@ -119,6 +119,26 @@ fn ctrl_numbers_switch_tabs_inside_the_modal() {
 }
 
 #[test]
+fn ctrl_four_opens_the_npu_tab_of_the_gpu_modal() {
+    let (mut app, ctx) = opened(Vital::Gpu, None);
+    assert!(app.vitals.npu_present());
+    frame(&mut app, &ctx, vec![press(Key::Num4, ctrl())]);
+    assert_eq!(app.vitals.current(), Some((Vital::Gpu, Tab::Npu)));
+    frame(&mut app, &ctx, vec![press(Key::Num2, ctrl())]);
+    assert_eq!(app.vitals.current(), Some((Vital::Gpu, Tab::Engines)));
+}
+
+#[test]
+fn an_npu_row_opens_the_inspector_for_its_process() {
+    let (mut app, ctx) = opened(Vital::Gpu, Some(Tab::Npu));
+    assert!(app.vitals.view.rows >= 2, "the NPU lists its two processes");
+    app.vitals.view.selected = Some(0);
+    frame(&mut app, &ctx, vec![press(Key::Enter, Modifiers::NONE)]);
+    frame(&mut app, &ctx, Vec::new());
+    assert!(app.inspect.is_open() && app.inspect.is_over());
+}
+
+#[test]
 fn down_then_enter_opens_the_inspector_over_the_modal() {
     let (mut app, ctx) = opened(Vital::Memory, Some(Tab::Apps));
     assert!(app.vitals.view.rows > 0, "the table reported its rows");
@@ -136,6 +156,7 @@ fn every_row_table_of_every_modal_opens_the_inspector_on_enter() {
         (Vital::Cpu, Tab::Apps),
         (Vital::Memory, Tab::Apps),
         (Vital::Gpu, Tab::Apps),
+        (Vital::Gpu, Tab::Npu),
         (Vital::Idle, Tab::Overview),
     ];
     for (vital, tab) in cases {

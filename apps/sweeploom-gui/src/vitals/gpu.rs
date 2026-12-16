@@ -1,15 +1,15 @@
-//! GPU modal: Overview (engines now, memory, history, the adapters when roomy) and the tab dispatch.
-//! Engines and Apps live in `gpu_apps.rs`. Windows with GPU counters only.
+//! GPU modal: Overview (the devices, engines now, memory, history) and the tab dispatch. Engines and
+//! Apps live in `gpu_apps.rs`, the devices in `gpu_devices.rs`, the NPU tab in `npu.rs`. Windows
+//! with GPU counters only.
 
 use eframe::egui;
-use sweeploom_hostperf::GpuNow;
+use sweeploom_hostperf::{GpuNow, MemPool};
 
-use super::bodies::Head;
+use super::gpu_head::picked;
 use super::kit::{self, ChartSpec, GAP, Kpi, Series, kpi};
-use super::{Range, Tab, gpu_apps, history};
+use super::{Range, Tab, gpu_apps, gpu_devices, history, npu};
 use crate::app::SweepLoomApp;
 use crate::format::format_bytes;
-use crate::icons::Glyph;
 use crate::theme::{self, Tone};
 use crate::widgets;
 use crate::widgets::series::{Line, Style, TimeChart, Unit, time_chart};
@@ -31,39 +31,6 @@ pub(super) fn engine(g: &GpuNow, kind: &str) -> f32 {
         .min(100.0)
 }
 
-/// Dedicated memory in use over all adapters and the largest adapter's size.
-pub(super) fn memory(g: &GpuNow) -> (u64, Option<u64>) {
-    let used = g.adapters.iter().filter_map(|a| a.dedicated_used).sum();
-    let total = g.adapters.iter().filter_map(|a| a.dedicated_total).max();
-    (used, total)
-}
-
-pub(super) fn head(app: &SweepLoomApp) -> Head {
-    let g = gpu(app);
-    let names: Vec<String> = g
-        .iter()
-        .flat_map(|g| g.adapters.iter().filter_map(|a| a.name.clone()))
-        .collect();
-    let (top, mem) = g.as_ref().map_or((String::new(), String::new()), |g| {
-        let busiest = g
-            .engines
-            .iter()
-            .max_by(|a, b| a.pct.total_cmp(&b.pct))
-            .map_or("idle".into(), |e| e.kind.clone());
-        let (used, total) = memory(g);
-        (
-            busiest,
-            format!("{} of {}", format_bytes(used), kit::bytes(total)),
-        )
-    });
-    Head {
-        glyph: Glyph::Tab(crate::icons::TabGlyph::Model),
-        subtitle: format!("{top} · {mem} dedicated · {}", names.join(", ")),
-        value: g.map_or("—".into(), |g| format!("{:.0} %", g.total_pct)),
-        tone: Tone::Neutral,
-    }
-}
-
 pub(super) fn body(app: &mut SweepLoomApp, ui: &mut egui::Ui, tab: Tab) {
     let Some(g) = gpu(app) else {
         kit::empty(
@@ -73,17 +40,38 @@ pub(super) fn body(app: &mut SweepLoomApp, ui: &mut egui::Ui, tab: Tab) {
         return;
     };
     match tab {
-        Tab::Engines => gpu_apps::engines(ui, &g),
+        Tab::Engines => gpu_apps::engines(app, ui, &g),
         Tab::Apps => gpu_apps::apps(app, ui, &g),
-        // The NPU tab body arrives with the modal work; until then it shows the engines.
-        Tab::Npu => gpu_apps::engines(ui, &g),
+        Tab::Npu => npu::body(app, ui, &g),
         _ => overview(app, ui, &g),
     }
 }
 
-fn kpi_row(ui: &mut egui::Ui, g: &GpuNow) {
-    let (used, total) = memory(g);
-    let shared: u64 = g.adapters.iter().filter_map(|a| a.shared_used).sum();
+/// Memory of the reported adapter: bytes in use and "of 31.5 GB shared".
+fn memory_kpi(app: &SweepLoomApp, g: &GpuNow) -> Kpi {
+    let (value, sub) = picked(app, g).map_or_else(
+        || ("—".to_owned(), "no adapter".to_owned()),
+        |a| {
+            let mem = a.memory();
+            let word = match mem.pool {
+                MemPool::Shared => "shared",
+                MemPool::Dedicated => "VRAM",
+            };
+            (
+                format_bytes(mem.used.unwrap_or(0)),
+                format!("of {} {word}", kit::bytes(mem.total)),
+            )
+        },
+    );
+    kpi(
+        "Memory",
+        value,
+        sub,
+        "Memory in use on the adapter shown in the header: its own video memory on a card, system RAM on an integrated GPU.",
+    )
+}
+
+fn kpi_row(app: &SweepLoomApp, ui: &mut egui::Ui, g: &GpuNow) {
     let pct = |v: f32| format!("{v:.0} %");
     let total_kpi = Kpi {
         tone: if g.total_pct >= 90.0 {
@@ -120,12 +108,7 @@ fn kpi_row(ui: &mut egui::Ui, g: &GpuNow) {
                 "memory transfers".into(),
                 "Moving data between system RAM and the GPU.",
             ),
-            kpi(
-                "Dedicated",
-                format_bytes(used),
-                format!("of {} · {} shared", kit::bytes(total), format_bytes(shared)),
-                "Video memory in use on the GPU, and system RAM the GPU borrows (shared).",
-            ),
+            memory_kpi(app, g),
         ],
     );
 }
@@ -221,17 +204,13 @@ fn stored_chart(app: &mut SweepLoomApp, ui: &mut egui::Ui, height: f32) {
 }
 
 fn overview(app: &mut SweepLoomApp, ui: &mut egui::Ui, g: &GpuNow) {
-    kpi_row(ui, g);
+    gpu_devices::strip(app, ui, g);
+    kpi_row(app, ui, g);
     ui.add_space(GAP);
-    let roomy = ui.available_height() > 420.0;
-    let height = if roomy { 220.0 } else { ui.available_height() };
+    let height = ui.available_height();
     if app.vitals.view.range == Range::Recent && !app.vitals.extra.engines.is_empty() {
         live_chart(app, ui, height);
     } else {
         stored_chart(app, ui, height);
-    }
-    if roomy {
-        ui.add_space(GAP);
-        gpu_apps::engines(ui, g);
     }
 }

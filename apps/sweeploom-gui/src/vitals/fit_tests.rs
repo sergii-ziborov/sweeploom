@@ -11,7 +11,18 @@ use crate::widgets::modal::size_for;
 
 /// `(body height, overflow)` of `vital`/`tab` drawn in a `window`-sized app.
 fn measure(vital: Vital, tab: super::Tab, window: egui::Vec2) -> (f32, f32) {
+    measure_with(vital, tab, window, |_| {})
+}
+
+/// `measure` after `prep` changed the app (the fake host, for one).
+fn measure_with(
+    vital: Vital,
+    tab: super::Tab,
+    window: egui::Vec2,
+    prep: impl FnOnce(&mut crate::app::SweepLoomApp),
+) -> (f32, f32) {
     let mut app = busy_app(16);
+    prep(&mut app);
     app.nav = Nav::Overview;
     app.vitals
         .open(vital, Some(tab), Focus::None, None, Nav::Overview);
@@ -41,7 +52,12 @@ fn every_modal_tab_fits_the_small_and_the_large_frame() {
     let mut failures = Vec::new();
     for window in [vec2(880.0, 600.0), vec2(1360.0, 860.0)] {
         for vital in Vital::ALL {
-            for tab in vital.tabs().iter().copied().chain([vital.first_tab()]) {
+            for tab in vital
+                .tabs_on(true)
+                .iter()
+                .copied()
+                .chain([vital.first_tab()])
+            {
                 let (body, overflow) = measure(vital, tab, window);
                 if overflow > 1.0 || body < 200.0 {
                     failures.push(format!(
@@ -49,6 +65,40 @@ fn every_modal_tab_fits_the_small_and_the_large_frame() {
                         window.x, window.y
                     ));
                 }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A graphics adapter with a reset, a nearly full pool, and a stopped card: the strip has four rows
+/// and the cards have problem lines, and nothing may spill at either size.
+#[test]
+fn the_gpu_modal_with_problems_fits_every_tab_at_both_sizes() {
+    use sweeploom_hostperf::fake::FakeSource;
+    use sweeploom_hostperf::{HostSource, Want};
+    let mut source = FakeSource::new(1).with_gpu_problems();
+    let want = Want {
+        gpu: true,
+        mem_detail: false,
+        cpu_detail: false,
+    };
+    let _ = source.read(want);
+    let sick = source.read(want).gpu.expect("a GPU");
+    let mut failures = Vec::new();
+    for window in [vec2(880.0, 600.0), vec2(1360.0, 860.0)] {
+        for tab in Vital::Gpu.tabs_on(true).iter().copied() {
+            let sick = sick.clone();
+            let (body, overflow) = measure_with(Vital::Gpu, tab, window, |app| {
+                if let Some(now) = &mut app.vitals.latest {
+                    now.reading.gpu = Some(sick);
+                }
+            });
+            if overflow > 1.0 || body < 200.0 {
+                failures.push(format!(
+                    "Gpu/{tab:?} at {}x{}: body {body:.0}, overflow {overflow:.1}",
+                    window.x, window.y
+                ));
             }
         }
     }

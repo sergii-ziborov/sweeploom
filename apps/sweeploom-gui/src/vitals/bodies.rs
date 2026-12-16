@@ -2,7 +2,7 @@
 
 use eframe::egui;
 
-use super::{Tab, Vital, cpu, disk, gpu, idle, memory, network};
+use super::{Tab, Vital, cpu, disk, gpu, gpu_head, idle, memory, network};
 use crate::app::SweepLoomApp;
 use crate::disks::DisksView;
 use crate::icons::Glyph;
@@ -25,7 +25,7 @@ pub(super) fn head(app: &SweepLoomApp, vital: Vital) -> Head {
         Vital::Memory => memory::head(app),
         Vital::Disk => disk::head(app),
         Vital::Network => network::head(app),
-        Vital::Gpu => gpu::head(app),
+        Vital::Gpu => gpu_head::head(app),
         Vital::Idle => idle::head(app),
     }
 }
@@ -44,6 +44,7 @@ pub(super) fn badge(app: &SweepLoomApp, vital: Vital, tab: Tab) -> Option<String
         (Vital::Gpu, Tab::Engines) => now
             .and_then(|n| n.reading.gpu.as_ref())
             .and_then(|g| count(g.engines.len())),
+        (Vital::Gpu, Tab::Overview | Tab::Npu) => count(gpu_head::issue_count(app, tab)),
         (Vital::Disk, Tab::Volumes) => count(app.volumes.len()),
         (Vital::Disk, Tab::Reclaim) => count(app.review.len()),
         _ => None,
@@ -99,7 +100,11 @@ pub(super) fn footer(app: &SweepLoomApp, vital: Vital, tab: Tab) -> (String, Vec
             ],
         ),
         Vital::Gpu => (
-            "Windows GPU counters, every second while open",
+            if tab == Tab::Npu {
+                "Windows GPU counters, every second while open \u{b7} the NPU is not kept in history"
+            } else {
+                "Windows GPU counters, every second while open"
+            },
             vec![sessions(SessionsView::AllApps)],
         ),
         Vital::Idle => (idle::caption(app), vec![sessions(SessionsView::Dev)]),

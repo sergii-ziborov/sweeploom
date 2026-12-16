@@ -14,7 +14,12 @@ fn overview_activity_and_every_modal_stub_fit_880x600_and_start_no_thread() {
     let activity = Some(TabKey::Disks(DisksView::Activity));
     failures.extend(check(&mut app, Nav::Disks, activity, content));
     for vital in Vital::ALL {
-        for tab in vital.tabs().iter().copied().chain([vital.first_tab()]) {
+        for tab in vital
+            .tabs_on(true)
+            .iter()
+            .copied()
+            .chain([vital.first_tab()])
+        {
             app.nav = Nav::Overview;
             app.vitals
                 .open(vital, Some(tab), Focus::None, None, Nav::Overview);
