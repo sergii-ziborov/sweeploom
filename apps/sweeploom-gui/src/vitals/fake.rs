@@ -88,6 +88,7 @@ impl Vitals {
         vitals.rings = core.rings();
         vitals.extra = core.extra.clone();
         vitals.latest = Some(latest);
+        vitals.note_npu();
         vitals.gpu_present = source.gpu_present();
         vitals
     }

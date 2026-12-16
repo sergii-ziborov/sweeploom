@@ -1,4 +1,4 @@
-//! The Network and GPU tiles of the Overview.
+//! The Network tile of the Overview, and the history tile shared with the GPU tiles.
 
 use super::{metric, tile};
 use crate::app::SweepLoomApp;
@@ -50,55 +50,7 @@ pub(super) fn network_card(app: &SweepLoomApp) -> Metric {
     ))
 }
 
-pub(super) fn gpu_card(app: &SweepLoomApp) -> Metric {
-    if app.rewind.is_rewound() {
-        let host = crate::rewind::host_at(app);
-        let trend = crate::rewind::tail(app).map_or_else(Vec::new, |tail| tail.gpu.clone());
-        return historical(
-            Glyph::Tab(crate::icons::TabGlyph::Model),
-            "GPU",
-            host.gpu_pct.map(|pct| format!("{pct:.0}%")),
-            "GPU load".into(),
-            trend,
-            Some(100.0),
-        );
-    }
-    let (value, sub, spark) = app
-        .vitals
-        .latest()
-        .and_then(|n| n.reading.gpu.as_ref().map(|g| (n, g)))
-        .map_or_else(
-            || ("—".to_owned(), "measuring…".to_owned(), Vec::new()),
-            |(n, g)| {
-                let top = g
-                    .engines
-                    .iter()
-                    .max_by(|a, b| a.pct.total_cmp(&b.pct))
-                    .map_or("idle", |e| e.kind.as_str());
-                let used: u64 = g.adapters.iter().filter_map(|a| a.dedicated_used).sum();
-                let total = g.adapters.iter().filter_map(|a| a.dedicated_total).max();
-                let mem = total.map_or_else(
-                    || format_bytes(used),
-                    |t| format!("{} of {}", format_bytes(used), format_bytes(t)),
-                );
-                (
-                    format!("{:.0}%", g.total_pct),
-                    format!("{top} · {mem}"),
-                    n.gpu_spark.clone(),
-                )
-            },
-        );
-    metric(tile(
-        Glyph::Tab(crate::icons::TabGlyph::Model),
-        "GPU",
-        value,
-        sub,
-        Tone::Neutral,
-        TileViz::Trend(spark, Some(100.0)),
-    ))
-}
-
-fn historical(
+pub(super) fn historical(
     icon: Glyph,
     label: &str,
     value: Option<String>,

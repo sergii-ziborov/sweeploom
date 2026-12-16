@@ -18,7 +18,7 @@ use super::store::Store;
 use crate::metrics_gate::{Gate, Who};
 
 /// Points kept for tile sparklines.
-const SPARK: usize = 60;
+pub(super) const SPARK: usize = 60;
 /// Saves at most this often.
 const SAVE_EVERY: Duration = Duration::from_secs(600);
 /// Adapter details at most this often.
@@ -42,6 +42,10 @@ pub(crate) struct Extra {
     pub if_rates: HashMap<String, (f64, f64)>,
     /// Last 60 loads per GPU engine type.
     pub engines: BTreeMap<String, VecDeque<f32>>,
+    /// Last 60 loads per graphics adapter, by luid (the NPU is not among them).
+    pub adapters: BTreeMap<String, VecDeque<f32>>,
+    /// Last 60 loads of the NPU.
+    pub npu: VecDeque<f32>,
     /// Peak down and up rates over the live ring.
     pub peak: (f64, f64),
 }
@@ -66,7 +70,7 @@ pub(crate) struct Core {
     pub extra: Extra,
 }
 
-fn push_spark(spark: &mut Vec<f32>, value: f32) {
+pub(super) fn push_spark(spark: &mut Vec<f32>, value: f32) {
     spark.push(value);
     if spark.len() > SPARK {
         spark.drain(..spark.len() - SPARK);
@@ -134,14 +138,7 @@ impl Core {
         );
         push_spark(&mut now.net_spark, (rx + tx) as f32);
         if let Some(gpu) = &reading.gpu {
-            push_spark(&mut now.gpu_spark, gpu.total_pct);
-            for engine in &gpu.engines {
-                let line = self.extra.engines.entry(engine.kind.clone()).or_default();
-                line.push_back(engine.pct);
-                while line.len() > SPARK {
-                    line.pop_front();
-                }
-            }
+            super::sampler_gpu::fold(&mut self.extra, now, gpu);
         }
         self.extra.peak = (self.extra.peak.0.max(rx), self.extra.peak.1.max(tx));
         self.extra.if_rates = per_if;

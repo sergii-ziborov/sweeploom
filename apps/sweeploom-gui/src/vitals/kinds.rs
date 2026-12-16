@@ -48,6 +48,8 @@ pub(crate) enum Tab {
     Locations,
     /// Disk: Cleanup candidates.
     Reclaim,
+    /// GPU: the neural processing unit (M1; only offered when the machine has one).
+    Npu,
 }
 
 impl Tab {
@@ -66,6 +68,7 @@ impl Tab {
             Self::Activity => "Activity",
             Self::Locations => "Locations",
             Self::Reclaim => "Reclaim",
+            Self::Npu => "NPU",
         }
     }
 }
@@ -102,6 +105,15 @@ impl Vital {
             Self::Network => &[Tab::Overview, Tab::Adapters, Tab::Apps],
             Self::Gpu => &[Tab::Overview, Tab::Engines, Tab::Apps],
             Self::Idle => &[],
+        }
+    }
+
+    /// The tabs when the machine does or does not have an NPU (M1 addition): the GPU modal gets a
+    /// fourth tab; every other modal is as `tabs()`.
+    pub(crate) const fn tabs_on(self, npu: bool) -> &'static [Tab] {
+        match (self, npu) {
+            (Self::Gpu, true) => &[Tab::Overview, Tab::Engines, Tab::Apps, Tab::Npu],
+            _ => self.tabs(),
         }
     }
 

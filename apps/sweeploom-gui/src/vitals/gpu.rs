@@ -75,6 +75,8 @@ pub(super) fn body(app: &mut SweepLoomApp, ui: &mut egui::Ui, tab: Tab) {
     match tab {
         Tab::Engines => gpu_apps::engines(ui, &g),
         Tab::Apps => gpu_apps::apps(app, ui, &g),
+        // The NPU tab body arrives with the modal work; until then it shows the engines.
+        Tab::Npu => gpu_apps::engines(ui, &g),
         _ => overview(app, ui, &g),
     }
 }

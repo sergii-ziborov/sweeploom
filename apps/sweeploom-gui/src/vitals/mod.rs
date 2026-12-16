@@ -38,6 +38,7 @@ mod fake;
 mod frame;
 mod gpu;
 mod gpu_apps;
+pub(crate) mod gpu_pick;
 mod history;
 pub(crate) mod idle;
 mod legend;
@@ -57,6 +58,7 @@ pub(crate) mod places;
 mod reclaim;
 mod rows;
 mod sampler;
+mod sampler_gpu;
 mod state;
 mod store;
 pub(crate) mod workload;
@@ -101,6 +103,8 @@ pub(crate) struct Vitals {
     open: Option<Open>,
     latest: Option<HostNow>,
     gpu_present: bool,
+    /// An NPU was in a reading (sticky, so its tab does not come and go).
+    npu_seen: bool,
     /// Tests and shots: never start a thread.
     inert: bool,
     sampler: Option<sampler::Handle>,
@@ -123,6 +127,7 @@ impl Vitals {
             open: None,
             latest: None,
             gpu_present: false,
+            npu_seen: false,
             inert: false,
             sampler: None,
             seen: 0,
@@ -147,7 +152,7 @@ impl Vitals {
         on: Nav,
     ) {
         let tab = tab
-            .filter(|tab| vital.tabs().contains(tab))
+            .filter(|tab| vital.tabs_on(self.npu_present()).contains(tab))
             .unwrap_or(vital.first_tab());
         self.view = state::View::opened(&focus, self.view.range);
         self.open = Some(Open {
@@ -189,6 +194,29 @@ impl Vitals {
         self.gpu_present
     }
 
+    /// The machine has an NPU (it has been in a reading).
+    pub(crate) fn npu_present(&self) -> bool {
+        self.npu_seen
+    }
+
+    /// Remember an NPU in the latest reading.
+    fn note_npu(&mut self) {
+        self.npu_seen |= self
+            .latest
+            .as_ref()
+            .is_some_and(|n| n.reading.gpu.as_ref().is_some_and(|g| g.npu.is_some()));
+    }
+
+    /// Last 60 loads of one graphics adapter.
+    pub(crate) fn gpu_line(&self, luid: &str) -> Option<&std::collections::VecDeque<f32>> {
+        self.extra.adapters.get(luid)
+    }
+
+    /// Last 60 loads of the NPU.
+    pub(crate) fn npu_line(&self) -> Option<&std::collections::VecDeque<f32>> {
+        Some(&self.extra.npu).filter(|line| !line.is_empty())
+    }
+
     /// Which modal and tab are open.
     pub(crate) fn current(&self) -> Option<(Vital, Tab)> {
         self.open.as_ref().map(|open| (open.vital, open.tab))
@@ -196,8 +224,9 @@ impl Vitals {
 
     /// Switch tab inside the open modal.
     pub(crate) fn set_tab(&mut self, tab: Tab) {
+        let npu = self.npu_present();
         if let Some(open) = &mut self.open
-            && open.vital.tabs().contains(&tab)
+            && open.vital.tabs_on(npu).contains(&tab)
             && open.tab != tab
         {
             open.tab = tab;

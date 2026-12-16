@@ -19,12 +19,13 @@ fn every_tile_opens_its_modal_in_tile_order_and_the_screen_stays() {
         .map(|(_, pick)| pick)
         .collect();
     let mut opened = Vec::new();
+    let mut tabs = Vec::new();
     for pick in picks {
         apply(&mut app, pick);
         assert_eq!(app.nav, Nav::Overview, "a tile never changes the screen");
         if let Some((vital, tab)) = app.vitals.current() {
-            assert_eq!(tab, vital.first_tab());
             opened.push(vital);
+            tabs.push(tab);
         }
         app.vitals.close();
     }
@@ -41,8 +42,22 @@ fn every_tile_opens_its_modal_in_tile_order_and_the_screen_stays() {
     };
     if app.vitals.gpu_present() && !crate::edition::STORE {
         want.push(Vital::Gpu);
+        if app.vitals.npu_present() {
+            // The NPU tile comes last and opens the GPU modal on its own tab.
+            want.push(Vital::Gpu);
+        }
     }
     assert_eq!(opened, want);
+    let npu_tile = app.vitals.npu_present() && !crate::edition::STORE;
+    for (i, tab) in tabs.iter().enumerate() {
+        let last_npu = npu_tile && i + 1 == tabs.len();
+        let expect = if last_npu {
+            Tab::Npu
+        } else {
+            opened[i].first_tab()
+        };
+        assert_eq!(*tab, expect);
+    }
 }
 
 #[test]

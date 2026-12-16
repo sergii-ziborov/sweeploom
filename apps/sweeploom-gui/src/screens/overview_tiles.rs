@@ -8,10 +8,13 @@ use crate::app::SweepLoomApp;
 use crate::format::format_bytes;
 use crate::icons::Glyph;
 use crate::nav::{Dest, Nav};
-use crate::vitals::{Focus, Vital};
+use crate::vitals::{Focus, Tab, Vital};
 use crate::widgets::{Metric, StatTile, TileViz, Tone, cpu_cores};
-use net::{gpu_card, network_card};
+use gpu::{gpu_card, npu_card};
+use net::network_card;
 
+#[path = "overview_tiles_gpu.rs"]
+mod gpu;
 #[path = "overview_tiles_net.rs"]
 mod net;
 
@@ -65,6 +68,10 @@ pub(super) fn overview_cards(
         out.push((idle_card(app), modal(Vital::Idle)));
         if app.vitals.gpu_present() {
             out.push((gpu_card(app), modal(Vital::Gpu)));
+            if app.vitals.npu_present() {
+                let pick = Pick::Vital(Vital::Gpu, Some(Tab::Npu), Focus::None);
+                out.push((npu_card(app), pick));
+            }
         }
     }
     out

@@ -130,6 +130,7 @@ pub(super) fn exchange(app: &mut SweepLoomApp, ctx: &egui::Context) {
     }
     vitals.gpu_present = shared.gpu_present;
     drop(shared);
+    vitals.note_npu();
     if open.is_some() {
         ctx.request_repaint_after(Duration::from_millis(500));
     }
@@ -160,7 +161,7 @@ pub(super) fn keys(app: &mut SweepLoomApp, ctx: &egui::Context) {
     .enumerate()
     {
         if ctrl(key)
-            && let Some(tab) = vital.tabs().get(n)
+            && let Some(tab) = vital.tabs_on(app.vitals.npu_present()).get(n)
         {
             app.vitals.set_tab(*tab);
         }

@@ -144,6 +144,23 @@ fn the_fake_host_is_wide_enough_for_every_detail_tab() {
     );
     let gpu = now.reading.gpu.as_ref().expect("two readings, so a GPU");
     assert_eq!(gpu.adapters.len(), 2);
+    assert_eq!(vitals.extra.adapters.len(), 2);
+    assert!(
+        vitals
+            .extra
+            .adapters
+            .values()
+            .all(|l| !l.is_empty() && l.len() <= 60)
+    );
+    assert!(vitals.npu_line().is_some_and(|l| l.len() <= 60));
+    assert!(vitals.npu_present() && gpu.npu.is_some());
+    assert!(!vitals.extra.engines.contains_key("Neural"));
+    assert_eq!(Vital::Gpu.tabs_on(true).len(), 4);
+    assert_eq!(Vital::Gpu.tabs_on(false), Vital::Gpu.tabs());
+    assert_eq!(
+        Vital::Gpu.tabs_on(true).last().map(|t| t.label()),
+        Some("NPU")
+    );
     assert!(
         gpu.per_pid
             .iter()

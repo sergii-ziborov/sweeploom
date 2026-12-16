@@ -142,6 +142,7 @@ fn glyph(tab: Tab) -> Glyph {
         Tab::Activity => TabGlyph::Pulse,
         Tab::Locations => TabGlyph::FolderOpen,
         Tab::Reclaim => TabGlyph::Trash,
+        Tab::Npu => TabGlyph::Model,
     })
 }
 
@@ -159,7 +160,7 @@ fn tab_bar(
             .layout(Layout::top_down(Align::Min)),
     );
     let specs: Vec<_> = vital
-        .tabs()
+        .tabs_on(app.vitals.npu_present())
         .iter()
         .map(|t| {
             let mut spec = TabSpec::new(*t, t.label());
