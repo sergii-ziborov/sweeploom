@@ -40,7 +40,8 @@ impl Default for DiskUsage {
 /// Measure the entire directory, including source, hidden files and generated
 /// output. No file-count cap or inspector row cap is applied. Symlinks are not
 /// followed; sparse files use allocated blocks and hard links count once on Unix.
-/// Folders are read in parallel on the Weavatrix Scan worker pool.
+/// Folders are read in parallel on the Weavatrix Scan worker pool; on Windows file
+/// sizes come from the directory listing, on Unix each entry costs one `lstat`.
 pub fn directory_disk_usage(root: &Path) -> io::Result<DiskUsage> {
     let metadata = fs::symlink_metadata(root)?;
     if !metadata.is_dir() || metadata.file_type().is_symlink() {
@@ -56,6 +57,7 @@ pub fn directory_disk_usage(root: &Path) -> io::Result<DiskUsage> {
     ParallelWalker::new(root)
         .options(
             WalkOptions::default()
+                .with_metadata(cfg!(not(unix)))
                 .with_follow_links(false)
                 .with_root_symlink_policy(RootSymlinkPolicy::Reject),
         )
@@ -98,6 +100,19 @@ impl Totals {
         if entry.is_symlink() {
             return;
         }
+        // Off Unix the walker already read the size from the directory listing
+        // (`FindNextFileW` data on Windows), so a file is never opened here, and
+        // folders, which add no bytes off Unix, cost nothing.
+        #[cfg(not(unix))]
+        {
+            if !entry.is_file() {
+                return;
+            }
+            if let Some(bytes) = entry.bytes() {
+                self.add_file(bytes);
+                return;
+            }
+        }
         let Ok(metadata) = fs::symlink_metadata(entry.path()) else {
             self.error();
             return;
@@ -120,12 +135,16 @@ impl Totals {
             self.bytes.fetch_add(blocks, Ordering::Relaxed);
         }
         if metadata.is_file() {
-            #[cfg(not(unix))]
-            self.bytes.fetch_add(metadata.len(), Ordering::Relaxed);
-            self.logical_bytes
-                .fetch_add(metadata.len(), Ordering::Relaxed);
-            self.files.fetch_add(1, Ordering::Relaxed);
+            self.add_file(metadata.len());
         }
+    }
+
+    /// Count one file of `len` logical bytes; off Unix that is also its disk usage.
+    fn add_file(&self, len: u64) {
+        #[cfg(not(unix))]
+        self.bytes.fetch_add(len, Ordering::Relaxed);
+        self.logical_bytes.fetch_add(len, Ordering::Relaxed);
+        self.files.fetch_add(1, Ordering::Relaxed);
     }
 }
 
