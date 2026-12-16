@@ -2,7 +2,9 @@
 
 use eframe::egui::{self, CornerRadius, RichText, Sense};
 
-use super::{Tone, meter, sparkline_max};
+use super::Tone;
+use super::tile::{paint_chart, viz_kind};
+use super::tile_plan::{ChartKind, chart_for};
 use crate::icons::{self, Glyph};
 use crate::nav::Dest;
 use crate::theme;
@@ -123,21 +125,19 @@ pub fn stat_tile(
                 .selectable(false)
                 .truncate(),
         );
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            let width = ui.available_width().max(24.0);
-            let accent = if tile.tone == Tone::Neutral {
-                theme::series(ui, 0)
-            } else {
-                color
-            };
-            match &tile.viz {
-                TileViz::None => {}
-                TileViz::Meter(fill) => meter(ui, *fill, accent, width, 6.0),
-                TileViz::Trend(values, max) => {
-                    sparkline_max(ui, values, egui::vec2(width, 24.0), accent, *max);
-                }
-            }
-        });
+        // The chart gets its own rect at the bottom, and only if it fits
+        // under the text.
+        let inner = ui.max_rect();
+        let room = inner.bottom() - ui.cursor().top();
+        let chart = chart_for(room, viz_kind(&tile.viz));
+        if chart != ChartKind::None {
+            let top = inner.bottom() - chart.height();
+            let rect =
+                egui::Rect::from_min_max(egui::pos2(inner.left(), top), inner.right_bottom());
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                paint_chart(ui, tile, chart);
+            });
+        }
     })
 }
 

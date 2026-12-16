@@ -10,6 +10,15 @@ use crate::theme;
 mod heat;
 #[path = "widgets_rank.rs"]
 mod rank;
+#[path = "widgets_segments.rs"]
+mod segments;
+
+pub use segments::segment_rects;
+
+/// Surface gap between stacked-bar segments.
+pub const SEGMENT_GAP: f32 = 2.0;
+/// Narrowest a stacked-bar segment is drawn.
+pub const SEGMENT_MIN_W: f32 = 2.0;
 
 pub use heat::{HeatRow, heatmap};
 pub use rank::{Rank, rank_bars};
@@ -120,16 +129,17 @@ pub fn segment_bar(ui: &mut egui::Ui, segments: &[Segment], height: f32) {
         ui.painter().rect_filled(rect, radius, theme::inset(ui));
         return;
     }
-    let visible: Vec<&Segment> = segments.iter().filter(|s| s.value > 0.0).collect();
-    let gap = 2.0;
-    let usable = rect.width() - gap * (visible.len().saturating_sub(1)) as f32;
-    let mut x = rect.left();
+    let values: Vec<f64> = segments.iter().map(|s| s.value).collect();
+    let rects = segment_rects(rect, &values, SEGMENT_GAP, SEGMENT_MIN_W);
+    let drawn: Vec<(&Segment, egui::Rect)> = segments
+        .iter()
+        .zip(rects)
+        .filter_map(|(segment, part)| Some((segment, part?)))
+        .collect();
     let hover = response.hover_pos();
-    for (index, segment) in visible.iter().enumerate() {
-        let w = (usable * (segment.value / total) as f32).max(2.0);
-        let part = egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(w, height));
+    for (index, (segment, part)) in drawn.iter().enumerate() {
         let first = index == 0;
-        let last = index + 1 == visible.len();
+        let last = index + 1 == drawn.len();
         let corner = CornerRadius {
             nw: if first { radius } else { 1 },
             sw: if first { radius } else { 1 },
@@ -142,7 +152,7 @@ pub fn segment_bar(ui: &mut egui::Ui, segments: &[Segment], height: f32) {
         } else {
             segment.color
         };
-        ui.painter().rect_filled(part, corner, color);
+        ui.painter().rect_filled(*part, corner, color);
         if hot {
             let share = 100.0 * segment.value / total;
             response.clone().on_hover_ui_at_pointer(|ui| {
@@ -150,7 +160,6 @@ pub fn segment_bar(ui: &mut egui::Ui, segments: &[Segment], height: f32) {
                 ui.label(format!("{} · {share:.0}%", segment.detail));
             });
         }
-        x += w + gap;
     }
 }
 

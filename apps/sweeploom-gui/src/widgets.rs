@@ -33,6 +33,8 @@ mod tabbar;
 mod tests;
 #[path = "widgets_tile.rs"]
 mod tile;
+#[path = "widgets_tile_plan.rs"]
+mod tile_plan;
 
 /// Logical cores in the latest sample. Zero until the first snapshot.
 #[must_use]

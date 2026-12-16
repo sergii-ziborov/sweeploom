@@ -74,17 +74,21 @@ pub(super) fn card_click(ui: &mut egui::Ui, id: &str, hover: &str) -> bool {
 }
 
 /// Index of the segment under a click on a bar drawn in `rect`.
-fn segment_at(rect: egui::Rect, segments: &[Segment], x: f32) -> Option<usize> {
-    let total: f64 = segments.iter().map(|s| s.value.max(0.0)).sum();
-    if total <= 0.0 {
-        return None;
+///
+/// Hit-tests the rects `segment_bar` drew, so a click lands on the segment
+/// under the pointer. A click in a gap goes to the nearest segment to its left.
+pub(super) fn segment_at(rect: egui::Rect, segments: &[Segment], x: f32) -> Option<usize> {
+    let values: Vec<f64> = segments.iter().map(|s| s.value).collect();
+    let rects = widgets::segment_rects(rect, &values, widgets::SEGMENT_GAP, widgets::SEGMENT_MIN_W);
+    let mut hit = None;
+    for (index, part) in rects.iter().enumerate() {
+        match part {
+            Some(part) if x < part.left() => break,
+            Some(_) => hit = Some(index),
+            None => {}
+        }
     }
-    let target = f64::from((x - rect.left()) / rect.width().max(1.0)) * total;
-    let mut sum = 0.0;
-    segments.iter().position(|s| {
-        sum += s.value.max(0.0);
-        target <= sum
-    })
+    hit
 }
 
 fn single(ui: &mut egui::Ui, memory: &Bar, disk: &Bar) -> Option<Pick> {
@@ -153,7 +157,8 @@ fn memory_body(
         if roomy { MEMORY_HELP } else { "" },
     );
     ui.add_space(theme::SM);
-    let bar = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), 12.0));
+    let width = ui.available_width().max(40.0);
+    let bar = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 12.0));
     widgets::segment_bar(ui, &memory.1, 12.0);
     let hit = ui.interact(bar, ui.id().with("memory-segments"), egui::Sense::click());
     if let Some(at) = widgets::pointer(hit)
@@ -194,3 +199,7 @@ fn memory_body(
     }
     pick
 }
+
+#[cfg(test)]
+#[path = "overview_fit_tests.rs"]
+mod tests;

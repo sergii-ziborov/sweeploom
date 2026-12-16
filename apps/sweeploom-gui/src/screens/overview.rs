@@ -31,7 +31,7 @@ mod tiles;
 fn tile_height(tier: Tier) -> f32 {
     match tier {
         Tier::Roomy => 120.0,
-        Tier::Compact => 96.0,
+        Tier::Compact => 106.0,
         Tier::Tight => 76.0,
     }
 }

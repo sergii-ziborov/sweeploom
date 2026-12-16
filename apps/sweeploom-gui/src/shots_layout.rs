@@ -71,6 +71,11 @@ pub(super) fn list() -> Vec<ShotSpec> {
     let small = |spec: ShotSpec| sized(spec, MIN.0, MIN.1);
     vec![
         small(shot("overview-880", Nav::Overview, none, 4, true)),
+        sized(
+            shot("overview-compact", Nav::Overview, none, 4, true),
+            1200.0,
+            680.0,
+        ),
         small(shot("sessions-880", Nav::Sessions, sessions_dev, 3, false)),
         small(shot(
             "cleanup-docker-880",
