@@ -13,6 +13,18 @@ pub const WIFI_ID: &str = "{6F1E0A21-3C7B-4D55-9A0E-1B2C3D4E5F60}";
 pub const ETH_ID: &str = "{A0B1C2D3-E4F5-4617-8899-AABBCCDDEEFF}";
 /// The two GPU adapters.
 pub const GPU_LUIDS: [&str; 2] = ["0x00000000_0x0000C3F2", "0x00000000_0x0000D1A0"];
+/// The NPU.
+pub const NPU_LUID: &str = "0x00000000_0x000113E6";
+/// System memory the integrated GPU and the NPU may use: 31.5 GiB.
+pub const SHARED_TOTAL: u64 = 33_812_275_200;
+/// Memory set aside for the integrated GPU at boot: 128 MiB.
+pub const IGPU_RESERVED: u64 = 134_217_728;
+/// Names of the fake adapters.
+pub const IGPU_NAME: &str = "Intel(R) Arc(TM) Graphics";
+/// See [`IGPU_NAME`].
+pub const DGPU_NAME: &str = "NVIDIA GeForce RTX 4060 Laptop GPU";
+/// See [`IGPU_NAME`].
+pub const NPU_NAME: &str = "Intel(R) AI Boost";
 
 fn cache(level: u8, kind: CacheKind, size_kib: u32, count: u32) -> CacheInfo {
     CacheInfo {

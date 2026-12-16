@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Pressure, WifiBand};
+use crate::{AdapterKind, GpuIssue, MemPool, Pressure, WifiBand};
 
 const ALL: Want = Want {
     gpu: true,
@@ -90,7 +90,24 @@ fn the_gpu_has_two_adapters_and_appears_from_the_second_reading_when_asked() {
             .iter()
             .all(|a| a.name.is_some() && a.dedicated_total.is_some())
     );
+    assert_eq!(
+        gpu.adapters.iter().map(|a| a.kind).collect::<Vec<_>>(),
+        [AdapterKind::Integrated, AdapterKind::Discrete]
+    );
+    let npu = gpu.npu.as_ref().expect("the fake has an NPU");
+    assert_eq!(npu.kind, AdapterKind::Npu);
+    assert_eq!(npu.name.as_deref(), Some("Intel(R) AI Boost"));
+    assert_eq!(npu.procs.len(), 2);
     assert!(gpu.engines.iter().any(|e| e.kind == "3D"));
+    assert!(gpu.engines.iter().all(|e| e.kind != "Neural"));
+    let busiest = gpu.adapters.iter().map(|a| a.total_pct).fold(0.0, f32::max);
+    assert!((gpu.total_pct - busiest).abs() < f32::EPSILON);
+    assert!(
+        gpu.adapters
+            .iter()
+            .all(|a| (2..=3).contains(&a.procs.len()))
+    );
+    assert!(gpu.offline.is_empty());
     assert_eq!(gpu.per_pid[0].pid, 3388);
     assert!(
         gpu.per_pid
@@ -102,6 +119,53 @@ fn the_gpu_has_two_adapters_and_appears_from_the_second_reading_when_asked() {
     source.read(Want::default());
     assert!(source.read(Want::default()).gpu.is_none(), "not asked for");
     assert!(source.gpu_present());
+}
+
+#[test]
+fn the_fake_gpu_shows_memory_pools_drivers_and_one_issue() {
+    let gpu = readings(2, 2).remove(1).gpu.unwrap();
+    let [igpu, dgpu] = &gpu.adapters[..] else {
+        panic!("two adapters");
+    };
+    let mem = igpu.memory();
+    assert_eq!(mem.pool, MemPool::Shared);
+    assert_eq!(
+        (mem.used, mem.total),
+        (Some(2_405_892_096), Some(33_812_275_200))
+    );
+    assert_eq!(mem.reserved, Some(134_217_728));
+    assert_eq!(dgpu.memory().pool, MemPool::Dedicated);
+    assert_eq!(igpu.driver.version.as_deref(), Some("32.0.101.8991"));
+    assert_eq!(dgpu.driver.date, Some((2025, 11, 3)));
+    assert!(igpu.issues.is_empty());
+    let resets = dgpu.issues.as_slice();
+    let GpuIssue::Resets {
+        count: 2,
+        last_unix,
+    } = resets[0]
+    else {
+        panic!("the dGPU has two resets: {resets:?}");
+    };
+    let now = (START_MS + 1000) / 1000;
+    assert_eq!(now - last_unix, 3 * 86_400);
+    assert_eq!(dgpu.short_name(), "RTX 4060");
+}
+
+#[test]
+fn the_problem_variant_adds_a_stopped_device_and_a_full_memory() {
+    let mut source = FakeSource::new(2).with_gpu_problems();
+    source.read(ALL);
+    let gpu = source.read(ALL).gpu.unwrap();
+    assert_eq!(gpu.offline.len(), 1);
+    let stopped = &gpu.offline[0];
+    assert!(stopped.luid.is_empty());
+    assert_eq!(stopped.issues, vec![GpuIssue::Problem { code: 43 }]);
+    assert!(
+        gpu.adapters[0]
+            .issues
+            .iter()
+            .any(|i| matches!(i, GpuIssue::MemoryNearlyFull { .. }))
+    );
 }
 
 #[test]

@@ -16,6 +16,8 @@ pub mod cpu;
 mod ffi;
 #[cfg(windows)]
 pub mod gpu;
+pub mod gpu_build;
+pub mod gpu_split;
 #[cfg(windows)]
 pub mod mem;
 #[cfg(windows)]

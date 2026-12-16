@@ -2,15 +2,16 @@
 //!
 //! Every reading is a function of the seed and a step counter that advances with each `read`, so a
 //! test can replay the same history. Counters only grow. Windows-style fields are filled; the GPU has
-//! two adapters; the network has Wi-Fi and Ethernet.
+//! an integrated and a discrete adapter and an NPU; the network has Wi-Fi and Ethernet.
 
 use std::collections::HashMap;
 
-use crate::fake_data::{self, ETH_ID, GIB, GPU_LUIDS, WIFI_ID};
+use crate::fake_data::{self, ETH_ID, GIB, WIFI_ID};
+use crate::fake_gpu;
 use crate::pressure;
 use crate::{
-    CoreExtra, CpuExtra, GpuAdapter, GpuEngine, GpuNow, GpuProc, HostSource, HostStatic, IfDetail,
-    IfKind, IfTotals, MemParts, PageFile, ProcMem, Reading, Throttle, Want,
+    CoreExtra, CpuExtra, HostSource, HostStatic, IfDetail, IfKind, IfTotals, MemParts, PageFile,
+    ProcMem, Reading, Throttle, Want,
 };
 
 /// Unix ms of the first reading: 2026-12-10 12:00:00 UTC. Each step adds one second.
@@ -23,6 +24,7 @@ pub struct FakeSource {
     rx: [u64; 2],
     tx: [u64; 2],
     last_private: HashMap<u32, u64>,
+    gpu_problems: bool,
 }
 
 /// A small mix of `seed` and `step` in 0..1000.
@@ -44,7 +46,16 @@ impl FakeSource {
             rx: [3 * GIB, 400_000_000],
             tx: [GIB, 90_000_000],
             last_private: HashMap::new(),
+            gpu_problems: false,
         }
+    }
+
+    /// The same host with a GPU in trouble: a display device Windows stopped (code 43, listed
+    /// as offline) and the integrated GPU's shared memory nearly full.
+    #[must_use]
+    pub fn with_gpu_problems(mut self) -> Self {
+        self.gpu_problems = true;
+        self
     }
 
     /// Readings taken so far.
@@ -171,65 +182,6 @@ impl FakeSource {
             one(ETH_ID, "Ethernet", IfKind::Ethernet, 1_000_000_000, 1),
         ]
     }
-
-    fn gpu(&self) -> GpuNow {
-        let engine = |kind: &str, pct: f32| GpuEngine {
-            kind: kind.to_owned(),
-            pct,
-        };
-        let wave = (self.step as f32 * 0.2).sin() * 6.0;
-        let engines = vec![
-            engine("3D", 23.0 + wave),
-            engine("VideoDecode", 4.0),
-            engine("Copy", 2.0),
-        ];
-        let adapter =
-            |luid: &str, name: &str, used: u64, total: u64, shared: u64, busy: f32| GpuAdapter {
-                luid: luid.to_owned(),
-                name: Some(name.to_owned()),
-                dedicated_used: Some(used),
-                dedicated_total: Some(total),
-                shared_used: Some(shared),
-                shared_total: Some(16 * GIB),
-                total_pct: busy,
-                engines: vec![engine("3D", busy)],
-            };
-        let proc = |pid, pct: f32, dedicated: u64| GpuProc {
-            pid,
-            total_pct: pct,
-            engines: vec![engine("3D", pct)],
-            dedicated: Some(dedicated),
-            shared: Some(dedicated / 8),
-            committed: Some(dedicated + dedicated / 4),
-        };
-        GpuNow {
-            total_pct: 23.0 + wave,
-            engines,
-            adapters: vec![
-                adapter(
-                    GPU_LUIDS[0],
-                    "Intel(R) Arc(TM) Graphics",
-                    GIB / 4,
-                    GIB / 2,
-                    GIB / 5,
-                    3.0,
-                ),
-                adapter(
-                    GPU_LUIDS[1],
-                    "NVIDIA GeForce RTX 4060 Laptop GPU",
-                    GIB + GIB / 10,
-                    8 * GIB,
-                    GIB * 2 / 5,
-                    23.0 + wave,
-                ),
-            ],
-            per_pid: vec![
-                proc(3388, 21.0 + wave, GIB * 8 / 10),
-                proc(4120, 12.0, GIB / 5),
-                proc(1032, 1.5, GIB / 10),
-            ],
-        }
-    }
 }
 
 impl HostSource for FakeSource {
@@ -240,7 +192,10 @@ impl HostSource for FakeSource {
             mem: self.mem(),
             net: self.net(),
             // Rates need two collections, so the very first reading has no GPU.
-            gpu: (want.gpu && self.step > 0).then(|| self.gpu()),
+            gpu: (want.gpu && self.step > 0).then(|| {
+                let now_unix = (START_MS + self.step * 1000) / 1000;
+                fake_gpu::gpu(self.step, now_unix, self.gpu_problems)
+            }),
         };
         self.step += 1;
         reading

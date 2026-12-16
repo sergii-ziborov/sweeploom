@@ -5,12 +5,15 @@
 //! details, and GPU engines. Everything is read without admin rights and without a subprocess.
 //!
 //! **Contract status (Add-on M0):** the types, the trait and [`fake`] are final. Package O landed
-//! the platform sources.
+//! the platform sources. M1 adds defaulted GPU fields (adapter kind, driver, issues, per-adapter
+//! processes, the NPU) and renames nothing.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub mod fake;
 mod fake_data;
+mod fake_gpu;
+pub mod gpu_kind;
 mod gpu_name;
 pub mod linux;
 pub mod macos;
@@ -21,9 +24,12 @@ mod types_mem;
 mod types_net;
 pub mod win;
 
+pub use gpu_kind::problem_text;
 pub use gpu_name::{gpu_instance, gpu_luid, gpu_process_instance};
 pub use types_cpu::{CacheInfo, CacheKind, CoreExtra, CpuExtra, CpuStatic, Throttle};
-pub use types_gpu::{GpuAdapter, GpuEngine, GpuNow, GpuProc};
+pub use types_gpu::{
+    AdapterKind, DriverInfo, GpuAdapter, GpuEngine, GpuIssue, GpuNow, GpuProc, MemPool, MemUse,
+};
 pub use types_mem::{MemParts, PageFile, ProcMem, RamInfo, RamModule};
 pub use types_net::{IfDetail, IfKind, IfTotals, WifiBand, WifiInfo, wifi_channel};
 
