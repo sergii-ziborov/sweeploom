@@ -6,9 +6,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::advisory::{self, Advisory};
 use crate::http;
 use crate::model::{Hit, Package, id_ok};
-use crate::query::{self, Advisory, Slot};
+use crate::query::{self, Slot};
 
 /// OSV accepts up to 1000 queries in one `querybatch`.
 const BATCH: usize = 500;
@@ -17,12 +18,14 @@ const HYDRATE: usize = 40;
 const MAX_HITS: usize = 400;
 const QUERYBATCH: &str = "https://api.osv.dev/v1/querybatch";
 
-type Post<'a> = &'a (dyn Fn(&str, &str) -> Result<String, String> + Sync);
-type Get<'a> = &'a (dyn Fn(&str) -> Result<String, String> + Sync);
+pub type Post<'a> = &'a (dyn Fn(&str, &str) -> Result<String, String> + Sync);
+pub type Get<'a> = &'a (dyn Fn(&str) -> Result<String, String> + Sync);
 
 /// How requests leave the machine. Tests pass fakes, so none touch a network.
-pub(crate) struct Net<'a> {
+pub struct Net<'a> {
+    /// `POST url body` returning the reply text.
     pub post: Post<'a>,
+    /// `GET url` returning the reply text.
     pub get: Get<'a>,
 }
 
@@ -177,13 +180,7 @@ fn hydrate(ids_for: &[Vec<String>], get: Get) -> HashMap<String, Advisory> {
         std::thread::scope(|scope| {
             let requests: Vec<_> = group
                 .iter()
-                .map(|id| {
-                    scope.spawn(move || {
-                        let url = format!("https://api.osv.dev/v1/vulns/{id}");
-                        let body = get(&url).ok()?;
-                        Some(((*id).clone(), query::advisory(&body)?))
-                    })
-                })
+                .map(|id| scope.spawn(move || Some(((*id).clone(), advisory::fetch(get, id)?))))
                 .collect();
             details.extend(
                 requests
@@ -207,6 +204,9 @@ fn hits(
                 return out;
             }
             let detail = details.get(id);
+            if detail.is_some_and(|data| data.withdrawn) {
+                continue;
+            }
             out.push(Hit {
                 package: pkg.name.clone(),
                 version: pkg.version.clone(),
@@ -215,6 +215,13 @@ fn hits(
                 id: id.clone(),
                 summary: detail.map(|data| data.summary.clone()).unwrap_or_default(),
                 severity: detail.map(|data| data.severity.clone()).unwrap_or_default(),
+                cvss: detail.and_then(|data| data.cvss.clone()),
+                aliases: detail.map(|data| data.aliases.clone()).unwrap_or_default(),
+                published: detail
+                    .map(|data| data.published.clone())
+                    .unwrap_or_default(),
+                modified: detail.map(|data| data.modified.clone()).unwrap_or_default(),
+                kind: detail.map(|data| data.kind).unwrap_or_default(),
                 fixed: detail.map(|data| data.fixes(pkg)).unwrap_or_default(),
                 detailed: detail.is_some(),
                 used_in: Vec::new(),

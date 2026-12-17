@@ -7,11 +7,18 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+mod advisory;
 mod apk;
 mod ask;
+mod cache;
 mod collect;
+mod cvss;
 mod dpkg;
+#[cfg(test)]
+mod fake_osv;
+mod fetch;
 mod http;
+mod hydrate;
 mod lang_parse;
 mod langs;
 mod model;
@@ -20,11 +27,17 @@ mod project_many;
 mod query;
 mod release;
 mod rpm;
+mod scale;
 #[cfg(test)]
 mod test_dirs;
 
-pub use model::{Hit, Package, Report};
+pub use advisory::{Advisory, Kind};
+pub use ask::Net as Transport;
+pub use cache::{ADVISORY_TTL, KEY_TTL, OsvCache, now_secs};
+pub use cvss::{Severity, band, base_score};
+pub use model::{Hit, Package, PkgKey, Report};
 pub use project::{LOCKFILE_NAMES, ProjectOptions};
+pub use scale::{Budget, QueryOutcome, query, query_with};
 
 /// Read local package databases and ask OSV which exact versions have advisories.
 ///

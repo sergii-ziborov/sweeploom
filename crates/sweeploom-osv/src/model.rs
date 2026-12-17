@@ -2,6 +2,10 @@
 
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
+
+use crate::advisory::Kind;
+
 /// One installed package whose ecosystem OSV understands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Package {
@@ -16,7 +20,7 @@ pub struct Package {
 }
 
 /// One advisory OSV returned for an installed version.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Hit {
     /// Package name.
     pub package: String,
@@ -30,8 +34,19 @@ pub struct Hit {
     pub id: String,
     /// Short summary. Empty when the advisory body was not fetched.
     pub summary: String,
-    /// Database severity word when OSV provides one. Empty otherwise.
+    /// `LOW`, `MEDIUM`, `HIGH` or `CRITICAL`, from the database or the CVSS
+    /// vector. Empty when OSV gives neither.
     pub severity: String,
+    /// CVSS vector, when OSV gives one.
+    pub cvss: Option<String>,
+    /// Other ids for the same issue, such as the CVE.
+    pub aliases: Vec<String>,
+    /// When the advisory was published (RFC 3339). Empty when unknown.
+    pub published: String,
+    /// When the advisory last changed (RFC 3339). Empty when unknown.
+    pub modified: String,
+    /// A vulnerability, or an informational "unmaintained" notice.
+    pub kind: Kind,
     /// Fixed releases for this package in the advisory's OSV ranges.
     pub fixed: Vec<String>,
     /// Whether the advisory record was retrieved.
@@ -55,6 +70,41 @@ pub struct Report {
     pub partial: bool,
 }
 
+/// The identity OSV is asked about: ecosystem, name and exact version. Never a path.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct PkgKey {
+    /// OSV ecosystem, for example `crates.io` or `npm`.
+    pub ecosystem: String,
+    /// Package name as that ecosystem spells it.
+    pub name: String,
+    /// Exact version.
+    pub version: String,
+}
+
+impl PkgKey {
+    /// A key, or `None` when the name or version could not be a package
+    /// (empty, a path, a dev version).
+    #[must_use]
+    pub fn new(ecosystem: &str, name: &str, version: &str) -> Option<Self> {
+        let (name, version) = (name.trim(), version.trim());
+        (name_ok(name) && version_ok(version) && !ecosystem.is_empty()).then(|| Self {
+            ecosystem: ecosystem.to_owned(),
+            name: name.to_owned(),
+            version: version.to_owned(),
+        })
+    }
+}
+
+impl From<&Package> for PkgKey {
+    fn from(pkg: &Package) -> Self {
+        Self {
+            ecosystem: pkg.ecosystem.clone(),
+            name: pkg.name.clone(),
+            version: pkg.version.clone(),
+        }
+    }
+}
+
 pub(crate) fn push(
     out: &mut Vec<Package>,
     name: &str,
@@ -75,7 +125,7 @@ pub(crate) fn push(
     });
 }
 
-fn name_ok(name: &str) -> bool {
+pub(crate) fn name_ok(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 200
         && !name.chars().any(char::is_control)

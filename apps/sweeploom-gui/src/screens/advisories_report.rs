@@ -183,6 +183,7 @@ mod tests {
             fixed: vec!["1.0.1".into()],
             detailed: true,
             used_in: vec![],
+            ..Hit::default()
         };
         let mut hits = vec![a.clone()];
         a.id = "OSV-2".into();
@@ -212,6 +213,7 @@ mod tests {
             fixed: vec![],
             detailed: true,
             used_in: vec![],
+            ..Hit::default()
         };
         let base = std::path::Path::new("/work");
         assert_eq!(package_tip(&hit, base), "npm · package-lock.json\nBad");

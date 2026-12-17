@@ -153,3 +153,36 @@ fn a_query_body_names_packages_and_versions_and_no_paths() {
     assert_eq!(keys, ["package", "version"]);
     assert!(!body.contains('\\') && !body.contains("requirements.txt"));
 }
+
+#[test]
+fn hits_carry_aliases_cvss_and_kind_and_withdrawn_advisories_are_left_out() {
+    let post = |_: &str, body: &str| {
+        let doc: Value = serde_json::from_str(body).unwrap();
+        let count = doc["queries"].as_array().unwrap().len();
+        let one = serde_json::json!({"vulns": [{"id": "GHSA-live"}, {"id": "GHSA-gone"}]});
+        Ok(serde_json::json!({ "results": vec![one; count] }).to_string())
+    };
+    let get = |url: &str| {
+        Ok(if url.ends_with("GHSA-gone") {
+            r#"{"id":"GHSA-gone","withdrawn":"2024-01-01T00:00:00Z"}"#.to_owned()
+        } else {
+            r#"{"id":"GHSA-live","aliases":["CVE-2024-1"],"published":"2024-01-01T00:00:00Z",
+                "database_specific":{"informational":"unmaintained"},
+                "severity":[{"type":"CVSS_V3","score":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}]}"#
+                .to_owned()
+        })
+    };
+    let net = Net {
+        post: &post,
+        get: &get,
+    };
+    let resolved = resolve(&[pkg("one")], &net).unwrap();
+    assert_eq!(resolved.hits.len(), 1);
+    let hit = &resolved.hits[0];
+    assert_eq!(hit.id, "GHSA-live");
+    assert_eq!(hit.aliases, ["CVE-2024-1"]);
+    assert_eq!(hit.severity, "CRITICAL");
+    assert!(hit.cvss.as_deref().unwrap().starts_with("CVSS:3.1/"));
+    assert_eq!(hit.kind, crate::Kind::Unmaintained);
+    assert_eq!(hit.published, "2024-01-01T00:00:00Z");
+}
