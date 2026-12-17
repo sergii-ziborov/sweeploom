@@ -211,6 +211,16 @@ fn a_preview_of_a_drive_that_cannot_be_planned_says_why() {
 }
 
 #[test]
+fn the_empty_add_menu_says_when_the_connected_drive_is_already_added() {
+    use super::ui_tab::empty_menu_text;
+    assert_eq!(empty_menu_text(false), "No other drive is connected.");
+    assert_eq!(
+        empty_menu_text(true),
+        "Every connected drive is already added."
+    );
+}
+
+#[test]
 fn the_worker_messages_for_volumes_and_cleaning_update_the_page() {
     let mut app = app();
     let ctx = egui::Context::default();

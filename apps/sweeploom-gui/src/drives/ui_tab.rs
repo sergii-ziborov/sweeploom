@@ -99,6 +99,17 @@ fn right_note(ui: &mut egui::Ui, view: &View, acts: &mut Vec<Act>) {
     ui.label(RichText::new(text).size(12.5).color(theme::muted(ui)));
 }
 
+/// What the Add menu says when it has nothing to offer. A connected drive that is already in
+/// the list on the left is not offered again, and the page must say so instead of claiming that
+/// no drive is connected.
+pub(super) fn empty_menu_text(added_drive_present: bool) -> &'static str {
+    if added_drive_present {
+        "Every connected drive is already added."
+    } else {
+        "No other drive is connected."
+    }
+}
+
 fn add_menu(ui: &mut egui::Ui, view: &View, acts: &mut Vec<Act>) {
     ui.set_min_width(300.0);
     if let Some(text) = &view.loading {
@@ -110,7 +121,7 @@ fn add_menu(ui: &mut egui::Ui, view: &View, acts: &mut Vec<Act>) {
         return;
     };
     if list.is_empty() {
-        widgets::caption(ui, "No other drive is connected.");
+        widgets::caption(ui, empty_menu_text(view.rows.iter().any(|row| row.present)));
     }
     for volume in list {
         if ui.button(volume.menu_text()).clicked() {

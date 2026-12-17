@@ -220,6 +220,45 @@ mod tests {
         assert!(rest.iter().all(|v| v.guid != taken[0]));
     }
 
+    /// A USB NVMe enclosure as this PC reports it: bus USB, one exFAT data volume with a letter.
+    fn usb_data_disk(removable: bool) -> (DiskSnapshot, String) {
+        let mut snapshot = sweeploom_disks::fake::FakeBackend::new()
+            .snapshot()
+            .unwrap();
+        let disk = snapshot
+            .disks
+            .iter_mut()
+            .find(|disk| !disk.system_disk)
+            .unwrap();
+        disk.bus = sweeploom_disks::Bus::Usb;
+        disk.removable = removable;
+        disk.partitions.retain(|part| part.volume.is_some());
+        disk.partitions.truncate(1);
+        let volume = disk.partitions[0].volume.as_mut().unwrap();
+        volume.fs = FsKind::ExFat;
+        volume.fs_name = "exFAT".to_owned();
+        volume.letters = vec!['D'];
+        volume.flags = sweeploom_disks::VolFlags::default();
+        let guid = volume.id.0.clone();
+        (snapshot, guid)
+    }
+
+    #[test]
+    fn a_usb_drive_that_reports_fixed_media_is_offered_unless_it_is_added() {
+        for removable in [true, false] {
+            let (snapshot, guid) = usb_data_disk(removable);
+            let offered = from_snapshot(&snapshot, &[]);
+            let choice = offered.iter().find(|v| v.guid == guid).expect("offered");
+            assert_eq!((choice.letter, choice.fs.as_str()), (Some('D'), "exFAT"));
+            assert_eq!(choice.removable, removable);
+            let rest = from_snapshot(&snapshot, std::slice::from_ref(&guid));
+            assert!(
+                rest.iter().all(|v| v.guid != guid),
+                "an added drive is left out"
+            );
+        }
+    }
+
     #[test]
     fn markers_are_uuids_and_an_existing_one_is_kept() {
         let marker = new_marker();
