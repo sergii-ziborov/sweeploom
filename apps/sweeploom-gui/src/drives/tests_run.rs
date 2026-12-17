@@ -216,7 +216,24 @@ fn the_empty_add_menu_says_when_the_connected_drive_is_already_added() {
     assert_eq!(empty_menu_text(false), "No other drive is connected.");
     assert_eq!(
         empty_menu_text(true),
-        "Every connected drive is already added."
+        "No other drive can be added. Connected drives are already added or cannot be used."
+    );
+}
+
+#[test]
+fn only_the_guids_of_configured_drives_hide_a_volume_from_the_add_menu() {
+    let mut app = app();
+    app.drives
+        .guids
+        .insert("d-backup".into(), "\\\\?\\Volume{b}\\".into());
+    app.drives
+        .guids
+        .insert("d-gone".into(), "\\\\?\\Volume{stale}\\".into());
+    assert!(!app.drives.cfg.drives.iter().any(|d| d.id == "d-gone"));
+    assert_eq!(
+        super::ui_state::taken_guids(&app.drives),
+        vec!["\\\\?\\Volume{b}\\".to_owned()],
+        "a leftover guid of a drive that is no longer configured is not taken"
     );
 }
 

@@ -222,12 +222,24 @@ pub(super) enum Flow {
     Do(Act),
 }
 
+/// Volume guids the Add menu must not offer: those of drives that are still configured. The
+/// guid cache is never pruned on load, so a leftover entry of a forgotten or reset drive must
+/// not hide a connected volume.
+pub(super) fn taken_guids(drives: &Drives) -> Vec<String> {
+    drives
+        .guids
+        .iter()
+        .filter(|(id, _)| drives.cfg.drives.iter().any(|d| &d.id == *id))
+        .map(|(_, guid)| guid.clone())
+        .collect()
+}
+
 /// A cheap check for the modals: send a worker command when the Add menu opens.
 pub(super) fn open_add(drives: &mut Drives) {
     if matches!(drives.ui.volumes, VolumeList::Loading) || drives.inert {
         return;
     }
-    let taken: Vec<String> = drives.guids.values().cloned().collect();
+    let taken = taken_guids(drives);
     drives.ui.volumes = VolumeList::Loading;
     drives.worker.submit(Cmd::Volumes { taken }, true);
 }

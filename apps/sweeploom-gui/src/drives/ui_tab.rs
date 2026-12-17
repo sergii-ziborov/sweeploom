@@ -101,10 +101,11 @@ fn right_note(ui: &mut egui::Ui, view: &View, acts: &mut Vec<Act>) {
 
 /// What the Add menu says when it has nothing to offer. A connected drive that is already in
 /// the list on the left is not offered again, and the page must say so instead of claiming that
-/// no drive is connected.
+/// no drive is connected. Other connected drives may be unusable (no letter, unformatted), so
+/// the text does not claim that every connected drive is added.
 pub(super) fn empty_menu_text(added_drive_present: bool) -> &'static str {
     if added_drive_present {
-        "Every connected drive is already added."
+        "No other drive can be added. Connected drives are already added or cannot be used."
     } else {
         "No other drive is connected."
     }
