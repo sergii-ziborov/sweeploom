@@ -1,0 +1,95 @@
+//! The project check job: a folder of repos is split into its projects, then
+//! OSV is asked once for every distinct package version they name.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+
+use sweeploom_osv::Report;
+use sweeploom_storage::{DiscoverLimits, discover_projects_with, is_project_marker_name};
+
+/// Project folders one check may read.
+const MAX_PROJECTS: usize = 2048;
+/// Folders named in a "Used in" tooltip before the rest are counted.
+const SHOWN: usize = 8;
+
+/// Check the chosen folder, or every project inside it when it is not a
+/// project itself.
+pub(super) fn run(folder: &Path) -> Result<Report, String> {
+    let roots = project_roots(folder, &discover);
+    let mut report = sweeploom_osv::check_projects(&roots)?;
+    if roots.len() > 1 {
+        report.notes.insert(
+            0,
+            format!(
+                "Found {} project folders under {}.",
+                roots.len(),
+                folder.display()
+            ),
+        );
+    }
+    Ok(report)
+}
+
+fn discover(folder: &Path) -> Vec<PathBuf> {
+    discover_projects_with(
+        &[folder.to_path_buf()],
+        MAX_PROJECTS,
+        &DiscoverLimits::review(),
+        &AtomicBool::new(false),
+        &|_| {},
+    )
+}
+
+/// `folder` alone when it holds a lockfile or a project marker; otherwise the
+/// projects `discover` finds inside it, or `folder` when it finds none (the
+/// check then explains what to choose).
+pub(super) fn project_roots(
+    folder: &Path,
+    discover: &dyn Fn(&Path) -> Vec<PathBuf>,
+) -> Vec<PathBuf> {
+    if sweeploom_osv::has_lockfile(folder) || has_marker(folder) {
+        return vec![folder.to_path_buf()];
+    }
+    let found = discover(folder);
+    if found.is_empty() {
+        vec![folder.to_path_buf()]
+    } else {
+        found
+    }
+}
+
+fn has_marker(folder: &Path) -> bool {
+    std::fs::read_dir(folder).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(is_project_marker_name)
+        })
+    })
+}
+
+/// "repoA, repoB" for a tooltip: the folders relative to the chosen folder, or
+/// the chosen folder's own name when it is the project.
+pub(super) fn used_in(projects: &[PathBuf], base: &Path) -> String {
+    let name = |path: &PathBuf| match path.strip_prefix(base) {
+        Ok(rest) if rest.as_os_str().is_empty() => base_name(base),
+        Ok(rest) => rest.to_string_lossy().replace('\\', "/"),
+        Err(_) => base_name(path),
+    };
+    let mut names: Vec<String> = projects.iter().take(SHOWN).map(name).collect();
+    if projects.len() > SHOWN {
+        names.push(format!("and {} more", projects.len() - SHOWN));
+    }
+    names.join(", ")
+}
+
+fn base_name(path: &Path) -> String {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .map_or_else(|| path.display().to_string(), str::to_owned)
+}
+
+#[cfg(test)]
+#[path = "advisories_job_tests.rs"]
+mod tests;

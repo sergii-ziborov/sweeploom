@@ -1,4 +1,8 @@
 //! Ask OSV about exact package versions, then attach summaries for the first ids.
+//!
+//! A request that fails does not end the check: the packages in it are marked
+//! unchecked and the rest carry on. Only a check where no request succeeded is
+//! an error.
 
 use std::collections::{HashMap, HashSet};
 
@@ -6,19 +10,70 @@ use crate::http;
 use crate::model::{Hit, Package, id_ok};
 use crate::query::{self, Advisory, Slot};
 
-const BATCH: usize = 100;
+/// OSV accepts up to 1000 queries in one `querybatch`.
+const BATCH: usize = 500;
 const PAGES: usize = 4;
 const HYDRATE: usize = 40;
 const MAX_HITS: usize = 400;
 const QUERYBATCH: &str = "https://api.osv.dev/v1/querybatch";
 
-pub(crate) fn resolve(packages: &[Package]) -> Result<(Vec<Hit>, Vec<String>), String> {
-    let (ids_for, more_pages) = fetch_ids(packages)?;
-    let details = hydrate(&ids_for);
-    let total: usize = ids_for.iter().map(Vec::len).sum();
-    let hits = hits(packages, &ids_for, &details);
+type Post<'a> = &'a (dyn Fn(&str, &str) -> Result<String, String> + Sync);
+type Get<'a> = &'a (dyn Fn(&str) -> Result<String, String> + Sync);
+
+/// How requests leave the machine. Tests pass fakes, so none touch a network.
+pub(crate) struct Net<'a> {
+    pub post: Post<'a>,
+    pub get: Get<'a>,
+}
+
+impl Net<'static> {
+    pub(crate) fn live() -> Self {
+        Self {
+            post: &http::post_json,
+            get: &http::get,
+        }
+    }
+}
+
+pub(crate) struct Resolved {
+    pub hits: Vec<Hit>,
+    pub notes: Vec<String>,
+    /// Packages whose request failed, so their result is unknown.
+    pub unchecked: usize,
+}
+
+/// What `fetch_ids` learned, including which requests failed.
+struct Fetched {
+    found: Vec<Vec<String>>,
+    more_pages: bool,
+    unchecked: Vec<bool>,
+    requests: usize,
+    failed: usize,
+    first_error: Option<String>,
+}
+
+pub(crate) fn resolve(packages: &[Package], net: &Net) -> Result<Resolved, String> {
+    let fetched = fetch_ids(packages, net);
+    if fetched.requests > 0 && fetched.failed == fetched.requests {
+        return Err(fetched
+            .first_error
+            .unwrap_or_else(|| "OSV request failed".to_owned()));
+    }
+    let details = hydrate(&fetched.found, net.get);
+    let total: usize = fetched.found.iter().map(Vec::len).sum();
+    let hits = hits(packages, &fetched.found, &details);
+    let unchecked = fetched.unchecked.iter().filter(|&&flag| flag).count();
     let mut notes = Vec::new();
-    if total > MAX_HITS || more_pages {
+    if fetched.failed > 0 {
+        notes.push(format!(
+            "{} of {} requests to OSV failed ({}), so {unchecked} of {} package versions were not checked and the result is partial. Run the check again to retry.",
+            fetched.failed,
+            fetched.requests,
+            fetched.first_error.as_deref().unwrap_or("no reason given"),
+            packages.len()
+        ));
+    }
+    if total > MAX_HITS || fetched.more_pages {
         notes.push(
             "Some advisories were omitted because the OSV result limit was reached.".to_owned(),
         );
@@ -29,45 +84,75 @@ pub(crate) fn resolve(packages: &[Package]) -> Result<(Vec<Hit>, Vec<String>), S
                 .to_owned(),
         );
     }
-    Ok((hits, notes))
+    Ok(Resolved {
+        hits,
+        notes,
+        unchecked,
+    })
 }
 
-fn fetch_ids(packages: &[Package]) -> Result<(Vec<Vec<String>>, bool), String> {
-    let mut found = vec![Vec::new(); packages.len()];
+fn fetch_ids(packages: &[Package], net: &Net) -> Fetched {
+    let mut fetched = Fetched {
+        found: vec![Vec::new(); packages.len()],
+        more_pages: false,
+        unchecked: vec![false; packages.len()],
+        requests: 0,
+        failed: 0,
+        first_error: None,
+    };
     let mut pending: Vec<(usize, Option<String>)> =
         (0..packages.len()).map(|index| (index, None)).collect();
     for _ in 0..PAGES {
         if pending.is_empty() {
             break;
         }
-        pending = one_pass(packages, &pending, &mut found)?;
+        pending = one_pass(packages, &pending, net, &mut fetched);
     }
-    Ok((found, !pending.is_empty()))
+    fetched.more_pages = !pending.is_empty();
+    fetched
 }
 
 fn one_pass(
     packages: &[Package],
     pending: &[(usize, Option<String>)],
-    found: &mut [Vec<String>],
-) -> Result<Vec<(usize, Option<String>)>, String> {
+    net: &Net,
+    fetched: &mut Fetched,
+) -> Vec<(usize, Option<String>)> {
     let mut next = Vec::new();
     for chunk in pending.chunks(BATCH) {
+        fetched.requests += 1;
         let queries: Vec<(&Package, Option<&str>)> = chunk
             .iter()
             .map(|(index, token)| (&packages[*index], token.as_deref()))
             .collect();
-        let slots = query::parse_batch(&http::post_json(QUERYBATCH, &query::body(&queries))?)?;
-        if slots.len() != chunk.len() {
-            return Err("OSV returned a different number of results than queries".to_owned());
-        }
-        for (slot, (index, _)) in slots.into_iter().zip(chunk.iter()) {
-            keep(&slot, &mut found[*index]);
-            if let Some(token) = slot.next {
-                next.push((*index, Some(token)));
+        match batch(&queries, net.post) {
+            Ok(slots) => {
+                for (slot, (index, _)) in slots.into_iter().zip(chunk.iter()) {
+                    keep(&slot, &mut fetched.found[*index]);
+                    if let Some(token) = slot.next {
+                        next.push((*index, Some(token)));
+                    }
+                }
+            }
+            Err(error) => {
+                fetched.failed += 1;
+                fetched.first_error.get_or_insert(error);
+                for (index, _) in chunk {
+                    fetched.unchecked[*index] = true;
+                }
             }
         }
     }
-    Ok(next)
+    next
+}
+
+fn batch(queries: &[(&Package, Option<&str>)], post: Post) -> Result<Vec<Slot>, String> {
+    let slots = query::parse_batch(&post(QUERYBATCH, &query::body(queries))?)?;
+    if slots.len() == queries.len() {
+        Ok(slots)
+    } else {
+        Err("OSV returned a different number of results than queries".to_owned())
+    }
 }
 
 fn keep(slot: &Slot, into: &mut Vec<String>) {
@@ -78,7 +163,7 @@ fn keep(slot: &Slot, into: &mut Vec<String>) {
     }
 }
 
-fn hydrate(ids_for: &[Vec<String>]) -> HashMap<String, Advisory> {
+fn hydrate(ids_for: &[Vec<String>], get: Get) -> HashMap<String, Advisory> {
     let mut seen = HashSet::new();
     let ids: Vec<_> = ids_for
         .iter()
@@ -95,7 +180,7 @@ fn hydrate(ids_for: &[Vec<String>]) -> HashMap<String, Advisory> {
                 .map(|id| {
                     scope.spawn(move || {
                         let url = format!("https://api.osv.dev/v1/vulns/{id}");
-                        let body = http::get(&url).ok()?;
+                        let body = get(&url).ok()?;
                         Some(((*id).clone(), query::advisory(&body)?))
                     })
                 })
@@ -132,8 +217,13 @@ fn hits(
                 severity: detail.map(|data| data.severity.clone()).unwrap_or_default(),
                 fixed: detail.map(|data| data.fixes(pkg)).unwrap_or_default(),
                 detailed: detail.is_some(),
+                used_in: Vec::new(),
             });
         }
     }
     out
 }
+
+#[cfg(test)]
+#[path = "ask_tests.rs"]
+mod tests;

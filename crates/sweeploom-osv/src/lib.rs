@@ -4,7 +4,8 @@
 //! an ecosystem, and a version. Paths, Mac applications, and Homebrew formulae
 //! are not an OSV ecosystem and are not sent.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 mod apk;
 mod ask;
@@ -15,9 +16,12 @@ mod lang_parse;
 mod langs;
 mod model;
 mod project;
+mod project_many;
 mod query;
 mod release;
 mod rpm;
+#[cfg(test)]
+mod test_dirs;
 
 pub use model::{Hit, Package, Report};
 
@@ -26,30 +30,74 @@ pub use model::{Hit, Package, Report};
 /// An empty `hits` list means OSV reported none for the packages that were sent.
 /// A transport failure is an error, not a clean result.
 pub fn check(home: &Path) -> Result<Report, String> {
-    let (packages, notes) = collect::local(home);
-    check_packages(packages, notes)
+    let (packages, mut notes) = collect::local(home);
+    let packages = collect::limit(packages, &mut notes);
+    check_packages(packages, notes, &ask::Net::live())
 }
 
 /// Scan resolved package versions in the selected project. Only package
 /// identities and versions are sent to OSV; the project's path stays local.
 pub fn check_project(root: &Path) -> Result<Report, String> {
-    let (packages, notes) = project::collect(root)?;
-    check_packages(packages, notes)
+    check_projects(&[root.to_path_buf()])
 }
 
-fn check_packages(packages: Vec<Package>, mut notes: Vec<String>) -> Result<Report, String> {
-    let packages = collect::limit(packages, &mut notes);
+/// Scan the lockfiles at the root of each folder and ask OSV once for every
+/// distinct package version. Each hit says which folders use it. A lockfile
+/// that cannot be read, or a request to OSV that fails, is a note and a
+/// `partial` report; only a check where every request failed is an error.
+pub fn check_projects(roots: &[PathBuf]) -> Result<Report, String> {
+    check_projects_with(roots, &ask::Net::live())
+}
+
+/// True when `root` holds a lockfile that [`check_project`] reads.
+#[must_use]
+pub fn has_lockfile(root: &Path) -> bool {
+    project::has_lockfile(root)
+}
+
+fn check_projects_with(roots: &[PathBuf], net: &ask::Net) -> Result<Report, String> {
+    let many = project_many::collect(roots)?;
+    let usage: HashMap<(String, String, String), Vec<PathBuf>> = many
+        .packages
+        .iter()
+        .zip(many.used_in)
+        .map(|(pkg, used)| {
+            (
+                (pkg.ecosystem.clone(), pkg.name.clone(), pkg.version.clone()),
+                used,
+            )
+        })
+        .collect();
+    let mut report = check_packages(many.packages, many.notes, net)?;
+    for hit in &mut report.hits {
+        let key = (
+            hit.ecosystem.clone(),
+            hit.package.clone(),
+            hit.version.clone(),
+        );
+        hit.used_in = usage.get(&key).cloned().unwrap_or_default();
+    }
+    report.partial |= many.cut;
+    Ok(report)
+}
+
+fn check_packages(
+    packages: Vec<Package>,
+    mut notes: Vec<String>,
+    net: &ask::Net,
+) -> Result<Report, String> {
     if packages.is_empty() {
         notes.push("No supported package versions were available to check.".to_owned());
         return Ok(Report {
             checked: 0,
             hits: Vec::new(),
             notes,
+            partial: false,
         });
     }
-    let (mut hits, warnings) = ask::resolve(&packages)?;
-    notes.extend(warnings);
-    hits.sort_by(|left, right| {
+    let mut resolved = ask::resolve(&packages, net)?;
+    notes.append(&mut resolved.notes);
+    resolved.hits.sort_by(|left, right| {
         (&left.ecosystem, &left.package, &left.version, &left.id).cmp(&(
             &right.ecosystem,
             &right.package,
@@ -58,8 +106,13 @@ fn check_packages(packages: Vec<Package>, mut notes: Vec<String>) -> Result<Repo
         ))
     });
     Ok(Report {
-        checked: packages.len(),
-        hits,
+        checked: packages.len() - resolved.unchecked,
+        hits: resolved.hits,
         notes,
+        partial: resolved.unchecked > 0,
     })
 }
+
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod tests;

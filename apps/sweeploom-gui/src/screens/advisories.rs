@@ -10,6 +10,8 @@ use sweeploom_osv::Report;
 use crate::app::SweepLoomApp;
 use crate::widgets;
 
+#[path = "advisories_job.rs"]
+mod job;
 #[path = "advisories_report.rs"]
 mod report;
 
@@ -55,7 +57,7 @@ pub fn ui_advisories(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     ui.heading("Dependency advisories");
     widgets::caption(
         ui,
-        "OSV checks exact package versions. The project path and files stay local.",
+        "OSV checks exact package versions. Project paths, names and files stay local.",
     );
     let busy = state.rx.is_some() || state.picker.is_some();
     ui.add_enabled_ui(!busy, |ui| {
@@ -87,11 +89,11 @@ pub fn ui_advisories(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         ui.colored_label(ui.visuals().error_fg_color, error);
     }
     if let Some(report) = &state.report {
-        report::show(ui, report);
+        report::show(ui, report, Path::new(state.folder.trim()));
     } else if state.scope == Scope::Project && !busy && state.error.is_none() {
         widgets::caption(
             ui,
-            "Choose a repository with Cargo.lock, package-lock.json, composer.lock or exact pins in requirements.txt.",
+            "Choose a repository with Cargo.lock, package-lock.json, composer.lock or exact pins in requirements.txt, or a folder of repositories.",
         );
     }
 }
@@ -190,7 +192,7 @@ impl AdvisoryState {
             .name("sweeploom-osv".into())
             .spawn(move || {
                 let result = if let Some(folder) = project {
-                    sweeploom_osv::check_project(&folder)
+                    job::run(&folder)
                 } else {
                     sweeploom_osv::check(&home)
                 };

@@ -1,0 +1,96 @@
+//! Folder expansion and "Used in" labels. Nothing here reaches OSV.
+
+use std::cell::Cell;
+use std::fs;
+
+use super::*;
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "sweeploom-advisories-{name}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        Self(sweeploom_storage::canonical_path(&dir))
+    }
+
+    fn project(&self, rel: &str, files: &[&str]) -> PathBuf {
+        let dir = self.0.join(rel);
+        fs::create_dir_all(&dir).unwrap();
+        for file in files {
+            fs::write(dir.join(file), "").unwrap();
+        }
+        dir
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn a_folder_of_repos_expands_to_the_projects_inside() {
+    let scratch = Scratch::new("expand");
+    let a = scratch.project("repos/a", &["Cargo.toml", "Cargo.lock"]);
+    let b = scratch.project("repos/b", &["package.json", "package-lock.json"]);
+    scratch.project("repos/notes", &["todo.txt"]);
+    let roots = project_roots(&scratch.0.join("repos"), &discover);
+    assert_eq!(roots, [a, b]);
+}
+
+#[test]
+fn a_folder_with_a_lockfile_or_a_marker_is_checked_alone() {
+    let scratch = Scratch::new("alone");
+    let locked = scratch.project("locked", &["Cargo.lock"]);
+    let marked = scratch.project("marked", &[".git"]);
+    scratch.project("locked/inner", &["Cargo.toml"]);
+    scratch.project("marked/inner", &["Cargo.toml"]);
+    let calls = Cell::new(0);
+    let spy = |dir: &Path| {
+        calls.set(calls.get() + 1);
+        discover(dir)
+    };
+    assert_eq!(project_roots(&locked, &spy), std::slice::from_ref(&locked));
+    assert_eq!(project_roots(&marked, &spy), std::slice::from_ref(&marked));
+    assert_eq!(calls.get(), 0, "no discovery for a project");
+}
+
+#[test]
+fn a_folder_with_no_project_inside_falls_back_to_itself() {
+    let scratch = Scratch::new("empty");
+    let folder = scratch.project("plain", &["notes.txt"]);
+    assert_eq!(
+        project_roots(&folder, &discover),
+        std::slice::from_ref(&folder)
+    );
+}
+
+#[test]
+fn used_in_names_folders_relative_to_the_chosen_one() {
+    let base = PathBuf::from("/work/repos");
+    let projects = [
+        base.join("repoA"),
+        base.join("repoB/services/api"),
+        PathBuf::from("/elsewhere/repoC"),
+    ];
+    assert_eq!(
+        used_in(&projects, &base),
+        "repoA, repoB/services/api, repoC"
+    );
+    assert_eq!(used_in(std::slice::from_ref(&base), &base), "repos");
+}
+
+#[test]
+fn used_in_counts_the_rest_after_eight() {
+    let base = PathBuf::from("/work");
+    let projects: Vec<_> = (0..11).map(|i| base.join(format!("r{i}"))).collect();
+    let text = used_in(&projects, &base);
+    assert!(text.starts_with("r0, r1"));
+    assert!(text.ends_with("r7, and 3 more"));
+}

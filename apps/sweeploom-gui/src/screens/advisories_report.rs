@@ -2,13 +2,16 @@
 
 use std::collections::HashSet;
 
+use std::path::Path;
+
 use eframe::egui::{self, RichText};
 use egui_extras::Column;
 use sweeploom_osv::{Hit, Report};
 
 use crate::widgets::{self, StatTile, TileViz, Tone};
 
-pub(super) fn show(ui: &mut egui::Ui, report: &Report) {
+/// `base` is the folder that was checked; "Used in" names projects relative to it.
+pub(super) fn show(ui: &mut egui::Ui, report: &Report, base: &Path) {
     let (affected, with_fixes, ids) = counts(report);
     let ratio = |n: usize, total: usize| (n as f32 / total.max(1) as f32).min(1.0);
     let cards = [
@@ -50,6 +53,12 @@ pub(super) fn show(ui: &mut egui::Ui, report: &Report) {
         viz,
     });
     widgets::stat_row(ui, &tiles, 130.0);
+    if report.partial {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            "Partial result: some packages were not checked. See the notes below.",
+        );
+    }
     for note in &report.notes {
         widgets::caption(ui, note);
     }
@@ -58,7 +67,7 @@ pub(super) fn show(ui: &mut egui::Ui, report: &Report) {
     } else if report.hits.is_empty() {
         ui.label("OSV returned no advisories for the checked versions.");
     } else {
-        table(ui, &report.hits);
+        table(ui, &report.hits, base);
     }
 }
 
@@ -77,7 +86,7 @@ fn counts(report: &Report) -> (usize, usize, usize) {
     (affected.len(), fixes.len(), ids.len())
 }
 
-fn table(ui: &mut egui::Ui, hits: &[Hit]) {
+fn table(ui: &mut egui::Ui, hits: &[Hit], base: &Path) {
     let height = widgets::table_scroll_height(ui);
     widgets::table(ui, "osv-report")
         .striped(true)
@@ -105,11 +114,7 @@ fn table(ui: &mut egui::Ui, hits: &[Hit]) {
             body.rows(widgets::TABLE_ROW, hits.len(), |mut row| {
                 let hit = &hits[row.index()];
                 row.col(|ui| {
-                    text(
-                        ui,
-                        &hit.package,
-                        format!("{} · {}\n{}", hit.ecosystem, hit.source, hit.summary),
-                    );
+                    text(ui, &hit.package, package_tip(hit, base));
                 });
                 row.col(|ui| text(ui, &hit.version, hit.version.clone()));
                 row.col(|ui| {
@@ -144,6 +149,18 @@ fn table(ui: &mut egui::Ui, hits: &[Hit]) {
         });
 }
 
+/// Ecosystem, source and summary, then the projects that use this version.
+fn package_tip(hit: &Hit, base: &Path) -> String {
+    let mut tip = format!("{} · {}\n{}", hit.ecosystem, hit.source, hit.summary);
+    if !hit.used_in.is_empty() {
+        tip.push_str(&format!(
+            "\nUsed in: {}",
+            super::job::used_in(&hit.used_in, base)
+        ));
+    }
+    tip
+}
+
 fn text(ui: &mut egui::Ui, label: &str, tip: String) {
     ui.add(egui::Label::new(label).truncate())
         .on_hover_text(tip);
@@ -165,6 +182,7 @@ mod tests {
             severity: String::new(),
             fixed: vec!["1.0.1".into()],
             detailed: true,
+            used_in: vec![],
         };
         let mut hits = vec![a.clone()];
         a.id = "OSV-2".into();
@@ -176,7 +194,31 @@ mod tests {
             checked: 10,
             hits,
             notes: vec![],
+            partial: false,
         };
         assert_eq!(counts(&report), (2, 1, 2));
+    }
+
+    #[test]
+    fn the_package_tooltip_lists_the_projects_that_use_it() {
+        let mut hit = Hit {
+            package: "example".into(),
+            version: "1.0.0".into(),
+            ecosystem: "npm".into(),
+            source: "package-lock.json".into(),
+            id: "OSV-1".into(),
+            summary: "Bad".into(),
+            severity: String::new(),
+            fixed: vec![],
+            detailed: true,
+            used_in: vec![],
+        };
+        let base = std::path::Path::new("/work");
+        assert_eq!(package_tip(&hit, base), "npm · package-lock.json\nBad");
+        hit.used_in = vec![base.join("repoA"), base.join("repoB")];
+        assert_eq!(
+            package_tip(&hit, base),
+            "npm · package-lock.json\nBad\nUsed in: repoA, repoB"
+        );
     }
 }

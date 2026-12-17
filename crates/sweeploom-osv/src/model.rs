@@ -1,5 +1,7 @@
 //! A package SweepLoom can name, and an OSV advisory for one of its versions.
 
+use std::path::PathBuf;
+
 /// One installed package whose ecosystem OSV understands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Package {
@@ -34,6 +36,9 @@ pub struct Hit {
     pub fixed: Vec<String>,
     /// Whether the advisory record was retrieved.
     pub detailed: bool,
+    /// Project folders whose lockfiles name this exact version. Local only and
+    /// never sent to OSV. Empty for installed-package checks.
+    pub used_in: Vec<PathBuf>,
 }
 
 /// Result of one check. `hits` is empty when OSV reports no advisory.
@@ -45,6 +50,9 @@ pub struct Report {
     pub hits: Vec<Hit>,
     /// What was sent, what was skipped, and any cap.
     pub notes: Vec<String>,
+    /// True when some packages were not checked: a request to OSV failed or a
+    /// package cap was reached. `notes` say which.
+    pub partial: bool,
 }
 
 pub(crate) fn push(
