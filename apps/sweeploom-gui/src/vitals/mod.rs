@@ -43,6 +43,7 @@ mod gpu_facts;
 mod gpu_head;
 mod gpu_issues;
 pub(crate) mod gpu_pick;
+pub(crate) mod gpu_tone;
 mod history;
 pub(crate) mod idle;
 mod legend;

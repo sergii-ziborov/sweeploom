@@ -93,7 +93,7 @@ fn sustained_load_needs_thirty_samples_at_ninety_percent() {
     let busy = lines(&a, Some(&load(30, 92.0)), NOW);
     assert_eq!(busy.len(), 1);
     assert_eq!(busy[0].tone, Tone::Caution);
-    assert_eq!(busy[0].text, "Busy at 92 % for the last 30 s");
+    assert_eq!(busy[0].text, "Busy at 92 % over the last 30 readings");
     assert!(lines(&a, Some(&load(30, 85.0)), NOW).is_empty());
     assert!(lines(&a, Some(&load(29, 99.0)), NOW).is_empty());
     assert!(lines(&a, None, NOW).is_empty());

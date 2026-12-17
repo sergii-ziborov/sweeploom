@@ -1,7 +1,7 @@
 //! The GPU and NPU tiles of the Overview. The GPU tile names the adapter it reports (see
 //! `vitals::gpu_pick`); the NPU tile exists only on a machine that has one.
 
-use sweeploom_hostperf::{GpuAdapter, GpuIssue, GpuNow};
+use sweeploom_hostperf::GpuAdapter;
 
 use super::net::historical;
 use super::{metric, tile};
@@ -9,33 +9,14 @@ use crate::app::SweepLoomApp;
 use crate::format::format_bytes;
 use crate::icons::{Glyph, TabGlyph};
 use crate::vitals::gpu_pick::{mem_text, reported};
-use crate::widgets::{Metric, TileViz, Tone};
+use crate::vitals::gpu_tone;
+use crate::widgets::{Metric, StatTile, TileViz, Tone};
 
 fn top_engine(a: &GpuAdapter) -> &str {
     a.engines
         .iter()
         .max_by(|x, y| x.pct.total_cmp(&y.pct))
         .map_or("idle", |e| e.kind.as_str())
-}
-
-/// Warn when any device has a reset, a nearly full pool or a device problem.
-fn tone_of(g: &GpuNow) -> Tone {
-    let bad = |a: &GpuAdapter| {
-        a.issues.iter().any(|i| {
-            matches!(
-                i,
-                GpuIssue::Problem { .. }
-                    | GpuIssue::BasicRenderOnly
-                    | GpuIssue::Resets { .. }
-                    | GpuIssue::MemoryNearlyFull { .. }
-            )
-        })
-    };
-    if g.adapters.iter().chain(&g.offline).any(bad) {
-        Tone::Warn
-    } else {
-        Tone::Neutral
-    }
 }
 
 pub(super) fn gpu_card(app: &SweepLoomApp) -> Metric {
@@ -86,7 +67,7 @@ pub(super) fn gpu_card(app: &SweepLoomApp) -> Metric {
         &label,
         format!("{value:.0}%"),
         sub,
-        tone_of(g),
+        gpu_tone::tone(&gpu_tone::lines(app, g, false)),
         TileViz::Trend(spark, Some(100.0)),
     ))
 }
@@ -106,6 +87,27 @@ fn busiest_name(app: &SweepLoomApp, npu: &GpuAdapter) -> Option<String> {
         .map(|p| p.name.clone())
 }
 
+/// The NPU tile when there is no NPU reading: its problem when Windows lists it as not working,
+/// "Not reporting" when the counters have stopped listing it, "measuring..." before any reading.
+fn missing_npu(app: &SweepLoomApp, icon: Glyph, label: &str) -> StatTile {
+    let gpu = app.vitals.latest().and_then(|n| n.reading.gpu.as_ref());
+    let (sub, tone) = match gpu {
+        None => ("measuring\u{2026}".to_owned(), Tone::Neutral),
+        Some(g) => gpu_tone::offline_npu_line(app, g).map_or_else(
+            || ("Not reporting".to_owned(), Tone::Neutral),
+            |l| (l.text, Tone::Warn),
+        ),
+    };
+    tile(
+        icon,
+        label,
+        "\u{2014}".into(),
+        sub,
+        tone,
+        TileViz::Trend(Vec::new(), Some(100.0)),
+    )
+}
+
 pub(super) fn npu_card(app: &SweepLoomApp) -> Metric {
     let icon = Glyph::Tab(TabGlyph::Model);
     let npu = app
@@ -119,15 +121,10 @@ pub(super) fn npu_card(app: &SweepLoomApp) -> Metric {
         return historical(icon, &label, None, String::new(), Vec::new(), Some(100.0));
     }
     let Some(npu) = npu else {
-        return metric(tile(
-            icon,
-            &label,
-            "\u{2014}".into(),
-            "measuring\u{2026}".into(),
-            Tone::Neutral,
-            TileViz::Trend(Vec::new(), Some(100.0)),
-        ));
+        return metric(missing_npu(app, icon, &label));
     };
+    let gpu = app.vitals.latest().and_then(|n| n.reading.gpu.as_ref());
+    let lines = gpu.map_or_else(Vec::new, |g| gpu_tone::lines(app, g, true));
     let who = busiest_name(app, npu).unwrap_or_else(|| "idle".into());
     let used = npu.memory().used.unwrap_or(0);
     let spark = app
@@ -139,7 +136,7 @@ pub(super) fn npu_card(app: &SweepLoomApp) -> Metric {
         &label,
         format!("{:.0}%", npu.total_pct),
         format!("{who} \u{b7} {}", format_bytes(used)),
-        Tone::Neutral,
+        gpu_tone::tone(&lines),
         TileViz::Trend(spark, Some(100.0)),
     ))
 }

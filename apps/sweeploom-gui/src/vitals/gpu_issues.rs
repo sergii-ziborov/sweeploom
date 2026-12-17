@@ -11,7 +11,7 @@ use sweeploom_hostperf::{GpuAdapter, GpuIssue, problem_text};
 use crate::format::format_bytes;
 use crate::theme::Tone;
 
-/// Samples that make "busy": the last 30 of the adapter's line.
+/// Readings that make "busy": the last 30 of the adapter's line. The sampler's pace varies with\n/// the screen and the power mode (1 to 8 s), so the text counts readings, not seconds.
 const BUSY_WINDOW: usize = 30;
 /// Mean load of the window that counts as sustained, percent.
 const BUSY_PCT: f32 = 90.0;
@@ -104,7 +104,7 @@ fn busy(load: &VecDeque<f32>) -> Option<IssueLine> {
         line(
             Tone::Caution,
             "Busy",
-            format!("Busy at {mean:.0} % for the last {BUSY_WINDOW} s"),
+            format!("Busy at {mean:.0} % over the last {BUSY_WINDOW} readings"),
         )
     })
 }

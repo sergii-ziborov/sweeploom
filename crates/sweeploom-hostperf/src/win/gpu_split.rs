@@ -11,8 +11,9 @@ pub const MAX_PROCS: usize = 64;
 /// A process with no load is listed when it holds at least this much memory (dedicated + shared).
 pub const MIN_IDLE_MEM: u64 = 8 << 20;
 
-/// The adapters that are NPUs: those `kinds` says so, and those not in `kinds` whose engines are
-/// all "Neural".
+/// The adapters that are NPUs: those `kinds` says so, and any adapter whose engines are all
+/// "Neural", whatever `kinds` says (no graphics adapter has only Neural engines, and an NPU that
+/// was idle when its kind was worked out may have been taken for a compute-only GPU).
 #[must_use]
 pub fn npu_luids(
     samples: &[EngineSample],
@@ -24,7 +25,7 @@ pub fn npu_luids(
         .map(|(luid, _)| luid.clone())
         .collect();
     let mut by_luid: HashMap<&str, bool> = HashMap::new();
-    for s in samples.iter().filter(|s| !kinds.contains_key(&s.luid)) {
+    for s in samples {
         let all_neural = by_luid.entry(s.luid.as_str()).or_insert(true);
         *all_neural &= s.kind == "Neural";
     }

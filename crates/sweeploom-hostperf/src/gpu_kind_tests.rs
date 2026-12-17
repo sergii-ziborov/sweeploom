@@ -173,3 +173,13 @@ fn issues_follow_the_thresholds() {
         vec![GpuIssue::OldDriver { age_days: 731 }]
     );
 }
+
+#[test]
+fn an_unnamed_npu_is_not_called_a_gpu() {
+    let npu = GpuAdapter {
+        luid: "0x00000000_0x000113E6".to_owned(),
+        kind: AdapterKind::Npu,
+        ..GpuAdapter::default()
+    };
+    assert_eq!(npu.short_name(), "NPU \u{2026}13E6");
+}

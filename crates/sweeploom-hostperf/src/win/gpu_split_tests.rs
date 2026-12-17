@@ -207,3 +207,49 @@ fn a_full_shared_pool_and_a_problem_code_become_issues() {
             .any(|i| matches!(i, GpuIssue::MemoryNearlyFull { .. }))
     );
 }
+
+#[test]
+fn an_npu_stored_as_discrete_is_still_split_out_when_it_runs_neural_engines() {
+    // Not paired through Plug and Play and idle when its kind was worked out: compute-only with
+    // no engines gave Discrete. Once a process uses it, its Neural load must stay out of the GPU.
+    let mut map = HashMap::new();
+    map.insert(
+        NPU.to_owned(),
+        Known {
+            dedicated: Some(0),
+            shared: Some(16_000_000_000),
+            kind: Some(AdapterKind::Discrete),
+            ..Known::default()
+        },
+    );
+    let mut samples = owner_samples();
+    samples.retain(|s| s.luid == IGPU || s.pid == 5516);
+    let now = read(samples, &map);
+    assert!((now.total_pct - 7.0).abs() < 0.01);
+    assert!(now.engines.iter().all(|e| e.kind != "Neural"));
+    assert!(now.per_pid.iter().all(|p| p.pid != 5516));
+    assert!(now.adapters.iter().all(|a| a.luid != NPU));
+    let npu = now.npu.expect("the NPU is reported");
+    assert_eq!((npu.kind, npu.total_pct), (AdapterKind::Npu, 40.0));
+}
+
+#[test]
+fn an_idle_unnamed_npu_stays_reported_and_is_labelled_npu() {
+    let mut map = HashMap::new();
+    map.insert(
+        NPU.to_owned(),
+        Known {
+            kind: Some(AdapterKind::Npu),
+            ..Known::default()
+        },
+    );
+    let mut samples = owner_samples();
+    samples.retain(|s| s.luid == IGPU);
+    let mem = AdapterMem {
+        dedicated: Vec::new(),
+        shared: vec![(NPU.to_owned(), 0)],
+    };
+    let now = build(samples, &mem, &ProcMem::default(), &map, NOW);
+    let npu = now.npu.expect("an idle NPU is still there");
+    assert_eq!(npu.short_name(), "NPU \u{2026}13E6");
+}

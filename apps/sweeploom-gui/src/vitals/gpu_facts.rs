@@ -1,4 +1,4 @@
-//! The facts of GPU › Engines: a block per graphics adapter (load, memory, driver, problems,
+//! The facts of GPU â€º Engines: a block per graphics adapter (load, memory, driver, problems,
 //! engines, busiest processes), then the devices that do not work. The devices are in gpu_devices.
 
 use std::collections::HashMap;
@@ -155,7 +155,10 @@ fn offline_facts(rows: &mut Vec<Fact>, d: &Device<'_>, lines: &[IssueLine]) {
 pub(super) fn engine_rows(app: &SweepLoomApp, g: &GpuNow, names: &Names) -> Vec<Fact> {
     let mut rows = Vec::new();
     let mut i = 0;
-    for d in devices(g).iter().filter(|d| d.a.kind != AdapterKind::Npu) {
+    for d in devices(g)
+        .iter()
+        .filter(|d| d.offline || d.a.kind != AdapterKind::Npu)
+    {
         let lines = issues_of(app, d);
         if d.offline {
             offline_facts(&mut rows, d, &lines);

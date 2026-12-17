@@ -1,4 +1,4 @@
-# GPU, iGPU, dGPU and NPU in the Overview
+﻿# GPU, iGPU, dGPU and NPU in the Overview
 
 The Overview GPU tile and the GPU modal (Overview > GPU) read Windows performance counters and a
 few device facts. Nothing is sent anywhere, and nothing runs on the UI thread.
@@ -30,7 +30,7 @@ few device facts. Nothing is sent anywhere, and nothing runs on the UI thread.
 | Problem | Rule |
 |---|---|
 | Memory nearly full | 90% or more of the adapter's own pool |
-| Sustained load | mean of 90% or more over the last 30 samples |
+| Sustained load | mean of 90% or more over the last 30 readings (not seconds: the pace depends on the screen) |
 | Driver resets | "Display" event 4101 in the System log within 30 days (warning when within 7 days) |
 | Old driver | driver date older than 730 days |
 | Device problem | Windows problem code: 10, 22, 28, 31, 43, 52, others as "code N" |

@@ -95,7 +95,8 @@ impl GpuAdapter {
     }
 
     /// A short name for tiles: no `(R)` or `(TM)`, no "NVIDIA GeForce " or "AMD Radeon " in front
-    /// of a model, no trailing "Laptop GPU". Without a name: `GPU ...C3F2` from the adapter id.
+    /// of a model, no trailing "Laptop GPU". Without a name: `GPU ...C3F2` (`NPU ...` for an NPU)
+    /// from the adapter id.
     #[must_use]
     pub fn short_name(&self) -> String {
         let Some(name) = self
@@ -106,7 +107,12 @@ impl GpuAdapter {
         else {
             let chars: Vec<char> = self.luid.chars().collect();
             let tail: String = chars[chars.len().saturating_sub(4)..].iter().collect();
-            return format!("GPU \u{2026}{tail}");
+            let label = if self.kind == AdapterKind::Npu {
+                "NPU"
+            } else {
+                "GPU"
+            };
+            return format!("{label} \u{2026}{tail}");
         };
         let mut text = name.to_owned();
         for prefix in ["NVIDIA GeForce ", "AMD Radeon(TM) ", "AMD Radeon "] {

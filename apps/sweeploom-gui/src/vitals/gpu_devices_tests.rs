@@ -167,3 +167,25 @@ fn the_fake_still_names_real_processes_after_adopting_pids() {
             .all(|p| known.contains_key(&p.pid))
     );
 }
+
+#[test]
+fn engines_lists_a_stopped_npu_but_not_a_running_one() {
+    let app = for_tests();
+    let mut g = reading(false);
+    assert!(
+        engine_rows(&app, &g, &names(&app))
+            .iter()
+            .all(|r| !r.label.contains("not working"))
+    );
+    g.offline.push(GpuAdapter {
+        name: Some("Intel(R) AI Boost".into()),
+        kind: AdapterKind::Npu,
+        issues: vec![sweeploom_hostperf::GpuIssue::Problem { code: 10 }],
+        ..GpuAdapter::default()
+    });
+    let rows = engine_rows(&app, &g, &names(&app));
+    assert!(
+        rows.iter()
+            .any(|r| r.label == "Intel AI Boost \u{b7} not working")
+    );
+}

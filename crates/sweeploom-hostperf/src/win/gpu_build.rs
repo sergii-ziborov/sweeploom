@@ -167,7 +167,11 @@ pub fn build(
     let (npus, gpus): (Vec<GpuAdapter>, Vec<GpuAdapter>) = by_luid
         .into_values()
         .partition(|a| a.kind == AdapterKind::Npu);
-    let npu = npus.into_iter().find(keep);
+    // An NPU the counters list stays listed when idle and unnamed, so its tile does not come and go.
+    let npu = match npus.iter().position(keep) {
+        Some(i) => npus.into_iter().nth(i),
+        None => npus.into_iter().next(),
+    };
     let (gpu_samples, _) = gpu_split::split(samples, &npu_set);
     let engines = calc::engine_sums(gpu_samples.iter());
     let mut per_pid = calc::per_process(&gpu_samples);
