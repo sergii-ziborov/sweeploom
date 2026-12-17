@@ -77,7 +77,10 @@ fn the_strip_lists_gpus_then_the_npu_then_devices_that_do_not_work() {
     assert_eq!(devices(&plain).len(), 3);
 }
 
-fn fact_of<'a>(rows: &'a [super::Fact], label: &str) -> Option<&'a super::Fact> {
+fn fact_of<'a>(
+    rows: &'a [super::super::kit::Fact],
+    label: &str,
+) -> Option<&'a super::super::kit::Fact> {
     rows.iter().find(|r| r.label == label)
 }
 

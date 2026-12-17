@@ -68,7 +68,16 @@ pub(super) fn seeded_history(now: u32) -> Tiered<HostPoint> {
 impl Vitals {
     /// A fake host with a reading and seven days of history in place, no threads, no files.
     pub(crate) fn for_tests() -> Self {
-        let mut source = FakeSource::new(1);
+        Self::fake_host(FakeSource::new(1))
+    }
+
+    /// The same host with a stopped GPU, a nearly full iGPU memory and an old driver (shots).
+    #[cfg(debug_assertions)]
+    pub(crate) fn for_gpu_problems() -> Self {
+        Self::fake_host(FakeSource::new(1).with_gpu_problems())
+    }
+
+    fn fake_host(mut source: FakeSource) -> Self {
         let want = Want {
             gpu: true,
             mem_detail: true,
@@ -97,7 +106,18 @@ impl Vitals {
 /// Shots: put a fake host with history in place.
 #[cfg(debug_assertions)]
 pub(crate) fn inject_fake(app: &mut SweepLoomApp) {
-    app.vitals = Vitals::for_tests();
+    adopt(app, Vitals::for_tests());
+}
+
+/// Shots: the fake host with GPU problems.
+#[cfg(debug_assertions)]
+pub(crate) fn inject_fake_gpu_problems(app: &mut SweepLoomApp) {
+    adopt(app, Vitals::for_gpu_problems());
+}
+
+#[cfg(debug_assertions)]
+fn adopt(app: &mut SweepLoomApp, vitals: Vitals) {
+    app.vitals = vitals;
     let pids = biggest_pids(app);
     app.vitals.adopt_pids(&pids);
 }

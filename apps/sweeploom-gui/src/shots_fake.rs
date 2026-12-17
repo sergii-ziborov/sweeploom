@@ -35,6 +35,8 @@ pub(super) struct Fake {
     pub ports: bool,
     /// A made-up ten minutes of history for the rewind timeline.
     pub rewind: bool,
+    /// The fake host with a stopped GPU, a nearly full iGPU and an old driver (also sets itals).
+    pub gpu_problems: bool,
 }
 
 impl Fake {
@@ -53,11 +55,12 @@ impl Fake {
             disks: has("disks"),
             vault: has("vault"),
             sync: has("sync"),
-            vitals: has("vitals"),
+            vitals: has("vitals") || has("gpu-problems"),
             activity: has("activity"),
             inspector: has("inspector"),
             ports: has("ports"),
             rewind: has("rewind"),
+            gpu_problems: has("gpu-problems"),
         }
     }
 }
@@ -145,6 +148,8 @@ mod tests {
         assert!(Fake::parse("net,disk,disks,watch,vault,sync,vitals,activity").activity);
         assert!(Fake::parse("ports").ports && !Fake::parse("ports").net);
         assert!(Fake::parse("rewind").rewind && !Fake::parse("rewind").net);
+        let problems = Fake::parse("gpu-problems");
+        assert!(problems.gpu_problems && problems.vitals && !Fake::parse("vitals").gpu_problems);
         assert_eq!(Fake::parse("network"), Fake::default());
     }
 }

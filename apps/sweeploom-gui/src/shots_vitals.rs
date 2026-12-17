@@ -64,7 +64,20 @@ modal_setup!(network_apps, Vital::Network, Some(Tab::Apps));
 modal_setup!(gpu_first, Vital::Gpu, None);
 modal_setup!(gpu_engines, Vital::Gpu, Some(Tab::Engines));
 modal_setup!(gpu_apps, Vital::Gpu, Some(Tab::Apps));
+modal_setup!(gpu_npu, Vital::Gpu, Some(Tab::Npu));
 modal_setup!(idle, Vital::Idle, None);
+
+/// GPU > Overview (the device strip lists the stopped card) on the fake host with problems; skipped without \SWEEPLOOM_SHOTS_FAKE=gpu-problems\.
+fn gpu_problems(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
+    if !picks.fake.gpu_problems || crate::edition::STORE {
+        picks.skip = true;
+        return;
+    }
+    crate::vitals::inject_fake_gpu_problems(app);
+    app.nav = Nav::Overview;
+    app.vitals
+        .open(Vital::Gpu, None, Focus::None, None, Nav::Overview);
+}
 
 fn cpu_day(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
     if open(app, picks, Vital::Cpu, None, Focus::None) {
@@ -127,6 +140,7 @@ pub(super) fn list() -> Vec<ShotSpec> {
     vec![
         shot("overview-tiles", o, overview, 3, true),
         sized(shot("overview-min", o, overview, 3, true), MIN.0, MIN.1),
+        sized(shot("overview-wide", o, overview, 3, true), 1400.0, 900.0),
         shot("vitals-cpu", o, cpu_day, 3, true),
         shot("vitals-cpu-cores", o, cpu_cores, 3, true),
         shot("vitals-cpu-details", o, cpu_details, 3, true),
@@ -156,6 +170,8 @@ pub(super) fn list() -> Vec<ShotSpec> {
         shot("vitals-gpu", o, gpu_first, 3, false),
         shot("vitals-gpu-engines", o, gpu_engines, 3, true),
         shot("vitals-gpu-apps", o, gpu_apps, 3, true),
+        shot("vitals-gpu-npu", o, gpu_npu, 3, true),
+        shot("vitals-gpu-problems", o, gpu_problems, 3, true),
         shot("vitals-idle", o, idle, 3, false),
     ]
 }

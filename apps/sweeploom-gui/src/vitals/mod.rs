@@ -23,7 +23,7 @@ use crate::app::SweepLoomApp;
 use crate::nav::Nav;
 
 #[cfg(debug_assertions)]
-pub(crate) use fake::inject_fake;
+pub(crate) use fake::{inject_fake, inject_fake_gpu_problems};
 pub(crate) use kinds::{Focus, Range, Tab, Vital};
 
 mod bodies;
@@ -39,6 +39,7 @@ mod frame;
 mod gpu;
 mod gpu_apps;
 mod gpu_devices;
+mod gpu_facts;
 mod gpu_head;
 mod gpu_issues;
 pub(crate) mod gpu_pick;
