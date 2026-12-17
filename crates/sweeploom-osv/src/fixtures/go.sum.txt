@@ -1,0 +1,10 @@
+github.com/gin-gonic/gin v1.9.1 h1:4idEAncQnU5cB7BeOkPtxjfCSye0AAm1R0RVIqJ+Jmg=
+github.com/gin-gonic/gin v1.9.1/go.mod h1:hPrL7YrpYKXt5YId3A/Tnip5kqbEAP+KLuI3SUcPTeU=
+golang.org/x/net v0.0.0-20210405180319-a5a99cb37ef4 h1:aaaa=
+golang.org/x/net v0.0.0-20210405180319-a5a99cb37ef4/go.mod h1:bbbb=
+github.com/acme/internal v1.2.0 h1:cccc=
+github.com/acme/internal v1.2.0/go.mod h1:dddd=
+git.corp.example/team/lib v0.3.0 h1:eeee=
+github.com/acmewidgets/public v2.0.0+incompatible h1:ffff=
+github.com/only/gomod v1.0.0/go.mod h1:gggg=
+mycompany/tools v1.0.0 h1:hhhh=

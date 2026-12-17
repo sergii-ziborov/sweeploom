@@ -17,7 +17,7 @@ const COMPOSER_HOSTS: [&str; 5] = [
     "codeload.github.com",
 ];
 /// Package indexes whose names are public.
-const PYPI_HOSTS: [&str; 2] = ["pypi.org", "pypi.python.org"];
+pub(super) const PYPI_HOSTS: [&str; 2] = ["pypi.org", "pypi.python.org"];
 
 /// Host of an `https://`, `ssh://` or `git@host:path` URL, lowercase, with no
 /// user info or port. `None` for a path or anything with no host.
@@ -119,7 +119,7 @@ pub(super) fn requirements(text: &str, out: &mut Vec<Package>, notes: &mut Vec<S
         }
         push(
             out,
-            &name.to_ascii_lowercase().replace('_', "-"),
+            &super::py::pypi_name(name),
             version,
             "PyPI",
             "requirements.txt",

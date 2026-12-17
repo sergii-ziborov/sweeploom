@@ -1,0 +1,22 @@
+{
+    "_meta": {
+        "hash": {"sha256": "aaaa"},
+        "pipfile-spec": 6,
+        "requires": {"python_version": "3.11"},
+        "sources": [
+            {"name": "pypi", "url": "https://pypi.org/simple", "verify_ssl": true},
+            {"name": "acme", "url": "https://pypi.acme.example/simple", "verify_ssl": true}
+        ]
+    },
+    "default": {
+        "requests": {"hashes": ["sha256:bbbb"], "index": "pypi", "version": "==2.31.0"},
+        "Flask_Login": {"hashes": ["sha256:cccc"], "index": "pypi", "markers": "python_version >= '3.7'", "version": "==0.6.3"},
+        "acme-core": {"hashes": ["sha256:dddd"], "index": "acme", "version": "==1.4.0"},
+        "unindexed": {"hashes": ["sha256:eeee"], "version": "==2.0.0"},
+        "tool": {"git": "https://github.com/acme/tool.git", "ref": "0123456789abcdef"},
+        "local-lib": {"editable": true, "path": "../local-lib"}
+    },
+    "develop": {
+        "pytest": {"hashes": ["sha256:ffff"], "index": "pypi", "version": "==8.0.0"}
+    }
+}

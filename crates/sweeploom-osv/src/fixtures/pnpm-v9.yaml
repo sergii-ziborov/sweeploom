@@ -1,0 +1,47 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      left-pad:
+        specifier: ^1.3.0
+        version: 1.3.0
+
+packages:
+
+  '@babel/core@7.24.0':
+    resolution: {integrity: sha512-aaaa}
+    engines: {node: '>=6.9.0'}
+
+  '@acme/internal@2.4.0':
+    resolution: {integrity: sha512-bbbb, tarball: https://npm.acme.example/@acme/internal/-/internal-2.4.0.tgz}
+
+  left-pad@1.3.0:
+    resolution: {integrity: sha512-cccc}
+    deprecated: use String.prototype.padStart()
+
+  mirrored@1.0.0:
+    resolution: {integrity: sha512-dddd, tarball: https://registry.npmjs.org/mirrored/-/mirrored-1.0.0.tgz}
+
+  tool@https://codeload.github.com/acme/tool/tar.gz/0123456789abcdef:
+    resolution: {tarball: https://codeload.github.com/acme/tool/tar.gz/0123456789abcdef}
+    version: 3.0.0
+
+  local-lib@file:../local-lib:
+    resolution: {directory: ../local-lib, type: directory}
+
+  react-dom@18.2.0(react@18.2.0):
+    resolution: {integrity: sha512-eeee}
+    peerDependencies:
+      react: ^18.2.0
+
+snapshots:
+
+  '@babel/core@7.24.0': {}
+
+  left-pad@1.3.0: {}

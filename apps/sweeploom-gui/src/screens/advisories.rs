@@ -93,7 +93,7 @@ pub fn ui_advisories(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     } else if state.scope == Scope::Project && !busy && state.error.is_none() {
         widgets::caption(
             ui,
-            "Choose a repository with Cargo.lock, package-lock.json, composer.lock or exact pins in requirements.txt, or a folder of repositories.",
+            "Choose a repository with a lockfile (Cargo.lock, package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, composer.lock, Gemfile.lock and others) or exact pins in requirements.txt, or a folder of repositories.",
         );
     }
 }

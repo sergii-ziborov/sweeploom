@@ -1,0 +1,33 @@
+{
+  "lockfileVersion": 1,
+  // Comments and trailing commas are valid in bun.lock.
+  "workspaces": {
+    "": {
+      "name": "app",
+      "dependencies": {
+        "left-pad": "^1.3.0",
+        "@acme/internal": "^2.0.0",
+      },
+    },
+    "packages/ui": {
+      "name": "ui",
+    },
+  },
+  "packages": {
+    "left-pad": ["left-pad@1.3.0", "", {}, "sha512-aaaa"],
+
+    "@babel/core": ["@babel/core@7.24.0", "", { "dependencies": { "ms": "^2.1.2" } }, "sha512-bbbb"],
+
+    "@babel/core/ms": ["ms@2.1.2", "https://registry.npmjs.org/", {}, "sha512-cccc"],
+
+    "@acme/internal": ["@acme/internal@2.4.0", "https://npm.acme.example/", {}, "sha512-dddd"],
+
+    "ui": ["ui@workspace:packages/ui"],
+
+    "tool": ["tool@github:acme/tool#0123456789abcdef", {}, "acme-tool-0123456789abcdef"],
+
+    "aliased": ["aliased@npm:other@1.2.3", "", {}, "sha512-eeee"],
+
+    "a-url": ["a-url@1.0.0", "https://url.example/path//with/slashes/", {}, "sha512-ffff"],
+  }
+}

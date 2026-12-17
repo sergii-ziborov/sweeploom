@@ -1,6 +1,14 @@
 use super::*;
 use crate::test_dirs::Scratch;
 
+fn collect(roots: &[PathBuf]) -> Result<Many, String> {
+    super::collect(roots, &ProjectOptions::default())
+}
+
+fn collect_with(roots: &[PathBuf], cap: usize) -> Result<Many, String> {
+    super::collect_with(roots, cap, &ProjectOptions::default())
+}
+
 fn cargo_lock(packages: &[(&str, &str)]) -> String {
     packages
         .iter()
@@ -130,4 +138,84 @@ fn per_project_notes_are_capped() {
             .iter()
             .any(|note| note.ends_with("more notes were left out."))
     );
+}
+
+#[test]
+fn a_member_lockfile_belongs_to_its_project_and_is_named_by_path() {
+    let scratch = Scratch::new("member-many");
+    let mono = scratch.project(
+        "mono",
+        &[("Cargo.lock", &cargo_lock(&[("serde", "1.0.219")]))],
+    );
+    std::fs::create_dir_all(mono.join("web")).unwrap();
+    std::fs::write(
+        mono.join("web").join("package-lock.json"),
+        r#"{"packages":{"node_modules/left-pad":{"version":"1.3.0","resolved":"https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"}}}"#,
+    )
+    .unwrap();
+    let many = collect(std::slice::from_ref(&mono)).unwrap();
+    assert_eq!(many.notes[0], "Read Cargo.lock, web/package-lock.json");
+    let left_pad = many
+        .packages
+        .iter()
+        .position(|pkg| pkg.name == "left-pad")
+        .unwrap();
+    assert_eq!(many.packages[left_pad].source, "web/package-lock.json");
+    assert_eq!(many.used_in[left_pad], [mono]);
+}
+
+#[test]
+fn a_nested_root_in_the_same_check_is_read_once_as_its_own_project() {
+    let scratch = Scratch::new("nested-many");
+    let outer = scratch.project(
+        "outer",
+        &[("Cargo.lock", &cargo_lock(&[("serde", "1.0.219")]))],
+    );
+    let inner = scratch.project(
+        "outer/inner",
+        &[(
+            "Cargo.lock",
+            &cargo_lock(&[("serde", "1.0.219"), ("only-inner", "2.0.0")]),
+        )],
+    );
+    let many = collect(&[outer.clone(), inner.clone()]).unwrap();
+    let serde = many
+        .packages
+        .iter()
+        .position(|pkg| pkg.name == "serde")
+        .unwrap();
+    assert_eq!(
+        many.used_in[serde],
+        [outer, inner.clone()],
+        "each project once"
+    );
+    let only = many
+        .packages
+        .iter()
+        .position(|pkg| pkg.name == "only-inner")
+        .unwrap();
+    assert_eq!(many.used_in[only], [inner]);
+}
+
+#[test]
+fn go_is_read_only_with_private_prefixes() {
+    let scratch = Scratch::new("go-many");
+    let svc = scratch.project(
+        "svc",
+        &[(
+            "go.sum",
+            "github.com/gin-gonic/gin v1.9.1 h1:x=\ngithub.com/acme/lib v1.0.0 h1:y=\n",
+        )],
+    );
+    let off = collect(std::slice::from_ref(&svc)).unwrap();
+    assert!(off.packages.is_empty());
+    assert!(
+        off.notes
+            .iter()
+            .any(|note| note.starts_with("go.sum was not read"))
+    );
+    let on = super::collect(&[svc], &ProjectOptions::with_go_private("github.com/acme")).unwrap();
+    assert_eq!(on.packages.len(), 1);
+    assert_eq!(on.packages[0].name, "github.com/gin-gonic/gin");
+    assert_eq!(on.packages[0].version, "1.9.1");
 }

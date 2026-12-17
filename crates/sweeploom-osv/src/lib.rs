@@ -24,6 +24,7 @@ mod rpm;
 mod test_dirs;
 
 pub use model::{Hit, Package, Report};
+pub use project::{LOCKFILE_NAMES, ProjectOptions};
 
 /// Read local package databases and ask OSV which exact versions have advisories.
 ///
@@ -41,12 +42,22 @@ pub fn check_project(root: &Path) -> Result<Report, String> {
     check_projects(&[root.to_path_buf()])
 }
 
-/// Scan the lockfiles at the root of each folder and ask OSV once for every
-/// distinct package version. Each hit says which folders use it. A lockfile
+/// Scan the lockfiles of each project folder and of its members, and ask OSV
+/// once for every distinct package version. Each hit says which folders use it. A lockfile
 /// that cannot be read, or a request to OSV that fails, is a note and a
 /// `partial` report; only a check where every request failed is an error.
 pub fn check_projects(roots: &[PathBuf]) -> Result<Report, String> {
-    check_projects_with(roots, &ask::Net::live())
+    check_projects_with_options(roots, &ProjectOptions::default())
+}
+
+/// [`check_projects`] with options: whether go.sum is read, and which Go
+/// module prefixes are private. Each project's members are read too, and a
+/// lockfile in a member is named by its path below the project.
+pub fn check_projects_with_options(
+    roots: &[PathBuf],
+    options: &ProjectOptions,
+) -> Result<Report, String> {
+    check_projects_net(roots, options, &ask::Net::live())
 }
 
 /// True when `root` holds a lockfile that [`check_project`] reads.
@@ -55,8 +66,17 @@ pub fn has_lockfile(root: &Path) -> bool {
     project::has_lockfile(root)
 }
 
+#[cfg(test)]
 fn check_projects_with(roots: &[PathBuf], net: &ask::Net) -> Result<Report, String> {
-    let many = project_many::collect(roots)?;
+    check_projects_net(roots, &ProjectOptions::default(), net)
+}
+
+fn check_projects_net(
+    roots: &[PathBuf],
+    options: &ProjectOptions,
+    net: &ask::Net,
+) -> Result<Report, String> {
+    let many = project_many::collect(roots, options)?;
     let usage: HashMap<(String, String, String), Vec<PathBuf>> = many
         .packages
         .iter()

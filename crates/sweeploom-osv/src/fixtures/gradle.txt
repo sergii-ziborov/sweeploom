@@ -1,0 +1,10 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+com.google.guava:guava:32.1.2-jre=compileClasspath,runtimeClasspath
+org.slf4j:slf4j-api:2.0.9=compileClasspath,runtimeClasspath,testCompileClasspath
+com.acme:snapshot-lib:1.0.0-SNAPSHOT=compileClasspath
+com.acme:ranged:[1.0,2.0)=compileClasspath
+org.junit.jupiter:junit-jupiter:5.10.0=testCompileClasspath
+not a coordinate=compileClasspath
+empty=annotationProcessor,testAnnotationProcessor

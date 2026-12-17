@@ -1,13 +1,43 @@
 use super::*;
 use crate::test_dirs::Scratch;
 
-fn names(packages: &[Package]) -> Vec<&str> {
+pub(super) fn names(packages: &[Package]) -> Vec<&str> {
     packages.iter().map(|pkg| pkg.name.as_str()).collect()
+}
+
+/// `name version` of each package, sorted, so a test does not depend on file order.
+pub(super) fn pairs(packages: &[Package]) -> Vec<String> {
+    let mut all: Vec<String> = packages
+        .iter()
+        .map(|pkg| format!("{} {}", pkg.name, pkg.version))
+        .collect();
+    all.sort();
+    all
+}
+
+/// Run one parser and return what it found and noted.
+pub(super) fn run(
+    parse: impl Fn(&str, &mut Vec<Package>, &mut Vec<String>) -> bool,
+    text: &str,
+) -> (Vec<Package>, Vec<String>, bool) {
+    let (mut packages, mut notes) = (Vec::new(), Vec::new());
+    let complete = parse(text, &mut packages, &mut notes);
+    (packages, notes, complete)
+}
+
+/// Read one project folder with the default options and nothing claimed.
+pub(super) fn read(root: &Path) -> Lockfiles {
+    read_root(root, &ProjectOptions::default(), &HashSet::new())
 }
 
 fn npm_of(text: &str) -> (Vec<Package>, Vec<String>) {
     let (mut packages, mut notes) = (Vec::new(), Vec::new());
-    assert!(npm::collect(text, &mut packages, &mut notes));
+    assert!(npm::collect(
+        "package-lock.json",
+        text,
+        &mut packages,
+        &mut notes
+    ));
     (packages, notes)
 }
 
@@ -158,8 +188,8 @@ fn oversize_lockfile_is_a_note_and_the_others_are_still_read() {
     let scratch = Scratch::new("oversize");
     let root = scratch.project("app", &[("requirements.txt", "requests==2.30.0\n")]);
     let big = std::fs::File::create(root.join("package-lock.json")).unwrap();
-    big.set_len(MAX_FILE_BYTES + 1).unwrap();
-    let read = read_root(&root);
+    big.set_len(read::MAX_FILE_BYTES + 1).unwrap();
+    let read = read(&root);
     assert_eq!(names(&read.packages), ["requests"]);
     assert_eq!(read.files, ["requirements.txt"]);
     assert_eq!(
@@ -179,7 +209,7 @@ fn a_directory_named_like_a_lockfile_is_a_note_not_an_error() {
         )],
     );
     std::fs::create_dir(root.join("composer.lock")).unwrap();
-    let read = read_root(&root);
+    let read = read(&root);
     assert!(read.packages.is_empty());
     assert_eq!(
         read.notes,
@@ -194,7 +224,7 @@ fn a_symlinked_lockfile_is_a_note_and_is_not_followed() {
     let root = scratch.project("app", &[("requirements.txt", "requests==2.30.0\n")]);
     let outside = scratch.project("elsewhere", &[("real.lock", "")]);
     std::os::unix::fs::symlink(outside.join("real.lock"), root.join("Cargo.lock")).unwrap();
-    let read = read_root(&root);
+    let read = read(&root);
     assert_eq!(names(&read.packages), ["requests"]);
     assert_eq!(
         read.notes,
@@ -206,16 +236,28 @@ fn a_symlinked_lockfile_is_a_note_and_is_not_followed() {
 fn has_lockfile_sees_only_the_names_that_are_read() {
     let scratch = Scratch::new("has");
     let with = scratch.project("a", &[("Cargo.lock", "")]);
-    let without = scratch.project("b", &[("Cargo.toml", ""), ("yarn.lock", "")]);
+    let without = scratch.project("b", &[("Cargo.toml", ""), ("pubspec.lock", "")]);
     assert!(has_lockfile(&with));
     assert!(!has_lockfile(&without));
 }
 
 /// The registry's walk reports lockfile signatures for exactly the files read here (and more).
-/// A name added to `FILES` without being added to `sweeploom_storage::LOCKFILE_NAMES` fails here.
+/// A name added here without being added to `sweeploom_storage::LOCKFILE_NAMES` fails here.
 #[test]
 fn every_lockfile_read_here_is_one_the_walk_reports() {
-    for name in FILES {
+    for name in LOCKFILE_NAMES {
         assert!(sweeploom_storage::is_lockfile_name(name), "{name}");
+    }
+}
+
+/// The walk may report lockfiles this crate does not read yet, and nothing else.
+#[test]
+fn the_walk_reports_nothing_that_is_not_read_here_except_the_phase_two_lockfiles() {
+    let not_yet = ["pubspec.lock", "mix.lock", "Package.resolved"];
+    for name in sweeploom_storage::LOCKFILE_NAMES {
+        assert!(
+            is_listed(name) || not_yet.contains(name),
+            "{name} is tracked by the registry but not read by the advisory check"
+        );
     }
 }

@@ -122,3 +122,124 @@ fn a_missing_single_project_folder_is_still_an_error() {
         Some("The project folder is unavailable.")
     );
 }
+
+/// One project whose members hold every supported lockfile, each fixture with
+/// private entries in it.
+fn project_with_every_format(scratch: &Scratch) -> PathBuf {
+    let mono = scratch.project("mono", &[]);
+    let members: [(&str, &str, &str); 14] = [
+        ("yarn1", "yarn.lock", include_str!("fixtures/yarn-v1.lock")),
+        (
+            "yarn2",
+            "yarn.lock",
+            include_str!("fixtures/yarn-berry.lock"),
+        ),
+        (
+            "pnpm5",
+            "pnpm-lock.yaml",
+            include_str!("fixtures/pnpm-v5.yaml"),
+        ),
+        (
+            "pnpm6",
+            "pnpm-lock.yaml",
+            include_str!("fixtures/pnpm-v6.yaml"),
+        ),
+        (
+            "pnpm9",
+            "pnpm-lock.yaml",
+            include_str!("fixtures/pnpm-v9.yaml"),
+        ),
+        ("bun", "bun.lock", include_str!("fixtures/bun.jsonc")),
+        (
+            "shrink",
+            "npm-shrinkwrap.json",
+            include_str!("fixtures/shrinkwrap.json"),
+        ),
+        (
+            "poetry",
+            "poetry.lock",
+            include_str!("fixtures/poetry.toml"),
+        ),
+        ("uv", "uv.lock", include_str!("fixtures/uv.toml")),
+        ("pdm", "pdm.lock", include_str!("fixtures/pdm.toml")),
+        (
+            "pipenv",
+            "Pipfile.lock",
+            include_str!("fixtures/pipfile.json"),
+        ),
+        ("gem", "Gemfile.lock", include_str!("fixtures/gemfile.txt")),
+        (
+            "dotnet",
+            "packages.lock.json",
+            include_str!("fixtures/nuget.json"),
+        ),
+        (
+            "gradle",
+            "gradle.lockfile",
+            include_str!("fixtures/gradle.txt"),
+        ),
+    ];
+    for (dir, name, text) in members {
+        let member = scratch.project(&format!("mono/{dir}"), &[(name, text)]);
+        assert!(member.is_dir());
+    }
+    scratch.project(
+        "mono/golang",
+        &[("go.sum", include_str!("fixtures/go.sum.txt"))],
+    );
+    mono
+}
+
+/// Only the public package versions of every format are sent.
+#[test]
+fn every_format_sends_only_its_public_packages() {
+    let scratch = Scratch::new("formats");
+    let mono = project_with_every_format(&scratch);
+    let bodies = Mutex::new(Vec::new());
+    let post = |_: &str, body: &str| {
+        bodies.lock().unwrap().push(body.to_owned());
+        let doc: serde_json::Value = serde_json::from_str(body).unwrap();
+        let count = doc["queries"].as_array().unwrap().len();
+        Ok(serde_json::json!({ "results": vec![serde_json::json!({}); count] }).to_string())
+    };
+    let get = |_: &str| Err("offline".to_owned());
+    let net = ask::Net {
+        post: &post,
+        get: &get,
+    };
+    let options = ProjectOptions::with_go_private("github.com/acme, git.corp.example");
+    let report = check_projects_net(&[mono], &options, &net).unwrap();
+    assert_eq!(report.checked, 25, "{:?}", report.notes);
+    assert!(!report.partial);
+    let sent = bodies.lock().unwrap().join("\n");
+    for private in [
+        "@acme",
+        "acme-core",
+        "acme/internal",
+        "corp.example",
+        "local-lib",
+        "mycompany",
+        "lookalike",
+        "vendored",
+        "wheel-url",
+        "snapshot-lib",
+        "ranged",
+        "aliased",
+        "a-url",
+        "tooling",
+        "\"name\":\"tool\"",
+        "mono",
+        "sweeploom-osv",
+    ] {
+        assert!(!sent.contains(private), "{private} left the machine");
+    }
+    for public in [
+        "left-pad",
+        "nokogiri",
+        "Newtonsoft.Json",
+        "guava",
+        "zope-interface",
+    ] {
+        assert!(sent.contains(public), "{public} was not sent");
+    }
+}

@@ -5,13 +5,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::model::Package;
-use crate::project;
+use crate::project::{self, ProjectOptions};
 
 /// Distinct packages one project check may send.
 pub(crate) const MAX_PACKAGES: usize = 6000;
 /// Per-project notes shown before the rest are summed up.
 const MAX_PROJECT_NOTES: usize = 12;
-const CHOOSE: &str = "Choose a project containing Cargo.lock, package-lock.json, composer.lock, or exact pins in requirements.txt.";
+const CHOOSE: &str = "Choose a project containing a lockfile such as Cargo.lock, package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, composer.lock, or Gemfile.lock, or exact pins in requirements.txt.";
 
 pub(crate) struct Many {
     /// Distinct packages, at most the cap.
@@ -29,13 +29,19 @@ fn key(pkg: &Package) -> Key {
     (pkg.ecosystem.clone(), pkg.name.clone(), pkg.version.clone())
 }
 
-pub(crate) fn collect(roots: &[PathBuf]) -> Result<Many, String> {
-    collect_with(roots, MAX_PACKAGES)
+pub(crate) fn collect(roots: &[PathBuf], options: &ProjectOptions) -> Result<Many, String> {
+    collect_with(roots, MAX_PACKAGES, options)
 }
 
-pub(crate) fn collect_with(roots: &[PathBuf], cap: usize) -> Result<Many, String> {
+pub(crate) fn collect_with(
+    roots: &[PathBuf],
+    cap: usize,
+    options: &ProjectOptions,
+) -> Result<Many, String> {
     let mut seen = HashSet::new();
     let roots: Vec<&PathBuf> = roots.iter().filter(|root| seen.insert(*root)).collect();
+    // Another root of this check is left to its own read, not read again as a member.
+    let claimed: HashSet<PathBuf> = roots.iter().map(|root| (*root).clone()).collect();
     let single = roots.len() == 1;
     if roots.is_empty() || (single && !roots[0].is_dir()) {
         return Err("The project folder is unavailable.".to_owned());
@@ -49,7 +55,7 @@ pub(crate) fn collect_with(roots: &[PathBuf], cap: usize) -> Result<Many, String
             notes.push(format!("{} is unavailable and was skipped.", label(root)));
             continue;
         }
-        let read = project::read_root(root);
+        let read = project::read_root(root, options, &claimed);
         for note in read.notes {
             if notes.len() < MAX_PROJECT_NOTES || single {
                 notes.push(if single {
@@ -62,7 +68,7 @@ pub(crate) fn collect_with(roots: &[PathBuf], cap: usize) -> Result<Many, String
             }
         }
         with_locks += usize::from(!read.files.is_empty());
-        files.extend(read.files.iter().map(|name| (*name).to_owned()));
+        files.extend(read.files);
         projects.push((root, distinct(read.packages)));
     }
     if extra_notes > 0 {

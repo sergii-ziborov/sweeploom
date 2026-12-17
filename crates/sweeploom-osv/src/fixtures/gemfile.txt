@@ -1,0 +1,37 @@
+GIT
+  remote: https://github.com/acme/tooling.git
+  revision: 0123456789abcdef
+  specs:
+    tooling (0.4.0)
+      rake (>= 12)
+
+PATH
+  remote: .
+  specs:
+    my_app (0.1.0)
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    nokogiri (1.15.4-x86_64-linux)
+      racc (~> 1.4)
+    rack (2.2.8)
+    racc (1.7.1)
+
+GEM
+  remote: https://gems.acme.example/
+  specs:
+    acme-core (1.4.0)
+      rack (>= 2)
+
+PLATFORMS
+  x86_64-linux
+
+DEPENDENCIES
+  acme-core
+  nokogiri
+  rack
+  tooling!
+
+BUNDLED WITH
+   2.4.20
