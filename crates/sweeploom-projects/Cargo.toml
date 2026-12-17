@@ -1,0 +1,23 @@
+[package]
+name = "sweeploom-projects"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Project registry: every code project this PC has seen, its state and its moves. No GUI, no network"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+sweeploom-storage = { workspace = true }
+weavatrix-git = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

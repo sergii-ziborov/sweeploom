@@ -3975,6 +3975,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sweeploom-projects"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sweeploom-storage",
+ "tempfile",
+ "weavatrix-git",
+]
+
+[[package]]
 name = "sweeploom-rewind"
 version = "0.1.0"
 dependencies = [

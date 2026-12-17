@@ -28,6 +28,7 @@ members = [
     "crates/sweeploom-hostperf",
     "crates/sweeploom-watchos",
     "crates/sweeploom-rewind",
+    "crates/sweeploom-projects",
     "crates/sweeploom-cli",
     "apps/sweeploom-gui",
 ]
@@ -70,6 +71,7 @@ sweeploom-oskit = { path = "crates/sweeploom-oskit", version = "0.1.0" }
 sweeploom-hostperf = { path = "crates/sweeploom-hostperf", version = "0.1.0" }
 sweeploom-watchos = { path = "crates/sweeploom-watchos", version = "0.1.0" }
 sweeploom-rewind = { path = "crates/sweeploom-rewind", version = "0.1.0" }
+sweeploom-projects = { path = "crates/sweeploom-projects", version = "0.1.0" }
 
 weavatrix-scan = { version = "0.5.3", default-features = false }
 weavatrix-git = { version = "0.3.4", default-features = false }
