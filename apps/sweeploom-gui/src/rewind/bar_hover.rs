@@ -44,6 +44,38 @@ pub(super) struct Facts {
     pub cut_by_cap: Option<u64>,
     /// "32 MB".
     pub cap_label: &'static str,
+    /// The settings that decide what is recorded in the tray.
+    pub tray: TrayFacts,
+}
+
+/// The settings behind a "hidden in the tray" gap.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct TrayFacts {
+    /// In the tray = Keep, with the timeline on: the tray is sampled on its own.
+    pub keep: bool,
+    /// Watch is on.
+    pub watch_live: bool,
+    /// Watch may run in the background.
+    pub watch_background: bool,
+}
+
+/// Why a stretch hidden in the tray holds no frames, from the settings.
+///
+/// With Keep the timeline samples the tray itself, so Watch's settings are not
+/// the cause: a gap there means a sample did not arrive.
+pub(super) fn tray_gap_text(tray: TrayFacts) -> String {
+    if tray.keep {
+        return "Not recorded: hidden in the tray and no sample arrived (the app was busy)."
+            .to_owned();
+    }
+    let watch = if !tray.watch_live {
+        "Watch off"
+    } else if !tray.watch_background {
+        "Watch in background off"
+    } else {
+        return "Not recorded: hidden in the tray with In the tray not set to Keep.".to_owned();
+    };
+    format!("Not recorded: hidden in the tray with {watch} and In the tray not set to Keep.")
 }
 
 fn time_of(ms: u64) -> SystemTime {
@@ -95,8 +127,7 @@ pub(super) fn card(bins: &Bins, (ms, col): (u64, usize), facts: &Facts) -> Card 
     }
     let hidden = bins.hidden_at(ms);
     if bins.gap_at(ms) && hidden {
-        card.notes
-            .push("Not recorded: hidden in the tray with Watch off.".to_owned());
+        card.notes.push(tray_gap_text(facts.tray));
     } else if bins.gap_at(ms) {
         card.notes.push(
             "Not recorded: SweepLoom took no samples here (another screen with Watch off, or the app was busy)."
@@ -104,7 +135,7 @@ pub(super) fn card(bins: &Bins, (ms, col): (u64, usize), facts: &Facts) -> Card 
         );
     } else if hidden {
         card.notes
-            .push("Window was in the tray (Watch light samples only)".to_owned());
+            .push("Window was in the tray (light samples only)".to_owned());
     } else if point.is_none() {
         card.notes
             .push("Nothing recorded this far back.".to_owned());

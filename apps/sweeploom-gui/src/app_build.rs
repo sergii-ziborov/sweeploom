@@ -37,6 +37,7 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         live_rx: None,
         last_sample: Instant::now(),
         last_quiet: Instant::now(),
+        last_tray_sample: None,
         snapshot: Some(b.snapshot),
         sessions: b.sessions,
         session_board: Default::default(),

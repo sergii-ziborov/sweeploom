@@ -167,7 +167,10 @@ impl SweepLoomApp {
             self.last_sample = Instant::now();
             return;
         }
-        let background = self.prefs.watch_live && self.prefs.watch_background;
+        // Only Watch's own background path feeds Watch; a tray sample taken for
+        // the timeline alone (Keep with Watch in background off) is not read.
+        let background =
+            self.prefs.watch_live && self.prefs.watch_background && !self.watch.is_inert();
         let (kind, at) = (fetch.kind, fetch.snapshot.as_ref().map(|s| s.captured_at));
         match (fetch.kind, fetch.snapshot) {
             (SampleKind::Full, Some(snapshot)) if !self.hidden => self.install_snapshot(snapshot),
@@ -176,7 +179,9 @@ impl SweepLoomApp {
                 watch_sample::light(self, snapshot, kind);
             }
             // A failed light sample still waits out its interval.
-            (kind, None) if kind != SampleKind::Full => self.watch.note_light(Instant::now()),
+            (kind, None) if kind != SampleKind::Full && (!self.hidden || background) => {
+                self.watch.note_light(Instant::now());
+            }
             _ => {}
         }
         if self.hidden

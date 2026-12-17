@@ -103,3 +103,36 @@ fn turning_the_timeline_off_clears_and_stops_the_worker_and_on_starts_it_again()
     assert!(app.rewind.tap(&on, true).tap.is_on(), "On starts it again");
     app.rewind.stop();
 }
+
+/// One frame of timeline work in a window that is (not) minimized.
+fn frame_minimized(app: &mut crate::app::SweepLoomApp, minimized: bool) {
+    let mut raw = egui::RawInput::default();
+    raw.viewports.insert(
+        egui::ViewportId::ROOT,
+        egui::ViewportInfo {
+            minimized: Some(minimized),
+            ..Default::default()
+        },
+    );
+    let _ = egui::Context::default().run(raw, |ctx| frame(app, ctx));
+}
+
+#[test]
+fn a_minimized_window_is_never_a_stall_but_a_visible_one_still_is() {
+    let (mut away, _) = fake_app();
+    let before = recorded(&away);
+    // The last frame was ten minutes ago, then the window was minimized.
+    away.rewind
+        .beat
+        .beat(SystemTime::now() - Duration::from_secs(600));
+    frame_minimized(&mut away, true);
+    frame_minimized(&mut away, false);
+    assert_eq!(recorded(&away), before, "minimize and restore wipe nothing");
+
+    let (mut up, _) = fake_app();
+    up.rewind
+        .beat
+        .beat(SystemTime::now() - Duration::from_secs(600));
+    frame_minimized(&mut up, false);
+    assert_eq!(recorded(&up), 0, "a long silence while up is a sleep");
+}

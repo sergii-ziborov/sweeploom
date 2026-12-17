@@ -44,6 +44,40 @@ pub(crate) fn background_due(prefs: &Prefs, last: Option<Instant>, now: Instant)
         && last.is_none_or(|last| now.duration_since(last) >= BACKGROUND_EVERY)
 }
 
+/// Hidden in the tray with In the tray = Keep, the timeline takes its own
+/// sample this often (the worker's `TRAY_CADENCE`).
+pub(crate) const TRAY_EVERY: Duration = Duration::from_secs(30);
+
+/// Watch runs in the tray: it is on, may run in the background, and is live.
+#[must_use]
+pub(crate) fn watch_runs_in_tray(prefs: &Prefs, watch_inert: bool) -> bool {
+    !watch_inert && prefs.watch_live && prefs.watch_background
+}
+
+/// Time until the timeline's own tray sample is due. Zero when it is.
+#[must_use]
+pub(crate) fn tray_wait(last: Option<Instant>, now: Instant) -> Duration {
+    last.map_or(Duration::ZERO, |last| {
+        TRAY_EVERY.saturating_sub(now.saturating_duration_since(last))
+    })
+}
+
+/// A tray sample for the timeline alone is due: the timeline keeps recording in
+/// the tray (Keep), Watch does not already sample there, and 30 s passed since
+/// the last such sample. With Watch in the background, `background_due` rules
+/// and nothing changes.
+#[must_use]
+pub(crate) fn tray_due(
+    prefs: &Prefs,
+    watch_inert: bool,
+    last: Option<Instant>,
+    now: Instant,
+) -> bool {
+    prefs.rewind.records_in_tray()
+        && !watch_runs_in_tray(prefs, watch_inert)
+        && tray_wait(last, now).is_zero()
+}
+
 /// The nominal gap of a sample kind.
 #[must_use]
 pub(crate) fn cadence(prefs: &Prefs, kind: SampleKind) -> Duration {
@@ -73,11 +107,12 @@ pub(crate) fn light(app: &mut SweepLoomApp, snapshot: ProcessSnapshotSet, kind: 
 pub(crate) use crate::app_tray_parts::watch_text as tray_text;
 
 impl SweepLoomApp {
-    /// Hidden in the tray: Watch runs only when `watch_background` is on.
-    /// Returns the deep-idle repaint interval.
+    /// Hidden in the tray: Watch runs only when `watch_background` is on. With
+    /// In the tray = Keep the timeline samples the tray on its own, and Watch
+    /// does not read those samples. Returns the deep-idle repaint interval.
     pub(crate) fn watch_in_background(&mut self, ctx: &egui::Context) -> Duration {
-        if self.watch.is_inert() || !(self.prefs.watch_live && self.prefs.watch_background) {
-            return Duration::from_secs(60);
+        if !watch_runs_in_tray(&self.prefs, self.watch.is_inert()) {
+            return self.tray_timeline_sample(ctx);
         }
         if self.live_rx.is_none()
             && background_due(&self.prefs, self.watch.last_light(), Instant::now())
@@ -98,6 +133,29 @@ impl SweepLoomApp {
             crate::app_tray::publish(self);
         }
         BACKGROUND_EVERY
+    }
+
+    /// The timeline's own sample in the tray (Keep, Watch not in the
+    /// background). Returns when to wake next: never later than `TRAY_EVERY`.
+    fn tray_timeline_sample(&mut self, ctx: &egui::Context) -> Duration {
+        if !self.prefs.rewind.records_in_tray() {
+            return Duration::from_secs(60);
+        }
+        let now = Instant::now();
+        if self.live_rx.is_none()
+            && tray_due(
+                &self.prefs,
+                self.watch.is_inert(),
+                self.last_tray_sample,
+                now,
+            )
+        {
+            self.spawn_live(ctx, SampleKind::Background);
+            if self.live_rx.is_some() {
+                self.last_tray_sample = Some(now);
+            }
+        }
+        tray_wait(self.last_tray_sample, now).clamp(Duration::from_secs(1), TRAY_EVERY)
     }
 }
 

@@ -42,3 +42,41 @@ fn a_gap_of_121_seconds_is_a_stall_and_119_is_not() {
     );
     assert!(!beat.beat(start), "a clock set back is not a stall");
 }
+
+#[test]
+fn ten_minutes_of_minimized_silence_is_no_stall_and_the_restore_frame_neither() {
+    let start = SystemTime::now();
+    let mut beat = Heartbeat::default();
+    assert!(!beat.beat_with(start, false));
+    // Frames (or none) while minimized: never a stall.
+    assert!(!beat.beat_with(start + secs(60), true));
+    assert!(!beat.beat_with(start + secs(600), true));
+    // The first frame after the restore compares with nothing.
+    assert!(!beat.beat_with(start + secs(601), false));
+    assert!(!beat.beat_with(start + secs(603), false));
+}
+
+#[test]
+fn a_restore_without_any_frame_while_minimized_is_forgotten_by_a_reset() {
+    let start = SystemTime::now();
+    let mut beat = Heartbeat::default();
+    beat.beat_with(start, false);
+    beat.reset();
+    assert!(!beat.beat_with(start + secs(600), false));
+}
+
+#[test]
+fn visible_silence_longer_than_the_limit_is_still_a_stall() {
+    let start = SystemTime::now();
+    let mut beat = Heartbeat::default();
+    assert!(!beat.beat_with(start, false));
+    assert!(
+        !beat.beat_with(start + secs(120), false),
+        "120 s is the limit"
+    );
+    assert!(beat.beat_with(start + secs(120 + 121), false));
+    // The same silence while away is not.
+    assert!(!beat.beat_with(start + secs(240), false));
+    assert!(!beat.beat_with(start + secs(240 + 500), true));
+    assert!(!beat.beat_with(start + secs(240 + 501), false));
+}

@@ -132,6 +132,14 @@ impl Default for RewindPrefs {
 }
 
 impl RewindPrefs {
+    /// True when the timeline is on and keeps recording while the window is in
+    /// the tray (In the tray = Keep). Then the tray is sampled for the timeline
+    /// alone, whatever Watch's settings say.
+    #[must_use]
+    pub fn records_in_tray(&self) -> bool {
+        self.enabled && self.tray == TrayMode::Keep
+    }
+
     /// Window as a duration.
     #[must_use]
     pub const fn duration(&self) -> Duration {

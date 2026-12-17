@@ -31,6 +31,9 @@ mod paint;
 mod track;
 
 #[cfg(test)]
+#[path = "bar_hover_tests.rs"]
+mod bar_hover_tests;
+#[cfg(test)]
 #[path = "bar_tests.rs"]
 mod bar_tests;
 #[cfg(test)]
@@ -228,6 +231,11 @@ fn show_card(
         fast_from: meta.and_then(|meta| meta.fast_from),
         cut_by_cap: meta.and_then(|meta| meta.cut_by_cap),
         cap_label: app.prefs.rewind.cap.label(),
+        tray: hover::TrayFacts {
+            keep: app.prefs.rewind.records_in_tray(),
+            watch_live: app.prefs.watch_live,
+            watch_background: app.prefs.watch_background,
+        },
     };
     let frac = (x - inner.left()) / inner.width().max(1.0);
     let col = ((x - inner.left()).max(0.0) as usize).min(bins.cols.len().saturating_sub(1));

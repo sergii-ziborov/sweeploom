@@ -44,6 +44,8 @@ pub struct SweepLoomApp {
     pub(crate) live_rx: Option<Receiver<live_state::LiveFetch>>,
     pub(crate) last_sample: Instant,
     pub(crate) last_quiet: Instant,
+    /// The last sample taken in the tray for the timeline alone (not Watch's).
+    pub(crate) last_tray_sample: Option<Instant>,
     pub(crate) snapshot: Option<ProcessSnapshotSet>,
     pub(crate) sessions: Vec<LiveSession>,
     pub(crate) session_board: crate::screens::SessionBoard,

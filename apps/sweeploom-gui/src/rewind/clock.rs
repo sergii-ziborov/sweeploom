@@ -59,6 +59,17 @@ impl Heartbeat {
     /// Record a drawn frame. True when it came more than `STALL_CLEAR` after
     /// the one before. A clock that moved backwards is not a stall.
     pub(crate) fn beat(&mut self, now: SystemTime) -> bool {
+        self.beat_with(now, false)
+    }
+
+    /// `beat` that knows the window is `away` (minimized or hidden). Frames
+    /// are not expected then, so silence is no stall, and the clock starts over:
+    /// the first frame after the window is back compares with nothing.
+    pub(crate) fn beat_with(&mut self, now: SystemTime, away: bool) -> bool {
+        if away {
+            self.last = None;
+            return false;
+        }
         let stalled = self
             .last
             .and_then(|last| now.duration_since(last).ok())

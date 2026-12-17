@@ -8,6 +8,7 @@ use sweeploom_process::ProcessSnapshotSet;
 use super::*;
 use crate::nav::Nav;
 use crate::prefs::PowerMode;
+use crate::prefs_rewind::TrayMode;
 
 const S: fn(u64) -> Duration = Duration::from_secs;
 
@@ -107,12 +108,84 @@ fn hidden_without_the_background_setting_takes_no_sample() {
     let ctx = egui::Context::default();
     let mut app = live_app();
     app.prefs.watch_background = false;
+    app.prefs.rewind.tray = TrayMode::Clear;
     assert_eq!(app.watch_in_background(&ctx), S(60));
     assert!(app.live_rx.is_none());
     let mut inert = crate::app::for_tests();
     inert.prefs.watch_background = true;
+    inert.prefs.rewind.tray = TrayMode::Clear;
     assert_eq!(inert.watch_in_background(&ctx), S(60));
     assert!(inert.live_rx.is_none());
+}
+
+fn tray_prefs(tray: TrayMode, enabled: bool, live: bool, background: bool) -> Prefs {
+    let mut prefs = prefs(PowerMode::Balanced, live, background);
+    prefs.rewind.tray = tray;
+    prefs.rewind.enabled = enabled;
+    prefs
+}
+
+#[test]
+fn keep_samples_the_tray_every_thirty_seconds_with_watch_in_background_off() {
+    let now = Instant::now();
+    let due = |p: &Prefs, ago: Option<u64>| {
+        tray_due(p, false, ago.and_then(|s| now.checked_sub(S(s))), now)
+    };
+    let keep = tray_prefs(TrayMode::Keep, true, true, false);
+    assert!(due(&keep, None), "the first one is due at once");
+    assert!(!due(&keep, Some(10)));
+    assert!(!due(&keep, Some(29)));
+    assert!(due(&keep, Some(30)));
+    // Watch off entirely: still sampled for the timeline.
+    assert!(due(&tray_prefs(TrayMode::Keep, true, false, false), None));
+    assert_eq!(tray_wait(now.checked_sub(S(10)), now), S(20));
+    assert_eq!(tray_wait(None, now), Duration::ZERO);
+}
+
+#[test]
+fn without_keep_or_without_the_timeline_the_tray_is_not_sampled() {
+    let now = Instant::now();
+    for p in [
+        tray_prefs(TrayMode::Clear, true, true, false),
+        tray_prefs(TrayMode::Clear, true, false, false),
+        tray_prefs(TrayMode::Keep, false, true, false),
+    ] {
+        assert!(!tray_due(&p, false, None, now));
+    }
+}
+
+#[test]
+fn with_watch_in_the_background_the_watch_path_rules_and_nothing_changes() {
+    let now = Instant::now();
+    let keep = tray_prefs(TrayMode::Keep, true, true, true);
+    assert!(watch_runs_in_tray(&keep, false));
+    assert!(!tray_due(&keep, false, None, now), "no second sampler");
+    assert!(background_due(&keep, None, now));
+    // An inert Watch does not run, so the timeline samples on its own.
+    assert!(!watch_runs_in_tray(&keep, true));
+    assert!(tray_due(&keep, true, None, now));
+}
+
+#[test]
+fn hidden_with_keep_spawns_a_background_sample_and_wakes_within_thirty_seconds() {
+    let ctx = egui::Context::default();
+    let mut app = live_app();
+    app.prefs.watch_background = false;
+    app.prefs.rewind.tray = TrayMode::Keep;
+    app.prefs.rewind.enabled = true;
+    let light_before = app.watch.last_light();
+    assert!(app.watch_in_background(&ctx) <= S(30));
+    assert!(app.live_rx.is_some(), "a sample is running");
+    assert!(app.last_tray_sample.is_some());
+    assert_eq!(
+        app.watch.last_light(),
+        light_before,
+        "Watch timers untouched"
+    );
+    // The next call, a moment later, takes no second sample.
+    let first = app.last_tray_sample;
+    assert!(app.watch_in_background(&ctx) <= S(30));
+    assert_eq!(app.last_tray_sample, first);
 }
 
 #[test]

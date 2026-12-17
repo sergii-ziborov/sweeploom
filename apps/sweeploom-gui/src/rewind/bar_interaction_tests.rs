@@ -20,6 +20,7 @@ fn hovering_lists_the_events_of_the_bin_and_materializes_nothing() {
         fast_from: None,
         cut_by_cap: None,
         cap_label: "32 MB",
+        tray: Default::default(),
     };
     let ms = bins.events[alert].at_ms;
     let shown = card(&bins, (ms, col), &facts);

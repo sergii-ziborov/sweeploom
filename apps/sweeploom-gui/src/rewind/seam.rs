@@ -130,7 +130,15 @@ fn stop_waiting_if_unanswerable(app: &mut SweepLoomApp) {
 /// `refresh_live`, outside `with_live`.
 pub(super) fn frame(app: &mut SweepLoomApp, ctx: &egui::Context) {
     transitions::sync_config(app);
-    if app.rewind.beat.beat(SystemTime::now()) {
+    // A minimized window draws no frames, so its silence says nothing about
+    // sleep. Real sleep is still caught by the OS suspend notification
+    // (`lock::on_power`) and by a gap between frames of a window that was up.
+    let minimized = ctx.input(|input| input.viewport().minimized) == Some(true);
+    if app
+        .rewind
+        .beat
+        .beat_with(SystemTime::now(), minimized || app.hidden)
+    {
         request(app, Transition::Clear(ClearReason::Sleep));
     }
     if let Some(handle) = app.rewind.handle.as_mut() {
