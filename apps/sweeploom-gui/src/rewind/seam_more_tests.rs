@@ -1,6 +1,6 @@
 //! More seam tests: stalls, the page closure and switching the timeline off.
 
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use eframe::egui;
 
@@ -122,12 +122,26 @@ fn a_minimized_window_is_never_a_stall_but_a_visible_one_still_is() {
     let (mut away, _) = fake_app();
     let before = recorded(&away);
     // The last frame was ten minutes ago, then the window was minimized.
-    away.rewind
-        .beat
-        .beat(SystemTime::now() - Duration::from_secs(600));
+    let long = Duration::from_secs(600);
+    away.rewind.beat.beat_at(
+        SystemTime::now() - long,
+        Instant::now().checked_sub(long).expect("uptime"),
+        false,
+    );
     frame_minimized(&mut away, true);
     frame_minimized(&mut away, false);
     assert_eq!(recorded(&away), before, "minimize and restore wipe nothing");
+
+    // The same ten minutes, but the monotonic clock saw only two seconds of
+    // them: the machine slept while the window was minimized.
+    let (mut slept, _) = fake_app();
+    slept.rewind.beat.beat_at(
+        SystemTime::now() - long,
+        Instant::now() - Duration::from_secs(2),
+        false,
+    );
+    frame_minimized(&mut slept, true);
+    assert_eq!(recorded(&slept), 0, "a sleep while minimized still clears");
 
     let (mut up, _) = fake_app();
     up.rewind

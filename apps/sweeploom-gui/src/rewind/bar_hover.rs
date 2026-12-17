@@ -48,36 +48,27 @@ pub(super) struct Facts {
     pub tray: TrayFacts,
 }
 
-/// The settings behind a "hidden in the tray" gap.
+/// The setting behind a "hidden in the tray" gap, as it is now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct TrayFacts {
     /// In the tray = Keep, with the timeline on: the tray is sampled on its own.
     pub keep: bool,
-    /// Watch is on.
-    pub watch_live: bool,
-    /// Watch may run in the background.
-    pub watch_background: bool,
 }
 
-/// Why a stretch hidden in the tray holds no frames, from the settings.
+/// Why a stretch hidden in the tray holds no frames.
 ///
-/// With Keep the timeline samples the tray itself, so Watch's settings are not
-/// the cause: a gap there means a sample did not arrive.
+/// With Keep the timeline samples the tray itself, whatever Watch is set to, so
+/// a gap there means a sample did not arrive. A stretch hidden in the tray only
+/// exists when Keep was set while it was recorded (hiding with Clear wipes the
+/// timeline), so without Keep now the setting was changed later and the text
+/// says only that, not what caused the gap.
 pub(super) fn tray_gap_text(tray: TrayFacts) -> String {
     if tray.keep {
-        return "Not recorded: hidden in the tray and no sample arrived (the app was busy)."
-            .to_owned();
-    }
-    let watch = if !tray.watch_live {
-        "Watch off"
-    } else if !tray.watch_background {
-        "Watch in background off"
+        "Not recorded: hidden in the tray and no sample arrived (the app was busy).".to_owned()
     } else {
-        return "Not recorded: hidden in the tray with In the tray not set to Keep.".to_owned();
-    };
-    format!("Not recorded: hidden in the tray with {watch} and In the tray not set to Keep.")
+        "Not recorded: hidden in the tray. In the tray is not set to Keep now.".to_owned()
+    }
 }
-
 fn time_of(ms: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_millis(ms)
 }

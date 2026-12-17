@@ -58,7 +58,11 @@ fn hint(tray: TrayMode) -> String {
     if tray == TrayMode::Clear {
         text.push_str(", and when the window hides to the tray");
     }
-    text.push_str(". Records only the samples SweepLoom already takes.");
+    text.push_str(". Records only the samples SweepLoom already takes");
+    if tray == TrayMode::Keep {
+        text.push_str(", plus one every 30 s while the window is in the tray");
+    }
+    text.push('.');
     text
 }
 

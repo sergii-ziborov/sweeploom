@@ -137,8 +137,11 @@ impl SweepLoomApp {
 
     /// The timeline's own sample in the tray (Keep, Watch not in the
     /// background). Returns when to wake next: never later than `TRAY_EVERY`.
+    /// A sample the worker cannot take (not started yet after an autostart to
+    /// the tray, or the machine is locked) would be thrown away, so none is
+    /// taken and the slow clock runs.
     fn tray_timeline_sample(&mut self, ctx: &egui::Context) -> Duration {
-        if !self.prefs.rewind.records_in_tray() {
+        if !self.prefs.rewind.records_in_tray() || !self.rewind.can_record() {
             return Duration::from_secs(60);
         }
         let now = Instant::now();

@@ -32,9 +32,10 @@ fn the_hint_names_the_conditions_that_clear_the_timeline() {
     assert!(clear.ends_with("Records only the samples SweepLoom already takes."));
     let keep = hint(TrayMode::Keep);
     assert!(
-        !keep.contains("tray"),
+        !keep.contains("hides to the tray"),
         "Keep recording: the tray is not a reason to clear"
     );
+    assert!(keep.ends_with("one every 30 s while the window is in the tray."));
     assert_eq!(clear.contains("locks"), cfg!(windows));
 }
 

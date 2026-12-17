@@ -99,3 +99,41 @@ fn a_wake_up_sample_installs_into_live_state_too() {
     assert_eq!(shown(&app), shown_before);
     assert_ne!(live_at(&app), live_before, "refresh_now sampled live");
 }
+
+/// A hidden Background sample, delivered as the sampler thread would.
+fn hidden_background(app: &mut SweepLoomApp, snapshot: Option<ProcessSnapshotSet>) {
+    let (tx, rx) = crossbeam_channel::bounded(1);
+    tx.send(LiveFetch {
+        sampler: ProcessSampler::new(),
+        snapshot,
+        kind: SampleKind::Background,
+    })
+    .expect("send");
+    app.live_rx = Some(rx);
+    assert!(!app.poll_live(&egui::Context::default()));
+}
+
+#[test]
+fn a_tray_sample_for_the_timeline_alone_never_reaches_watch() {
+    let snapshot = fake().samples[1].snapshot.clone();
+    let mut app = for_tests();
+    app.watch = crate::watch::Watch::live_for_tests();
+    app.hidden = true;
+    app.prefs.watch_live = true;
+    app.prefs.watch_background = false;
+    let (light, epoch) = (app.watch.last_light(), app.net.flows.epoch);
+    hidden_background(&mut app, Some(snapshot.clone()));
+    assert_eq!(app.watch.last_light(), light, "Watch did not read it");
+    assert_eq!(app.net.flows.epoch, epoch, "no flows were ingested");
+    hidden_background(&mut app, None);
+    assert_eq!(
+        app.watch.last_light(),
+        light,
+        "a failure sets no Watch timer"
+    );
+
+    // With Watch in the background the same sample is Watch's own.
+    app.prefs.watch_background = true;
+    hidden_background(&mut app, Some(snapshot));
+    assert!(app.watch.last_light().is_some(), "Watch read it");
+}

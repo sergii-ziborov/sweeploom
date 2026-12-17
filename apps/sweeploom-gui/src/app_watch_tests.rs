@@ -174,6 +174,16 @@ fn hidden_with_keep_spawns_a_background_sample_and_wakes_within_thirty_seconds()
     app.prefs.rewind.tray = TrayMode::Keep;
     app.prefs.rewind.enabled = true;
     let light_before = app.watch.last_light();
+    // The worker has not started (an autostart to the tray, or a lock): a
+    // sample would be thrown away, so none is taken.
+    assert_eq!(app.watch_in_background(&ctx), S(60));
+    assert!(app.live_rx.is_none());
+    assert!(app.last_tray_sample.is_none());
+    // With a running worker, the sample is taken.
+    let rewind_prefs = app.prefs.rewind.clone();
+    app.rewind = crate::rewind::Rewind::new(&rewind_prefs);
+    let _ = app.rewind.tap(&rewind_prefs, true);
+    assert!(app.rewind.can_record());
     assert!(app.watch_in_background(&ctx) <= S(30));
     assert!(app.live_rx.is_some(), "a sample is running");
     assert!(app.last_tray_sample.is_some());
@@ -186,6 +196,7 @@ fn hidden_with_keep_spawns_a_background_sample_and_wakes_within_thirty_seconds()
     let first = app.last_tray_sample;
     assert!(app.watch_in_background(&ctx) <= S(30));
     assert_eq!(app.last_tray_sample, first);
+    app.rewind.stop();
 }
 
 #[test]

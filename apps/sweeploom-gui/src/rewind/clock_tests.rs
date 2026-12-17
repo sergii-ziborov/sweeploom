@@ -1,4 +1,4 @@
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::clock::{Heartbeat, ago, hms_with, minus};
 
@@ -43,40 +43,65 @@ fn a_gap_of_121_seconds_is_a_stall_and_119_is_not() {
     assert!(!beat.beat(start), "a clock set back is not a stall");
 }
 
+/// Both clocks at `n` seconds after `start`, as a frame sees them.
+fn at(start: (SystemTime, Instant), n: u64) -> (SystemTime, Instant) {
+    (start.0 + secs(n), start.1 + secs(n))
+}
+
+fn beat_at(beat: &mut Heartbeat, frame: (SystemTime, Instant), away: bool) -> bool {
+    beat.beat_at(frame.0, frame.1, away)
+}
+
 #[test]
 fn ten_minutes_of_minimized_silence_is_no_stall_and_the_restore_frame_neither() {
-    let start = SystemTime::now();
+    let start = (SystemTime::now(), Instant::now());
     let mut beat = Heartbeat::default();
-    assert!(!beat.beat_with(start, false));
-    // Frames (or none) while minimized: never a stall.
-    assert!(!beat.beat_with(start + secs(60), true));
-    assert!(!beat.beat_with(start + secs(600), true));
-    // The first frame after the restore compares with nothing.
-    assert!(!beat.beat_with(start + secs(601), false));
-    assert!(!beat.beat_with(start + secs(603), false));
+    assert!(!beat_at(&mut beat, start, false));
+    // Few frames while minimized, the machine awake: never a stall.
+    assert!(!beat_at(&mut beat, at(start, 60), true));
+    assert!(!beat_at(&mut beat, at(start, 600), true));
+    // The first frame after the restore sits next to a minimized one.
+    assert!(!beat_at(&mut beat, at(start, 601), false));
+    assert!(!beat_at(&mut beat, at(start, 603), false));
 }
 
 #[test]
 fn a_restore_without_any_frame_while_minimized_is_forgotten_by_a_reset() {
-    let start = SystemTime::now();
+    let start = (SystemTime::now(), Instant::now());
     let mut beat = Heartbeat::default();
-    beat.beat_with(start, false);
+    beat_at(&mut beat, start, false);
     beat.reset();
-    assert!(!beat.beat_with(start + secs(600), false));
+    assert!(!beat_at(&mut beat, at(start, 600), false));
+}
+
+#[test]
+fn a_sleep_while_minimized_is_still_a_stall() {
+    let start = (SystemTime::now(), Instant::now());
+    let mut beat = Heartbeat::default();
+    assert!(!beat_at(&mut beat, start, true));
+    // The wall clock jumped an hour, the monotonic clock only two seconds.
+    let woke = (start.0 + secs(3600), start.1 + secs(2));
+    assert!(beat_at(&mut beat, woke, true), "a minimized frame sees it");
+
+    // Or the first frame seen is the restore.
+    let mut beat = Heartbeat::default();
+    assert!(!beat_at(&mut beat, start, true));
+    assert!(beat_at(&mut beat, woke, false), "so does the restore frame");
+    assert!(!beat_at(&mut beat, at(woke, 2), false), "once");
 }
 
 #[test]
 fn visible_silence_longer_than_the_limit_is_still_a_stall() {
-    let start = SystemTime::now();
+    let start = (SystemTime::now(), Instant::now());
     let mut beat = Heartbeat::default();
-    assert!(!beat.beat_with(start, false));
+    assert!(!beat_at(&mut beat, start, false));
     assert!(
-        !beat.beat_with(start + secs(120), false),
+        !beat_at(&mut beat, at(start, 120), false),
         "120 s is the limit"
     );
-    assert!(beat.beat_with(start + secs(120 + 121), false));
-    // The same silence while away is not.
-    assert!(!beat.beat_with(start + secs(240), false));
-    assert!(!beat.beat_with(start + secs(240 + 500), true));
-    assert!(!beat.beat_with(start + secs(240 + 501), false));
+    assert!(beat_at(&mut beat, at(start, 120 + 121), false));
+    // The same silence while away is not, when the machine stayed awake.
+    assert!(!beat_at(&mut beat, at(start, 240), false));
+    assert!(!beat_at(&mut beat, at(start, 240 + 500), true));
+    assert!(!beat_at(&mut beat, at(start, 240 + 501), false));
 }

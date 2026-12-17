@@ -90,7 +90,7 @@ impl RewindCap {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrayMode {
-    /// Keep history and record any light samples Watch takes in the tray.
+    /// Keep history and keep recording in the tray: one light sample every 30 s.
     /// Lock and sleep notifications on Windows still clear it (`rewind::on_power`).
     Keep,
     /// Drop everything recorded so far. Last, so an unknown saved value lands

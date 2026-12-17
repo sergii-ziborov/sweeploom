@@ -1,6 +1,6 @@
 //! Time text for the pill and the bar, and the stall detector.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use sweeploom_rewind::STALL_CLEAR;
 
@@ -47,34 +47,50 @@ pub(crate) fn minus(span: Duration) -> String {
     }
 }
 
-/// Notices a stall between two UI frames by wall clock. The app repaints at
-/// least every 2 s while visible, so a longer silence means the machine slept
-/// or the process was frozen.
+/// Notices a stall between two UI frames. The app repaints at least every 2 s
+/// while visible, so a longer wall-clock silence means the machine slept or
+/// the process was frozen. A minimized or hidden window draws few frames, so
+/// there only the part of the gap that the monotonic clock did not see counts:
+/// `Instant` stands still while the machine is suspended (Linux, macOS), the
+/// wall clock does not. On Windows the OS suspend notification covers it.
 #[derive(Default)]
 pub(crate) struct Heartbeat {
-    last: Option<SystemTime>,
+    last: Option<Frame>,
+}
+
+/// The last drawn frame on both clocks.
+struct Frame {
+    wall: SystemTime,
+    mono: Instant,
+    away: bool,
 }
 
 impl Heartbeat {
-    /// Record a drawn frame. True when it came more than `STALL_CLEAR` after
-    /// the one before. A clock that moved backwards is not a stall.
+    /// Record a drawn frame of a window that is up. True when it came more than
+    /// `STALL_CLEAR` after the one before. A clock that moved backwards is not
+    /// a stall.
     pub(crate) fn beat(&mut self, now: SystemTime) -> bool {
-        self.beat_with(now, false)
+        self.beat_at(now, Instant::now(), false)
     }
 
-    /// `beat` that knows the window is `away` (minimized or hidden). Frames
-    /// are not expected then, so silence is no stall, and the clock starts over:
-    /// the first frame after the window is back compares with nothing.
-    pub(crate) fn beat_with(&mut self, now: SystemTime, away: bool) -> bool {
-        if away {
-            self.last = None;
-            return false;
-        }
-        let stalled = self
-            .last
-            .and_then(|last| now.duration_since(last).ok())
-            .is_some_and(|gap| gap > STALL_CLEAR);
-        self.last = Some(now);
+    /// `beat` with the monotonic time of the frame, and whether the window is
+    /// `away` (minimized or hidden). Next to an away frame, silence is no
+    /// stall by itself: only wall-clock time the monotonic clock missed is.
+    pub(crate) fn beat_at(&mut self, now: SystemTime, mono: Instant, away: bool) -> bool {
+        let stalled = self.last.as_ref().is_some_and(|last| {
+            let wall = now.duration_since(last.wall).unwrap_or_default();
+            if away || last.away {
+                let seen = mono.saturating_duration_since(last.mono);
+                wall.saturating_sub(seen) > STALL_CLEAR
+            } else {
+                wall > STALL_CLEAR
+            }
+        });
+        self.last = Some(Frame {
+            wall: now,
+            mono,
+            away,
+        });
         stalled
     }
 

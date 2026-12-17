@@ -28,6 +28,14 @@ pub(crate) enum Power {
     Resume,
 }
 
+impl super::Rewind {
+    /// True when an offered sample would reach the worker now. False before the
+    /// first visible sample (the worker starts lazily), while the machine is
+    /// locked, and for inert and fake timelines.
+    pub(crate) fn can_record(&self) -> bool {
+        self.handle.is_some() && !self.inert && !self.fake && !self.power.blocked()
+    }
+}
 /// Share the Drive Sync watcher, including when SweepLoom is in the tray.
 pub(crate) fn subscribe_power(app: &mut SweepLoomApp) {
     if cfg!(windows)

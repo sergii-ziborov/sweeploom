@@ -233,8 +233,6 @@ fn show_card(
         cap_label: app.prefs.rewind.cap.label(),
         tray: hover::TrayFacts {
             keep: app.prefs.rewind.records_in_tray(),
-            watch_live: app.prefs.watch_live,
-            watch_background: app.prefs.watch_background,
         },
     };
     let frac = (x - inner.left()) / inner.width().max(1.0);
