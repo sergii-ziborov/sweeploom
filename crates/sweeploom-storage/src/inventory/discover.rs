@@ -1,26 +1,33 @@
 //! Find project markers without walking generated trees.
 //!
 //! Every top-level folder of a root is walked on its own worker with its own
-//! folder and project budget, so one huge tree cannot starve its siblings.
-//! One `read_dir` per folder; names and `d_type` decide, no per-entry `stat`.
+//! folder and project budget, so one huge tree cannot starve its siblings. A
+//! folder of repos is split into its children first, so it does not share one
+//! budget either. One `read_dir` per folder; names and `d_type` decide.
 
 use std::collections::HashSet;
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use super::roots::{is_discoverable_below, is_skip_name};
-use crate::classify::is_project_marker_name;
-use crate::parallel::{parallel_map, walk_workers};
+use super::discover_limits::DiscoverLimits;
+use super::discover_scan::{scan_dir, split_repo_folder};
+use super::roots::is_discoverable_below;
+use crate::parallel::parallel_map;
 
-const MAX_DEPTH: usize = 10;
-const MAX_DIRS_PER_TREE: usize = 10_000;
-const MAX_PROJECTS_PER_TREE: usize = 48;
-const MAX_DIRS_TOTAL: usize = 250_000;
-
+/// A unit of discovery work.
 enum Task {
+    /// A root that is itself a project.
     Project(PathBuf),
-    Tree(PathBuf),
+    /// A folder walked on its own budget. `inside` is true below a project, so
+    /// the markers found there are members and do not count toward the cap.
+    Tree { path: PathBuf, inside: bool },
+}
+
+struct Ctx<'a> {
+    limits: &'a DiscoverLimits,
+    total: AtomicUsize,
+    stop: &'a AtomicBool,
+    on_found: &'a (dyn Fn(&Path) + Sync),
 }
 
 /// Discover project roots under `root`, skipping `target` / `node_modules` / AppData.
@@ -29,24 +36,50 @@ pub fn discover_projects(root: &Path, max_projects: usize) -> Vec<PathBuf> {
     discover_projects_from(&[root.to_path_buf()], max_projects)
 }
 
-/// Discover across several roots in parallel. Roots covered by another root
-/// and duplicate projects are dropped; order follows `roots`, then names.
+/// Discover across several roots in parallel with the Review budget.
 #[must_use]
 pub fn discover_projects_from(roots: &[PathBuf], max_projects: usize) -> Vec<PathBuf> {
-    let mut tasks = Vec::new();
-    for root in distinct_roots(roots) {
-        let Some((marker, children)) = scan_dir(&root) else {
-            continue;
-        };
-        if marker {
-            tasks.push(Task::Project(root));
+    discover_projects_with(
+        roots,
+        max_projects,
+        &DiscoverLimits::review(),
+        &AtomicBool::new(false),
+        &|_| {},
+    )
+}
+
+/// Discover across several roots in parallel. Roots covered by another root
+/// and duplicate projects are dropped; order follows `roots`, then names.
+///
+/// `on_found` is called from worker threads as each project turns up, so a
+/// caller can stream results. Setting `stop` ends the walk early; what was
+/// found so far is still returned.
+#[must_use]
+pub fn discover_projects_with(
+    roots: &[PathBuf],
+    max_projects: usize,
+    limits: &DiscoverLimits,
+    stop: &AtomicBool,
+    on_found: &(dyn Fn(&Path) + Sync),
+) -> Vec<PathBuf> {
+    let ctx = Ctx {
+        limits,
+        total: AtomicUsize::new(limits.dirs_total),
+        stop,
+        on_found,
+    };
+    let workers = limits.workers.max(1);
+    let seeds = seed_tasks(roots, limits.depth);
+    let tasks: Vec<Task> = parallel_map(seeds, workers, |task| split_task(task, stop))
+        .into_iter()
+        .flatten()
+        .collect();
+    let found = parallel_map(tasks, workers, |task| match task {
+        Task::Project(path) => {
+            on_found(&path);
+            vec![path]
         }
-        tasks.extend(children.into_iter().map(Task::Tree));
-    }
-    let budget = AtomicUsize::new(MAX_DIRS_TOTAL);
-    let found = parallel_map(tasks, walk_workers(), |task| match task {
-        Task::Project(path) => vec![path],
-        Task::Tree(path) => walk_tree(path, &budget),
+        Task::Tree { path, inside } => walk_tree(path, inside, &ctx),
     });
     let mut seen = HashSet::new();
     let found: Vec<Vec<PathBuf>> = found
@@ -58,6 +91,37 @@ pub fn discover_projects_from(roots: &[PathBuf], max_projects: usize) -> Vec<Pat
         })
         .collect();
     fair_take(found, max_projects)
+}
+
+/// One task per project root and per top-level folder of every root.
+fn seed_tasks(roots: &[PathBuf], depth: usize) -> Vec<Task> {
+    let mut tasks = Vec::new();
+    for root in distinct_roots(roots, depth) {
+        let Some(scan) = scan_dir(&root) else {
+            continue;
+        };
+        let inside = scan.marker;
+        if inside {
+            tasks.push(Task::Project(root));
+        }
+        tasks.extend(
+            scan.children
+                .into_iter()
+                .map(|path| Task::Tree { path, inside }),
+        );
+    }
+    tasks
+}
+
+/// Replace a tree that only holds repos by one tree per child.
+fn split_task(task: Task, stop: &AtomicBool) -> Vec<Task> {
+    match task {
+        Task::Tree { path, inside } if !stop.load(Ordering::Relaxed) => split_repo_folder(&path)
+            .into_iter()
+            .map(|path| Task::Tree { path, inside })
+            .collect(),
+        other => vec![other],
+    }
 }
 
 /// Keep at most `max` projects, taking them round-robin across trees so a
@@ -85,7 +149,7 @@ fn fair_take(found: Vec<Vec<PathBuf>>, max: usize) -> Vec<PathBuf> {
         .collect()
 }
 
-fn distinct_roots(roots: &[PathBuf]) -> Vec<PathBuf> {
+fn distinct_roots(roots: &[PathBuf], depth: usize) -> Vec<PathBuf> {
     let mut unique: Vec<PathBuf> = Vec::new();
     for root in roots {
         // Same shape as inventory paths: no `\\?\` verbatim prefix on Windows.
@@ -96,35 +160,49 @@ fn distinct_roots(roots: &[PathBuf]) -> Vec<PathBuf> {
     }
     unique
         .iter()
-        .filter(|root| !unique.iter().any(|other| covers(other, root)))
+        .filter(|root| !unique.iter().any(|other| covers(other, root, depth)))
         .cloned()
         .collect()
 }
 
-fn covers(outer: &Path, inner: &Path) -> bool {
+fn covers(outer: &Path, inner: &Path, depth: usize) -> bool {
     outer != inner
         && inner
             .strip_prefix(outer)
-            .is_ok_and(|rel| rel.components().count() < MAX_DEPTH)
+            .is_ok_and(|rel| rel.components().count() < depth)
         && is_discoverable_below(outer, inner)
 }
 
-fn walk_tree(start: PathBuf, total: &AtomicUsize) -> Vec<PathBuf> {
+fn walk_tree(start: PathBuf, inside: bool, ctx: &Ctx) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    let mut stack = vec![(start, 1_usize)];
+    let mut counted = 0_usize;
     let mut dirs = 0_usize;
-    while let Some((dir, depth)) = stack.pop() {
-        if dirs >= MAX_DIRS_PER_TREE || found.len() >= MAX_PROJECTS_PER_TREE || !take(total) {
+    let mut stack = vec![(start, 1_usize, inside)];
+    while let Some((dir, depth, inside)) = stack.pop() {
+        if dirs >= ctx.limits.dirs_per_tree
+            || counted >= ctx.limits.projects_per_tree
+            || ctx.stop.load(Ordering::Relaxed)
+            || !take(&ctx.total)
+        {
             break;
         }
         dirs += 1;
-        let Some((marker, children)) = scan_dir(&dir) else {
+        let Some(scan) = scan_dir(&dir) else {
             continue;
         };
-        if depth < MAX_DEPTH {
-            stack.extend(children.into_iter().rev().map(|child| (child, depth + 1)));
+        let inside_here = inside || scan.marker;
+        if depth < ctx.limits.depth {
+            stack.extend(
+                scan.children
+                    .into_iter()
+                    .rev()
+                    .map(|child| (child, depth + 1, inside_here)),
+            );
         }
-        if marker {
+        if scan.marker {
+            // Members of a project never count; a nested git root still does.
+            counted += usize::from(!inside || scan.git);
+            (ctx.on_found)(&dir);
             found.push(dir);
         }
     }
@@ -140,24 +218,4 @@ fn take(total: &AtomicUsize) -> bool {
         }
     }
     false
-}
-
-/// Marker presence plus child folders worth entering, sorted by name.
-fn scan_dir(dir: &Path) -> Option<(bool, Vec<PathBuf>)> {
-    let entries = fs::read_dir(dir).ok()?;
-    let mut marker = false;
-    let mut children = Vec::new();
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else {
-            continue;
-        };
-        marker |= is_project_marker_name(name);
-        // `file_type` comes from `d_type`; symlinked folders are not followed.
-        if entry.file_type().is_ok_and(|kind| kind.is_dir()) && !is_skip_name(name) {
-            children.push(entry.path());
-        }
-    }
-    children.sort();
-    Some((marker, children))
 }

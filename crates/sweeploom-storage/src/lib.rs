@@ -24,9 +24,9 @@ pub use classify::{
     is_source_extension, keep_nested_children,
 };
 pub use inventory::{
-    DirectoryNode, InventoryLimits, InventoryReport, ScanTick, developer_roots, discover_projects,
-    discover_projects_from, is_discoverable_below, review_scan_roots, scan_inventory,
-    scan_inventory_with,
+    DirectoryNode, DiscoverLimits, InventoryLimits, InventoryReport, ScanTick, developer_roots,
+    discover_projects, discover_projects_from, discover_projects_with, is_discoverable_below,
+    review_scan_roots, scan_inventory, scan_inventory_with,
 };
 pub use staging::{GeneratedBuild, scan_staging_builds};
 

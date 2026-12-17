@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::discover_scan::is_repo_folder;
 use crate::classify::{PathCategory, classify_path_component, is_project_marker_name};
 
 /// Home folders (matched case-insensitively) that usually hold repositories.
@@ -61,7 +62,8 @@ pub fn developer_roots(home: &Path) -> Vec<PathBuf> {
     for (name, path) in home_children(home) {
         let lower = name.to_ascii_lowercase();
         let named = ROOT_NAMES.contains(&lower.as_str()) || lower.ends_with("projects");
-        if named || (!is_skip_name(&name) && !is_user_data(&lower) && has_marker(&path)) {
+        let plain = !is_skip_name(&name) && !is_user_data(&lower);
+        if named || (plain && (has_marker(&path) || is_repo_folder(&path))) {
             roots.push(path);
         }
     }
@@ -72,10 +74,24 @@ pub fn developer_roots(home: &Path) -> Vec<PathBuf> {
         }
     }
     let documents = home.join("Documents");
-    if documents.is_dir() && !documents.join("GitHub").is_dir() {
-        roots.push(documents);
+    if documents.is_dir() {
+        if documents.join("GitHub").is_dir() {
+            documents_repo_folders(&documents, &mut roots);
+        } else {
+            roots.push(documents);
+        }
     }
     roots
+}
+
+/// With `Documents/GitHub` present `Documents` itself is not walked, but a
+/// folder of repos beside it (`Documents/Work`) still is.
+fn documents_repo_folders(documents: &Path, roots: &mut Vec<PathBuf>) {
+    for (name, path) in home_children(documents) {
+        if !is_skip_name(&name) && !roots.contains(&path) && is_repo_folder(&path) {
+            roots.push(path);
+        }
+    }
 }
 
 /// Project-discovery roots for a Review scan.
