@@ -65,7 +65,7 @@ fn kpi_row(ui: &mut egui::Ui, npu: &GpuAdapter, lines: &[IssueLine]) {
                     .version
                     .clone()
                     .unwrap_or_else(|| "\u{2014}".into()),
-                gpu_devices::driver_text(&npu.driver),
+                gpu_devices::driver_sub(&npu.driver),
                 "Driver version, month and provider.",
             ),
             status_kpi,

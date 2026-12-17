@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use sweeploom_core::ProcessKey;
 use sweeploom_hostperf::{AdapterKind, GpuAdapter, GpuNow, MemPool};
 
-use super::gpu_devices::{Device, device_name, devices, driver_text, issues_of, kind_word};
+use super::gpu_devices::{Device, device_name, devices, driver_sub, issues_of, kind_word};
 use super::gpu_issues::IssueLine;
 use super::kit::{self, Fact, fact, fact_text, group};
 use crate::app::SweepLoomApp;
@@ -15,6 +15,16 @@ use crate::theme::Tone;
 
 /// Name of each process id, from the latest snapshot.
 pub(super) type Names = HashMap<u32, (ProcessKey, String)>;
+
+/// What the Driver row explains under its version: the month and the brand.
+fn driver_help(d: &sweeploom_hostperf::DriverInfo) -> String {
+    let sub = driver_sub(d);
+    if sub.is_empty() {
+        "Driver version.".to_owned()
+    } else {
+        sub
+    }
+}
 
 fn pool_facts(rows: &mut Vec<Fact>, a: &GpuAdapter) {
     let mem = a.memory();
@@ -104,7 +114,7 @@ fn adapter_facts(
             .version
             .clone()
             .unwrap_or_else(|| "\u{2014}".into()),
-        driver_text(&a.driver),
+        driver_help(&a.driver),
         Tone::Neutral,
     ));
     issue_facts(rows, lines);
@@ -139,7 +149,7 @@ fn offline_facts(rows: &mut Vec<Fact>, d: &Device<'_>, lines: &[IssueLine]) {
             .version
             .clone()
             .unwrap_or_else(|| "\u{2014}".into()),
-        driver_text(&d.a.driver),
+        driver_help(&d.a.driver),
         Tone::Neutral,
     ));
     if let Some(id) = &d.a.pnp_id {

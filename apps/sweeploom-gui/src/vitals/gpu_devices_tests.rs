@@ -189,3 +189,20 @@ fn engines_lists_a_stopped_npu_but_not_a_running_one() {
             .any(|r| r.label == "Intel AI Boost \u{b7} not working")
     );
 }
+
+#[test]
+fn the_sub_line_of_a_driver_leaves_out_the_version() {
+    use super::driver_sub;
+    let d = DriverInfo {
+        version: Some("32.0.100.5540".into()),
+        date: Some((2026, 8, 3)),
+        provider: Some("Intel Corporation".into()),
+    };
+    assert_eq!(driver_sub(&d), "Aug 2026 \u{b7} Intel");
+    let only_version = DriverInfo {
+        version: Some("1.0".into()),
+        ..DriverInfo::default()
+    };
+    assert_eq!(driver_sub(&only_version), "");
+    assert_eq!(driver_sub(&DriverInfo::default()), "");
+}

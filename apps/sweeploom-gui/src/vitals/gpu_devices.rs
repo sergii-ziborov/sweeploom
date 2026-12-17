@@ -94,6 +94,32 @@ pub(super) fn mem_long(a: &GpuAdapter) -> String {
 
 /// "32.0.101.8991 · Aug 2026 · Intel"; "—" when nothing is known.
 pub(super) fn driver_text(d: &DriverInfo) -> String {
+    let parts = [d.version.clone()]
+        .into_iter()
+        .chain(driver_parts(d))
+        .flatten()
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>();
+    if parts.is_empty() {
+        "\u{2014}".to_owned()
+    } else {
+        parts.join(" \u{b7} ")
+    }
+}
+
+/// "Aug 2026 · Intel": what `driver_text` says besides the version, for a
+/// place that already shows the version. Empty when neither is known.
+pub(super) fn driver_sub(d: &DriverInfo) -> String {
+    driver_parts(d)
+        .into_iter()
+        .flatten()
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ")
+}
+
+/// The month and the brand of a driver.
+fn driver_parts(d: &DriverInfo) -> [Option<String>; 2] {
     let date = d.date.and_then(|(y, m, _)| {
         let month = MONTHS.get(usize::from(m).checked_sub(1)?)?;
         Some(format!("{month} {y}"))
@@ -104,16 +130,7 @@ pub(super) fn driver_text(d: &DriverInfo) -> String {
             .trim_end_matches(", Inc.")
             .to_owned()
     });
-    let parts: Vec<String> = [d.version.clone(), date, provider]
-        .into_iter()
-        .flatten()
-        .filter(|p| !p.is_empty())
-        .collect();
-    if parts.is_empty() {
-        "\u{2014}".to_owned()
-    } else {
-        parts.join(" \u{b7} ")
-    }
+    [date, provider]
 }
 
 /// The line of load samples that belongs to a device.
