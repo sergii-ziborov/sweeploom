@@ -119,6 +119,8 @@ pub(crate) struct ScanHistory {
     archive: Arc<Archive>,
     /// Explorer samples still to fold in. The scan thread built them.
     pending_explorer: Option<ExplorerFold>,
+    /// Project facts of the last walk, until the project registry takes them.
+    pending_projects: Option<sweeploom_storage::ProjectScan>,
     lookup: HashMap<(Source, PathBuf), usize>,
     path: PathBuf,
     dirty: bool,
@@ -160,6 +162,7 @@ impl ScanHistory {
         let mut store = Self {
             archive: Arc::new(archive),
             pending_explorer: None,
+            pending_projects: None,
             lookup: HashMap::new(),
             path,
             dirty: false,
@@ -215,6 +218,9 @@ mod view;
 pub(crate) use record::{ExplorerFold, prepare_explorer};
 pub(crate) use view::{candidate_value, now_ms, signed_bytes, timestamp, trend, trend_at};
 
+#[cfg(test)]
+#[path = "scan_history_facts_tests.rs"]
+mod facts_tests;
 #[cfg(test)]
 #[path = "scan_history_tests.rs"]
 mod tests;

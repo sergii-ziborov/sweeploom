@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
+use super::facts::WalkedSubtree;
 use super::node::{DirectoryNode, InventoryLimits};
+use super::scan_facts::{Cover, DirNotes, subtrees};
 use super::scan_fold::{Fold, accumulate, insert_child};
 use super::scan_meta::file_meta;
 
@@ -70,8 +72,8 @@ impl Shared {
 #[derive(Default)]
 struct State {
     fold: Fold,
-    /// Children of each open folder that have not finished yet.
-    remaining: HashMap<PathBuf, usize>,
+    /// Open folders: unfinished children, and whether anything below had an error.
+    cover: Cover,
     stack: Vec<PathBuf>,
     active: usize,
     done: bool,
@@ -164,6 +166,7 @@ impl<'a> Queue<'a> {
             };
         }
         let mut children = Vec::new();
+        let mut notes = DirNotes::default();
         match fs::read_dir(dir) {
             Ok(entries) => {
                 for entry in entries {
@@ -175,13 +178,13 @@ impl<'a> Queue<'a> {
                     match entry.file_type() {
                         Ok(kind) if kind.is_symlink() => self.shared.add_entries(1),
                         Ok(kind) if kind.is_dir() => {
-                            fold.record_project(&path, self.root, limits.max_projects);
+                            notes.dir(&path);
                             children.push(path);
                         }
                         Ok(_) => match file_meta(&entry) {
                             Some(meta) if !self.shared.capped() => {
                                 self.shared.count();
-                                fold.record_project(&path, self.root, limits.max_projects);
+                                notes.file(&path, &meta);
                                 fold.file(&path, &meta, limits);
                             }
                             Some(_) => {}
@@ -194,6 +197,7 @@ impl<'a> Queue<'a> {
             }
             Err(_) => fold.errors += 1,
         }
+        fold.project_dir(dir, notes, self.root, limits.max_projects);
         if fold.peek(dir).is_some() {
             node = fold.take(dir);
         }
@@ -211,6 +215,8 @@ impl<'a> Queue<'a> {
 
     fn finish(&self, dir: PathBuf, read: Read) {
         let mut state = self.lock();
+        // An unreadable entry, or a folder the entry cap cut short, leaves this subtree unfinished.
+        let dirty = read.fold.errors > 0 || read.node.incomplete;
         // Soft cap; the report keeps the first `max_projects` in path order.
         let soft_cap = self.shared.limits.max_projects.saturating_mul(8);
         state.fold.merge(read.fold, soft_cap);
@@ -224,10 +230,10 @@ impl<'a> Queue<'a> {
         state.fold.insert_node(read.node);
         let pushed = !read.children.is_empty();
         if pushed {
-            state.remaining.insert(dir, read.children.len());
+            state.cover.opened(dir, read.children.len(), dirty);
             state.stack.extend(read.children.into_iter().rev());
         } else {
-            self.complete(&mut state, dir);
+            self.complete(&mut state, dir, dirty);
         }
         state.active -= 1;
         if pushed || (state.active == 0 && state.stack.is_empty()) {
@@ -236,30 +242,23 @@ impl<'a> Queue<'a> {
     }
 
     /// `dir` and all of its children are read: fold it up as far as possible.
-    fn complete(&self, state: &mut State, mut dir: PathBuf) {
+    fn complete(&self, state: &mut State, mut dir: PathBuf, dirty: bool) {
         let max_children = self.shared.limits.max_children_per_dir;
         loop {
             // A folder counts as an entry once its contents are in, like a contents-first walk.
             self.shared.add_entries(1);
+            let parent = state.cover.closed(&dir, self.root, dirty);
             if dir == self.root {
                 return;
             }
-            state.remaining.remove(&dir);
             state
                 .fold
                 .directory(&dir, self.root, self.root, max_children);
             if dir.parent() == Some(self.root) {
                 state.partial.remove(&dir);
             }
-            let Some(parent) = dir.parent().map(Path::to_path_buf) else {
-                return;
-            };
-            match state.remaining.get_mut(&parent) {
-                Some(left) if *left > 1 => {
-                    *left -= 1;
-                    return;
-                }
-                Some(_) => dir = parent,
+            match parent {
+                Some(parent) => dir = parent,
                 None => return,
             }
         }
@@ -284,11 +283,14 @@ impl<'a> Queue<'a> {
         root
     }
 
-    pub fn into_fold(self) -> Fold {
-        self.state
+    /// The folded totals and the subtrees that were read to the end.
+    pub fn into_parts(self) -> (Fold, Vec<WalkedSubtree>) {
+        let state = self
+            .state
             .into_inner()
-            .unwrap_or_else(PoisonError::into_inner)
-            .fold
+            .unwrap_or_else(PoisonError::into_inner);
+        let walked = subtrees(self.root, state.cover.into_frontier());
+        (state.fold, walked)
     }
 }
 

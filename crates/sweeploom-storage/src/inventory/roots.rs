@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::discover_scan::is_repo_folder;
+use super::roots_system::skips_below;
 use crate::classify::{PathCategory, classify_path_component, is_project_marker_name};
 
 /// Home folders (matched case-insensitively) that usually hold repositories.
@@ -110,7 +111,7 @@ pub fn review_scan_roots(scan_root: &Path, home: &Path) -> Vec<PathBuf> {
 }
 
 /// True when discovery starting at `root` may enter every folder down to `path`:
-/// nothing hidden, generated, dependency, cache or OS noise in between.
+/// nothing hidden, generated, dependency, cache, OS or tool-home noise in between.
 #[must_use]
 pub fn is_discoverable_below(root: &Path, path: &Path) -> bool {
     let Ok(relative) = path.strip_prefix(root) else {
@@ -120,7 +121,7 @@ pub fn is_discoverable_below(root: &Path, path: &Path) -> bool {
         part.as_os_str()
             .to_str()
             .is_none_or(|name| !is_skip_name(name))
-    })
+    }) && !skips_below(root, path)
 }
 
 /// Folder names discovery never descends into.

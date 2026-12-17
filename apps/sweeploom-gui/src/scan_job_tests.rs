@@ -14,19 +14,34 @@ fn explorer_walk_finishes_without_waiting_for_review_or_ai_stores() {
         std::env::temp_dir().join(format!("sweeploom-independent-scan-{}", std::process::id()));
     fs::create_dir_all(root.join("child")).unwrap();
     fs::write(root.join("child/file"), b"scan").unwrap();
+    fs::write(root.join("child/package.json"), b"{}").unwrap();
+    fs::write(root.join("child/package-lock.json"), b"{}").unwrap();
     let rx = spawn(root.clone());
     let mut tree_seen = false;
+    let mut facts_seen = false;
     loop {
         match rx.recv_timeout(Duration::from_secs(10)).unwrap() {
             ScanMsg::Progress(tick) => assert!(tick.root.is_none()),
             ScanMsg::History(_) => {}
             ScanMsg::Tree(report) => {
-                assert_eq!(report.tree.files, 1);
+                assert_eq!(report.tree.files, 3);
+                // The project facts travel on their own message and are never archived.
+                assert!(report.project_facts.is_empty() && report.walked.is_empty());
+                assert_eq!(report.projects.len(), 1);
                 tree_seen = true;
+            }
+            ScanMsg::Facts(scan) => {
+                let child = sweeploom_storage::canonical_path(&root.join("child"));
+                assert_eq!(scan.facts.len(), 1);
+                assert_eq!(scan.facts[0].path, child);
+                assert_eq!(scan.facts[0].markers, ["package.json"]);
+                assert_eq!(scan.facts[0].locks[0].name, "package-lock.json");
+                assert!(scan.subtrees.iter().all(|item| item.complete));
+                facts_seen = true;
             }
             ScanMsg::Finished(result) => {
                 assert!(result.is_ok());
-                assert!(tree_seen);
+                assert!(tree_seen && facts_seen);
                 break;
             }
         }

@@ -17,16 +17,18 @@ mod staging;
 
 pub use disk_usage::{DiskUsage, directory_disk_usage};
 pub use parallel::{parallel_map, walk_workers};
-pub use paths::{canonical_path, strip_verbatim};
+pub use paths::{canonical_path, map_firmlink, strip_verbatim};
 
 pub use classify::{
     PathCategory, classify_path_component, is_project_marker, is_project_marker_name,
     is_source_extension, keep_nested_children,
 };
 pub use inventory::{
-    DirectoryNode, DiscoverLimits, InventoryLimits, InventoryReport, ScanTick, developer_roots,
+    DirectoryNode, DiscoverLimits, HostOs, InventoryLimits, InventoryReport, LOCKFILE_NAMES,
+    LockFact, ProjectFacts, ProjectScan, ScanTick, WalkedSubtree, developer_roots,
     discover_projects, discover_projects_from, discover_projects_with, is_discoverable_below,
-    review_scan_roots, scan_inventory, scan_inventory_with,
+    is_lockfile_name, is_virtual_fs, is_volume_root, is_walkable_mount, review_scan_roots,
+    scan_inventory, scan_inventory_with,
 };
 pub use staging::{GeneratedBuild, scan_staging_builds};
 

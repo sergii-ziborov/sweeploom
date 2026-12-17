@@ -176,7 +176,24 @@ pub(super) fn apply_tick(app: &mut SweepLoomApp, tick: ScanTick) {
         entries: tick.entries,
         errors: 0,
         capped: false,
+        project_facts: Vec::new(),
+        projects_truncated: false,
+        walked: Vec::new(),
     });
+}
+
+pub(super) fn take_apply_job(app: &mut SweepLoomApp) {
+    let Some(rx) = &app.apply_rx else {
+        return;
+    };
+    let Ok((summary, receipt)) = rx.try_recv() else {
+        return;
+    };
+    app.apply_rx = None;
+    app.last_receipt = Some(receipt);
+    app.last_cleanup_summary = Some(summary.clone());
+    app.action_message = Some(summary);
+    app.rebuild_review();
 }
 
 pub(super) fn take_ai(app: &mut SweepLoomApp) {

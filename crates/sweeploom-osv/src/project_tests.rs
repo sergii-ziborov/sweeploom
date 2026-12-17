@@ -210,3 +210,12 @@ fn has_lockfile_sees_only_the_names_that_are_read() {
     assert!(has_lockfile(&with));
     assert!(!has_lockfile(&without));
 }
+
+/// The registry's walk reports lockfile signatures for exactly the files read here (and more).
+/// A name added to `FILES` without being added to `sweeploom_storage::LOCKFILE_NAMES` fails here.
+#[test]
+fn every_lockfile_read_here_is_one_the_walk_reports() {
+    for name in FILES {
+        assert!(sweeploom_storage::is_lockfile_name(name), "{name}");
+    }
+}

@@ -3,12 +3,11 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use super::facts::ProjectFacts;
 use super::node::{DirectoryNode, InventoryLimits};
-use super::roots::is_discoverable_below;
 use super::scan_meta::FileMeta;
 use crate::classify::{
-    PathCategory, classify_path_component, is_project_marker, is_source_extension,
-    keep_nested_children,
+    PathCategory, classify_path_component, is_source_extension, keep_nested_children,
 };
 
 struct Pending {
@@ -28,7 +27,11 @@ impl Pending {
 pub(super) struct Fold {
     pending: HashMap<PathBuf, Pending>,
     pub projects: Vec<PathBuf>,
-    project_set: HashSet<PathBuf>,
+    pub(super) project_set: HashSet<PathBuf>,
+    /// One entry per project folder, in step with `projects`.
+    pub facts: Vec<ProjectFacts>,
+    /// More project folders turned up than were kept.
+    pub truncated: bool,
     pub project_bytes: BTreeMap<PathBuf, u64>,
     pub project_disk_bytes: BTreeMap<PathBuf, u64>,
     pub visited_logical: u64,
@@ -36,22 +39,6 @@ pub(super) struct Fold {
 }
 
 impl Fold {
-    pub fn record_project(&mut self, marker: &Path, scan_root: &Path, max_projects: usize) {
-        if self.projects.len() >= max_projects || !is_project_marker(marker) {
-            return;
-        }
-        let Some(parent) = marker.parent() else {
-            return;
-        };
-        // Registry checkouts, hidden tool homes and Library are not the user's projects.
-        if is_inside_noise(parent) || !is_discoverable_below(scan_root, parent) {
-            return;
-        }
-        if self.project_set.insert(parent.to_path_buf()) {
-            self.projects.push(parent.to_path_buf());
-        }
-    }
-
     pub fn file(&mut self, path: &Path, meta: &FileMeta, limits: InventoryLimits) {
         self.visited_logical = self.visited_logical.saturating_add(meta.bytes);
         let parent = path.parent().unwrap_or(path);
@@ -113,10 +100,19 @@ impl Fold {
     /// Projects and counters from one folder read off the lock.
     pub fn merge(&mut self, other: Self, max_projects: usize) {
         for project in other.projects {
-            if self.projects.len() < max_projects && self.project_set.insert(project.clone()) {
-                self.projects.push(project);
+            if self.project_set.contains(&project) {
+                continue;
             }
+            if self.projects.len() >= max_projects {
+                self.truncated = true;
+                continue;
+            }
+            self.project_set.insert(project.clone());
+            self.projects.push(project);
         }
+        let room = max_projects.saturating_sub(self.facts.len());
+        self.truncated |= other.truncated || other.facts.len() > room;
+        self.facts.extend(other.facts.into_iter().take(room));
         self.project_bytes.extend(other.project_bytes);
         self.project_disk_bytes.extend(other.project_disk_bytes);
         self.visited_logical = self.visited_logical.saturating_add(other.visited_logical);
@@ -185,7 +181,7 @@ pub(super) fn insert_child(children: &mut Vec<DirectoryNode>, child: DirectoryNo
     }
 }
 
-fn is_inside_noise(path: &Path) -> bool {
+pub(super) fn is_inside_noise(path: &Path) -> bool {
     path.components().any(|component| {
         let name = component.as_os_str().to_str().unwrap_or("");
         name.eq_ignore_ascii_case(".git")

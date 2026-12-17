@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::roots::is_skip_name;
+use super::roots_system::skips_child;
 use crate::classify::is_project_marker_name;
 
 /// Folder reads one split decision may spend on probing, so a huge folder with
@@ -40,7 +41,10 @@ pub(super) fn scan_dir(dir: &Path) -> Option<Scan> {
         scan.marker |= is_project_marker_name(name);
         scan.git |= name == ".git";
         // `file_type` comes from `d_type`; symlinked folders are not followed.
-        if entry.file_type().is_ok_and(|kind| kind.is_dir()) && !is_skip_name(name) {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir())
+            && !is_skip_name(name)
+            && !skips_child(dir, name)
+        {
             scan.children.push(entry.path());
         }
     }

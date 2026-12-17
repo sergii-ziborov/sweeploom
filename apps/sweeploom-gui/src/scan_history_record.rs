@@ -68,6 +68,20 @@ impl ScanHistory {
         self.pending_explorer = Some(fold);
     }
 
+    /// Keep the newest walk's project facts for the registry. They are never archived.
+    pub(crate) fn queue_projects(&mut self, scan: sweeploom_storage::ProjectScan) {
+        self.pending_projects = Some(scan);
+    }
+
+    /// The project facts waiting for the registry, once.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the project registry feed takes the facts")
+    )]
+    pub(crate) fn take_projects(&mut self) -> Option<sweeploom_storage::ProjectScan> {
+        self.pending_projects.take()
+    }
+
     /// Fold at most `limit` explorer samples. True when some remain.
     pub(crate) fn drain_explorer(&mut self, limit: usize) -> bool {
         let (saved, batch, at, done) = {

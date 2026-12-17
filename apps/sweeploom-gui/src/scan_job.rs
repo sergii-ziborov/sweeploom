@@ -42,6 +42,8 @@ pub enum ScanMsg {
     Finished(Result<(), String>),
     /// History samples already walked on the scan thread.
     History(crate::scan_history::ExplorerFold),
+    /// Project facts of the walk, for the project registry. Never archived.
+    Facts(Box<sweeploom_storage::ProjectScan>),
 }
 
 /// Start a home/folder walk. The UI polls [`Receiver::try_recv`].
@@ -51,15 +53,18 @@ pub fn spawn(root: PathBuf) -> Receiver<ScanMsg> {
     thread::spawn(move || {
         let tick_tx = tx.clone();
         let outcome = catch_unwind(AssertUnwindSafe(|| {
-            let report = scan_inventory_with(&root, InventoryLimits::gui(), |mut tick| {
+            let mut report = scan_inventory_with(&root, InventoryLimits::gui(), |mut tick| {
                 // Drop the preview tree on this thread. The UI only needs counters.
                 tick.root = None;
                 let _ = tick_tx.send(ScanMsg::Progress(tick));
             })
             .map_err(|error| error.to_string())?;
+            // The facts go to the registry on their own message, not into the archived scan.
+            let facts = report.take_project_scan();
             let fold =
                 crate::scan_history::prepare_explorer(&report, crate::scan_history::now_ms());
             let _ = tick_tx.send(ScanMsg::Tree(report));
+            let _ = tick_tx.send(ScanMsg::Facts(Box::new(facts)));
             let _ = tick_tx.send(ScanMsg::History(fold));
             Ok(())
         }))
@@ -234,24 +239,10 @@ impl SweepLoomApp {
         take_scan(self);
         merge::take_ai(self);
         let rows_left = merge::take_rebuild(self, rows);
-        take_apply_job(self);
+        merge::take_apply_job(self);
         let history_left = self.scan_history.drain_explorer(samples);
         rows_left || history_left
     }
-}
-
-fn take_apply_job(app: &mut SweepLoomApp) {
-    let Some(rx) = &app.apply_rx else {
-        return;
-    };
-    let Ok((summary, receipt)) = rx.try_recv() else {
-        return;
-    };
-    app.apply_rx = None;
-    app.last_receipt = Some(receipt);
-    app.last_cleanup_summary = Some(summary.clone());
-    app.action_message = Some(summary);
-    app.rebuild_review();
 }
 
 fn take_scan(app: &mut SweepLoomApp) {
@@ -267,6 +258,7 @@ fn take_scan(app: &mut SweepLoomApp) {
                 merge::apply_tree(app, report);
             }
             ScanMsg::History(fold) => app.scan_history.queue_explorer(fold),
+            ScanMsg::Facts(facts) => app.scan_history.queue_projects(*facts),
             ScanMsg::Finished(outcome) => {
                 latest_tick = None;
                 apply_finished(app, outcome);

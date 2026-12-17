@@ -36,6 +36,9 @@ fn report(root: &str, bytes: u64) -> InventoryReport {
         entries: bytes / 30_000,
         errors: 0,
         capped: false,
+        project_facts: Vec::new(),
+        projects_truncated: false,
+        walked: Vec::new(),
     }
 }
 

@@ -9,7 +9,17 @@ use std::path::{Path, PathBuf};
 #[must_use]
 pub fn canonical_path(path: &Path) -> PathBuf {
     let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    strip_verbatim(&resolved)
+    map_firmlink(&strip_verbatim(&resolved))
+}
+
+/// macOS shows its data volume twice: /System/Volumes/Data/Users/x is /Users/x. Map the first
+/// form to the second so a project is never seen under two paths. Any other path is unchanged.
+#[must_use]
+pub fn map_firmlink(path: &Path) -> PathBuf {
+    match path.strip_prefix("/System/Volumes/Data") {
+        Ok(rest) => Path::new("/").join(rest),
+        Err(_) => path.to_path_buf(),
+    }
 }
 
 /// Remove the Windows verbatim prefix; other platforms return the path as is.
@@ -42,5 +52,23 @@ mod tests {
             assert_eq!(drive, PathBuf::from(r"\\?\C:\Users\me"));
         }
         assert_eq!(strip_verbatim(Path::new("/tmp/x")), PathBuf::from("/tmp/x"));
+    }
+
+    #[test]
+    fn the_macos_data_volume_maps_to_the_root() {
+        let data = Path::new("/System/Volumes/Data");
+        assert_eq!(map_firmlink(data), Path::new("/"));
+        assert_eq!(
+            map_firmlink(&data.join("Users").join("me")),
+            Path::new("/Users/me")
+        );
+        for same in [
+            "/Users/me",
+            "/System/Volumes/Preboot",
+            "/System/Volumes/DataX/a",
+            "/x",
+        ] {
+            assert_eq!(map_firmlink(Path::new(same)), Path::new(same), "{same}");
+        }
     }
 }

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use weavatrix_scan::WalkError;
 
+use super::facts::WalkedSubtree;
 use super::node::{DirectoryNode, InventoryLimits, InventoryReport};
 use super::scan_fold::Fold;
 use super::scan_queue::{Queue, Shared};
@@ -67,10 +68,16 @@ pub fn scan_inventory_with(
             }
         }
     });
-    Ok(finish(queue.into_fold(), &scan_root, &shared))
+    let (fold, walked) = queue.into_parts();
+    Ok(finish(fold, walked, &scan_root, &shared))
 }
 
-fn finish(mut fold: Fold, scan_root: &Path, shared: &Shared) -> InventoryReport {
+fn finish(
+    mut fold: Fold,
+    walked: Vec<WalkedSubtree>,
+    scan_root: &Path,
+    shared: &Shared,
+) -> InventoryReport {
     let capped = shared.capped();
     let mut tree = fold.take(scan_root);
     tree.incomplete |= capped;
@@ -84,6 +91,7 @@ fn finish(mut fold: Fold, scan_root: &Path, shared: &Shared) -> InventoryReport 
     // Workers finish in any order; keep a stable, path-ordered project list.
     let mut projects = fold.projects;
     projects.sort();
+    let projects_truncated = fold.truncated || projects.len() > shared.limits.max_projects;
     projects.truncate(shared.limits.max_projects);
     let kept: std::collections::HashSet<&Path> =
         projects.iter().map(|path| path.as_path()).collect();
@@ -91,6 +99,9 @@ fn finish(mut fold: Fold, scan_root: &Path, shared: &Shared) -> InventoryReport 
         .retain(|path, _| kept.contains(path.as_path()));
     fold.project_disk_bytes
         .retain(|path, _| kept.contains(path.as_path()));
+    let mut project_facts = fold.facts;
+    project_facts.retain(|facts| kept.contains(facts.path.as_path()));
+    project_facts.sort_by(|left, right| left.path.cmp(&right.path));
     InventoryReport {
         root: scan_root.to_path_buf(),
         tree,
@@ -100,5 +111,8 @@ fn finish(mut fold: Fold, scan_root: &Path, shared: &Shared) -> InventoryReport 
         entries: shared.entries(),
         errors: fold.errors,
         capped,
+        project_facts,
+        projects_truncated,
+        walked,
     }
 }

@@ -195,6 +195,9 @@ pub fn report(letter: char) -> Option<InventoryReport> {
         entries: bytes / (3 << 20),
         errors: 0,
         capped: false,
+        project_facts: Vec::new(),
+        projects_truncated: false,
+        walked: Vec::new(),
     })
 }
 

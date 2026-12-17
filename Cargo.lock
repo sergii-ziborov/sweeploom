@@ -3944,6 +3944,7 @@ version = "0.1.0"
 dependencies = [
  "semver",
  "serde_json",
+ "sweeploom-storage",
  "toml",
 ]
 

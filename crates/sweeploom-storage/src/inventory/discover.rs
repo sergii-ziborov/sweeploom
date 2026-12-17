@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::discover_limits::DiscoverLimits;
 use super::discover_scan::{scan_dir, split_repo_folder};
+use super::discover_volume::expand_volume_children;
 use super::roots::is_discoverable_below;
+use super::roots_system::is_volume_root;
 use crate::parallel::parallel_map;
 
 /// A unit of discovery work.
@@ -101,14 +103,16 @@ fn seed_tasks(roots: &[PathBuf], depth: usize) -> Vec<Task> {
             continue;
         };
         let inside = scan.marker;
+        let volume = is_volume_root(&root);
         if inside {
             tasks.push(Task::Project(root));
         }
-        tasks.extend(
+        let children = if volume {
+            expand_volume_children(scan.children)
+        } else {
             scan.children
-                .into_iter()
-                .map(|path| Task::Tree { path, inside }),
-        );
+        };
+        tasks.extend(children.into_iter().map(|path| Task::Tree { path, inside }));
     }
     tasks
 }

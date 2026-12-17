@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 use sweeploom_core::{ActivityEvidence, ActivityState};
 
+use super::facts::{ProjectFacts, WalkedSubtree};
 use crate::classify::{PathCategory, classify_path_component};
 
 /// Limits that keep RAM bounded on huge trees.
@@ -38,7 +39,7 @@ impl InventoryLimits {
         Self {
             max_entries: None,
             max_children_per_dir: 64,
-            max_projects: 512,
+            max_projects: 4096,
             large_file_bytes: 32 * 1024 * 1024,
         }
     }
@@ -180,6 +181,16 @@ pub struct InventoryReport {
     pub errors: u64,
     /// True when the entry cap stopped the walk.
     pub capped: bool,
+    /// Marker and lockfile names per project folder, for the project registry. The scan
+    /// thread takes them out ([InventoryReport::take_project_scan]) before the report is kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub project_facts: Vec<ProjectFacts>,
+    /// More project folders existed than projects keeps.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub projects_truncated: bool,
+    /// The root and, when it is incomplete, the subtrees inside it read without an error.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub walked: Vec<WalkedSubtree>,
 }
 
 impl InventoryReport {
