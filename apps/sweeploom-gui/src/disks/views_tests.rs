@@ -141,6 +141,28 @@ fn treemap_layout_caps_tiles_merges_the_rest_and_keeps_loose_files() {
     assert!(top.iter().any(|t| t.kind == TileKind::More(10)));
 }
 
+#[test]
+fn every_rendered_directory_with_children_can_be_opened() {
+    let tree = fake_tree(&Hints::default());
+    let frame = Rect::from_min_max(pos2(0.0, 0.0), pos2(900.0, 500.0));
+    let tiles = treemap::layout(&tree.root, frame);
+    let nested = tiles
+        .iter()
+        .find(|tile| tile.depth == 2 && tile.name == "me")
+        .unwrap();
+    assert!(nested.zoomable, "a depth-2 directory must open on click");
+    assert!(
+        tiles
+            .iter()
+            .any(|tile| tile.name == "Public" && !tile.zoomable)
+    );
+    assert!(
+        tiles
+            .iter()
+            .any(|tile| tile.kind == TileKind::File && !tile.zoomable)
+    );
+}
+
 fn wide_kid(n: usize) -> tree::SNode {
     let path = PathBuf::from(format!("C:\\wide\\{n}"));
     tree::SNode {
