@@ -40,22 +40,26 @@ fn discover(folder: &Path) -> Vec<PathBuf> {
     )
 }
 
-/// `folder` alone when it holds a lockfile or a project marker; otherwise the
-/// projects `discover` finds inside it, or `folder` when it finds none (the
+/// `folder` when it holds a lockfile or a project marker, plus every nested
+/// project `discover` finds. Falls back to `folder` when it finds none (the
 /// check then explains what to choose).
 pub(super) fn project_roots(
     folder: &Path,
     discover: &dyn Fn(&Path) -> Vec<PathBuf>,
 ) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
     if sweeploom_osv::has_lockfile(folder) || has_marker(folder) {
-        return vec![folder.to_path_buf()];
+        roots.push(folder.to_path_buf());
     }
-    let found = discover(folder);
-    if found.is_empty() {
-        vec![folder.to_path_buf()]
-    } else {
-        found
+    for found in discover(folder) {
+        if !roots.contains(&found) {
+            roots.push(found);
+        }
     }
+    if roots.is_empty() {
+        roots.push(folder.to_path_buf());
+    }
+    roots
 }
 
 fn has_marker(folder: &Path) -> bool {

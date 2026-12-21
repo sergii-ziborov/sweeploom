@@ -45,20 +45,22 @@ fn a_folder_of_repos_expands_to_the_projects_inside() {
 }
 
 #[test]
-fn a_folder_with_a_lockfile_or_a_marker_is_checked_alone() {
-    let scratch = Scratch::new("alone");
+fn a_project_is_checked_together_with_nested_projects() {
+    let scratch = Scratch::new("nested");
     let locked = scratch.project("locked", &["Cargo.lock"]);
+    let locked_inner =
+        sweeploom_storage::canonical_path(&scratch.project("locked/inner", &["Cargo.toml"]));
     let marked = scratch.project("marked", &[".git"]);
-    scratch.project("locked/inner", &["Cargo.toml"]);
-    scratch.project("marked/inner", &["Cargo.toml"]);
+    let marked_inner =
+        sweeploom_storage::canonical_path(&scratch.project("marked/inner", &["Cargo.toml"]));
     let calls = Cell::new(0);
     let spy = |dir: &Path| {
         calls.set(calls.get() + 1);
         discover(dir)
     };
-    assert_eq!(project_roots(&locked, &spy), std::slice::from_ref(&locked));
-    assert_eq!(project_roots(&marked, &spy), std::slice::from_ref(&marked));
-    assert_eq!(calls.get(), 0, "no discovery for a project");
+    assert_eq!(project_roots(&locked, &spy), vec![locked, locked_inner]);
+    assert_eq!(project_roots(&marked, &spy), vec![marked, marked_inner]);
+    assert_eq!(calls.get(), 2, "each selected folder is discovered once");
 }
 
 #[test]

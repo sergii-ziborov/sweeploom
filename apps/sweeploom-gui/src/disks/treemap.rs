@@ -125,8 +125,7 @@ fn tile_of(item: &Item<'_>, parent: &SNode, rect: Rect, depth: u8) -> Tile {
         path,
         bytes: item.bytes,
         verdict: item.verdict.clone(),
-        zoomable: item.kind == TileKind::Dir
-            && item.node.is_some_and(|n| !n.kids.is_empty()),
+        zoomable: item.kind == TileKind::Dir && item.node.is_some_and(|n| !n.kids.is_empty()),
     }
 }
 
