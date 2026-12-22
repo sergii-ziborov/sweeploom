@@ -32,7 +32,10 @@ pub(super) fn draw(
 ) {
     let rows = lines(app, filter);
     if rows.rows.is_empty() {
-        super::explorer_summary::no_matches(app, ui, filter);
+        // A tool chip without disk folders has its own table below; that is not an empty list.
+        if !matches!(filter, Filter::Tool(_) | Filter::AiModels) {
+            super::explorer_summary::no_matches(app, ui, filter);
+        }
         return;
     }
     let cols = columns(app, filter, ui.available_width());

@@ -3,7 +3,7 @@
 //! Fills are meshes, so a wide arc is bent into small quads instead of one big convex polygon.
 //! Seams are drawn afterwards on top, so no background shows between rings.
 
-use std::f32::consts::PI;
+use std::f32::consts::TAU;
 
 use eframe::egui::{self, Align2, Color32, FontId, Mesh, Pos2, Shape, Stroke};
 
@@ -95,8 +95,8 @@ fn centre(ui: &egui::Ui, frame: Frame, layout: &Layout, hot: bool) {
         painter,
         &layout.centre_label,
         FontId::proportional(15.0),
-        hole * 2.0 - 14.0,
         ink,
+        &|width| width <= hole * 2.0 - 14.0,
     );
     painter.text(
         frame.centre - egui::vec2(0.0, 8.0),
@@ -158,52 +158,85 @@ fn edge(centre: Pos2, radius: f32, arc: &Arc) -> Vec<Pos2> {
         .collect()
 }
 
-/// Horizontal name, only when it fits the chord and the ring.
+/// Horizontal name, only when its box lies inside the arc: it must fit the chord at the ring's
+/// middle and the ring's width. A name that is too long is cut with an ellipsis.
 fn label(ui: &egui::Ui, centre: Pos2, (inner, outer): (f32, f32), arc: &Arc, fill: Color32) {
     let painter = ui.painter();
     let font = FontId::proportional(11.0);
-    let mid_radius = (inner + outer) / 2.0;
-    let sweep = arc.end - arc.start;
-    let chord = if sweep >= PI {
-        mid_radius * 2.0
-    } else {
-        mid_radius * 2.0 * (sweep / 2.0).sin()
-    };
     let height = painter
         .layout_no_wrap("Ag".to_owned(), font.clone(), Color32::WHITE)
         .size()
         .y;
-    if outer - inner < height + 4.0 || chord - 6.0 < 14.0 {
-        return;
-    }
+    let at = polar(centre, (inner + outer) / 2.0, (arc.start + arc.end) / 2.0);
+    let fits = |width: f32| {
+        in_sector(
+            centre,
+            at,
+            (width + 6.0, height + 4.0),
+            (inner, outer),
+            (arc.start, arc.end),
+        )
+    };
     let ink = if luminance(fill) > 0.55 {
         Color32::BLACK
     } else {
         Color32::WHITE
     };
-    let text = elide(painter, &arc.label, font.clone(), chord - 6.0, ink);
-    if text.is_empty() {
-        return;
+    let text = elide(painter, &arc.label, font.clone(), ink, &fits);
+    if !text.is_empty() {
+        painter.text(at, Align2::CENTER_CENTER, text, font, ink);
     }
-    let at = polar(centre, mid_radius, (arc.start + arc.end) / 2.0);
-    painter.text(at, Align2::CENTER_CENTER, text, font, ink);
 }
 
-/// `text` cut with an ellipsis until it is at most `width` wide; empty when nothing fits.
-fn elide(painter: &egui::Painter, text: &str, font: FontId, width: f32, ink: Color32) -> String {
+/// True when the box of `size` centred on `at` lies between the two radii and the two angles.
+fn in_sector(
+    centre: Pos2,
+    at: Pos2,
+    size: (f32, f32),
+    radii: (f32, f32),
+    angles: (f32, f32),
+) -> bool {
+    let (half_w, half_h) = (size.0 / 2.0, size.1 / 2.0);
+    for dx in [-half_w, 0.0, half_w] {
+        for dy in [-half_h, 0.0, half_h] {
+            let delta = at + egui::vec2(dx, dy) - centre;
+            let distance = delta.length();
+            if distance < radii.0 || distance > radii.1 {
+                return false;
+            }
+            let mut angle = delta.y.atan2(delta.x);
+            while angle < angles.0 {
+                angle += TAU;
+            }
+            if angle > angles.1 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// `text` cut with an ellipsis until `fits` accepts its width; empty when nothing fits.
+fn elide(
+    painter: &egui::Painter,
+    text: &str,
+    font: FontId,
+    ink: Color32,
+    fits: &dyn Fn(f32) -> bool,
+) -> String {
     let wide = |value: &str| {
         painter
             .layout_no_wrap(value.to_owned(), font.clone(), ink)
             .size()
             .x
     };
-    if wide(text) <= width {
+    if fits(wide(text)) {
         return text.to_owned();
     }
     let chars: Vec<char> = text.chars().collect();
     for keep in (1..chars.len()).rev() {
         let cut: String = chars[..keep].iter().collect::<String>() + "…";
-        if wide(&cut) <= width {
+        if fits(wide(&cut)) {
             return cut;
         }
     }

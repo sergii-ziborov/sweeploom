@@ -79,49 +79,13 @@ fn notes(app: &SweepLoomApp, ui: &mut egui::Ui) {
     }
 }
 
-/// Size breakdown card: by kind, or by largest items when one kind fills the pane.
+/// The tool's size breakdown as one compact strip: the Explorer has its own header above.
 fn summary(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    if tight(ui) {
-        strip::draw(app, ui);
-        return;
-    }
-    let state = app.native_cleanup.active();
-    let scanning = state.rx.is_some();
-    let label = app.native_cleanup.pane.label();
-    widgets::card(ui, |ui| {
-        let Some(listing) = &state.listing else {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(format!("Reading {}…", reading(app.native_cleanup.pane)));
-            });
-            return;
-        };
-        let segments = segments(ui, &listing.items);
-        let total: u64 = listing
-            .items
-            .iter()
-            .filter_map(|item| item.bytes)
-            .fold(0, u64::saturating_add);
-        let measured = listing.items.iter().filter(|i| i.bytes.is_some()).count();
-        let caption = format!(
-            "{} across {} items · {measured} measured",
-            format_bytes(total),
-            listing.items.len()
-        );
-        widgets::breakdown(ui, &format!("{label} storage"), &caption, &segments);
-        if scanning {
-            ui.add_space(theme::SM);
-            ui.horizontal(|ui| {
-                ui.spinner();
-                widgets::caption(ui, "Measuring sizes… totals grow as items finish.");
-            });
-        }
-    });
-    ui.add_space(theme::MD);
+    strip::draw(app, ui);
 }
 
 /// What the tool read is called while it runs: `Reading docker…`.
-fn reading(pane: Pane) -> &'static str {
+pub(super) fn reading(pane: Pane) -> &'static str {
     match pane {
         Pane::Docker => "docker",
         Pane::Ios => "simulators",

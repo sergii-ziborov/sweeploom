@@ -41,6 +41,49 @@ impl NativeCleanup {
         )
     }
 
+    /// Shot tour: a made-up listing for `pane`, so the picked chip reads nothing.
+    #[cfg(debug_assertions)]
+    pub(crate) fn fake_tool_listing(&mut self, pane: Pane) {
+        let item = |id: &str, name: &str, kind: Kind, bytes: u64, status: &str| Item {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            kind,
+            bytes: Some(bytes),
+            usage: None,
+            status: status.to_owned(),
+            scope: Some("desktop-linux".to_owned()),
+            path: None,
+            selected: false,
+            enabled: true,
+        };
+        let gb = 1_u64 << 30;
+        let items = vec![
+            item("sha256:1a2b", "postgres:16", Kind::Image, 4 * gb, "Unused"),
+            item(
+                "sha256:3c4d",
+                "node:22-alpine",
+                Kind::Image,
+                2 * gb,
+                "Unused",
+            ),
+            item("web-1", "web-1", Kind::Container, gb / 4, "Stopped"),
+            item("pgdata", "pgdata", Kind::Volume, 6 * gb, "Not in use"),
+            item(
+                "cache",
+                "Build cache",
+                Kind::BuildCache,
+                9 * gb,
+                "Older than 7 days",
+            ),
+        ];
+        self.panes.get_mut(&pane).expect("all panes exist").listing = Some(Listing {
+            items,
+            note: "Image sizes use unique layers where available.".to_owned(),
+            complete: true,
+            access: Vec::new(),
+        });
+    }
+
     /// The channel of a tool's running read, for tests that count reads.
     #[cfg(test)]
     pub(crate) fn reading_rx(&self, pane: Pane) -> Option<Receiver<ListingMsg>> {

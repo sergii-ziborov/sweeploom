@@ -84,15 +84,7 @@ impl Cell<'_> {
             });
         });
         if self.cols.change {
-            row.col(|ui| {
-                crate::scan_history::trend_at(
-                    ui,
-                    self.history,
-                    Source::Explorer,
-                    &line.path,
-                    self.at,
-                );
-            });
+            row.col(|ui| self.change(ui, line));
         }
         if self.cols.kind {
             row.col(|ui| {
@@ -110,6 +102,16 @@ impl Cell<'_> {
             });
         }
         (disclosed, clicked, double)
+    }
+
+    /// The size change since the previous comparable scan, or a quiet dash.
+    fn change(&self, ui: &mut egui::Ui, line: &Line) {
+        if self.history.get(Source::Explorer, &line.path).is_some() {
+            crate::scan_history::trend_at(ui, self.history, Source::Explorer, &line.path, self.at);
+        } else {
+            ui.label(RichText::new("\u{2014}").color(theme::muted(ui)))
+                .on_hover_text("This folder was not in an earlier scan.");
+        }
     }
 
     /// Safe, Blocked: ... or Warning: ... from the review candidate with the same path.

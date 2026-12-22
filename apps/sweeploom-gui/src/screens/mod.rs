@@ -70,6 +70,8 @@ pub use ai::ui_ai;
 pub use ai_rows::AiGroup;
 pub use browser::ui_browser;
 pub use browser_state::BrowserUi;
+#[cfg(debug_assertions)]
+pub(crate) use explorer_rows::path_key;
 #[cfg(test)]
 pub(crate) use explorer_table::{apply_toggle, lines as explorer_lines_for_tests, toggle_for};
 pub use history::{HistoryView, ui_history};

@@ -9,6 +9,8 @@ mod activity;
 mod dialog;
 #[path = "shots_disks.rs"]
 mod disks;
+#[path = "shots_explorer.rs"]
+mod explorer;
 #[path = "shots_inspect.rs"]
 mod inspect;
 #[path = "shots_layout.rs"]
@@ -124,6 +126,7 @@ pub(super) fn none(_: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
 /// Every shot, in tour order. Names follow the redesign spec.
 pub(super) fn table() -> Vec<ShotSpec> {
     let mut all = setup::shots();
+    all.extend(explorer::list());
     all.extend(inspect::shots());
     all.extend(multi::shots());
     all.extend(dialog::list());
@@ -184,9 +187,7 @@ mod tests {
                         | "disks-drives-spark"
                         | "vault-approval"
                         | "settings-drive-sync"
-                        | "cleanup-docker"
-                        | "cleanup-docker-880"
-                        | "cleanup-ios"
+                        | "cleanup-explorer-docker"
                         | "map-markers"
                         | "flows-markers"
                         | "inspect-alert-chip"

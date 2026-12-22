@@ -16,7 +16,11 @@ pub fn ui_storage(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     disk_map::set_on(ui, map);
     crate::folder_access_ui::onboarding(app, ui);
     explorer_summary::line(app, ui);
-    explorer_summary::unread(app, ui);
+    let tool = matches!(app.native_cleanup.filter(), Filter::Tool(_));
+    let tight = crate::widgets::fit::page_tier(ui.ctx()) == crate::widgets::fit::Tier::Tight;
+    if !tool && !tight {
+        explorer_summary::unread(app, ui);
+    }
     if app.inventory.is_none() {
         if app.scan_rx.is_none() {
             explorer_summary::no_scan(app, ui);
@@ -29,7 +33,9 @@ pub fn ui_storage(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     }
     explorer_chips::draw(app, ui);
     footnote(app, ui);
-    explorer_actions::draw(app, ui);
+    if !tool {
+        explorer_actions::draw(app, ui);
+    }
     body(app, ui);
 }
 

@@ -35,11 +35,6 @@ fn sessions_dev(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks
     app.selected_session = largest_session(app, picks);
 }
 
-fn cleanup_docker(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
-    app.nav = Nav::Cleanup;
-    app.native_cleanup.apply_shot(1);
-}
-
 fn vault_unlocked(app: &mut SweepLoomApp, ctx: &egui::Context, _: &mut TourPicks) {
     app.nav = Nav::Vault;
     fake::unlocked_vault(app, ctx);
@@ -77,13 +72,6 @@ pub(super) fn list() -> Vec<ShotSpec> {
             680.0,
         ),
         small(shot("sessions-880", Nav::Sessions, sessions_dev, 3, false)),
-        small(shot(
-            "cleanup-docker-880",
-            Nav::Cleanup,
-            cleanup_docker,
-            3,
-            false,
-        )),
         shot(
             "settings-appearance",
             Nav::Settings,

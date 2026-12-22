@@ -37,7 +37,7 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, map: &mut bool) {
 /// The "Saved scans" button and its menu. The index of the scan picked, if any.
 fn saved_scans(app: &mut SweepLoomApp, ui: &mut egui::Ui) -> Option<usize> {
     let empty = app.scan_history.scans().is_empty();
-    let button = widgets::button(ui, "Saved scans \u{25be}", !empty);
+    let button = widgets::button(ui, "Saved scans\u{2026}", !empty);
     let button = if empty {
         button.on_disabled_hover_text("No saved scans yet")
     } else {

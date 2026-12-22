@@ -99,52 +99,6 @@ fn history_scans(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
     app.history_view = crate::screens::HistoryView::DiskScans;
 }
 
-/// Cleanup pane numbers follow `NativeCleanup::apply_shot`.
-fn cleanup(app: &mut SweepLoomApp, pane: usize) {
-    app.nav = Nav::Cleanup;
-    app.native_cleanup.apply_shot(pane);
-}
-
-macro_rules! cleanup_setup {
-    ($name:ident, $pane:expr) => {
-        fn $name(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
-            cleanup(app, $pane);
-        }
-    };
-}
-cleanup_setup!(cleanup_output, 0);
-cleanup_setup!(cleanup_docker, 1);
-cleanup_setup!(cleanup_ios, 2);
-cleanup_setup!(cleanup_build, 3);
-cleanup_setup!(cleanup_apps, 4);
-cleanup_setup!(cleanup_models, 5);
-cleanup_setup!(cleanup_data, 6);
-cleanup_setup!(cleanup_projects, 7);
-
-fn explorer_map(on: bool, ctx: &egui::Context) {
-    ctx.data_mut(|data| data.insert_temp(egui::Id::new("sweeploom-disk-map"), on));
-}
-
-fn cleanup_explorer(app: &mut SweepLoomApp, ctx: &egui::Context, _: &mut TourPicks) {
-    cleanup(app, 8);
-    explorer_map(false, ctx);
-    start_store_scan(app);
-}
-
-fn cleanup_explorer_map(app: &mut SweepLoomApp, ctx: &egui::Context, _: &mut TourPicks) {
-    cleanup(app, 8);
-    explorer_map(true, ctx);
-    start_store_scan(app);
-}
-
-/// The App Store tour has no saved scan to show: walk the first granted folder.
-fn start_store_scan(app: &mut SweepLoomApp) {
-    let idle = app.inventory.is_none() && app.scan_rx.is_none() && !app.scan_root.is_empty();
-    if crate::edition::STORE && idle {
-        app.run_scan();
-    }
-}
-
 fn network(app: &mut SweepLoomApp, view: NetView) {
     pick(app, TabKey::Network(view));
 }
@@ -215,7 +169,7 @@ fn browser_later(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
 
 /// Overview through Browser, in tour order.
 pub(super) fn shots() -> Vec<ShotSpec> {
-    let (cleanup, network) = (Nav::Cleanup, Nav::Network);
+    let network = Nav::Network;
     let small = |spec: ShotSpec| sized(spec, 880.0, 600.0);
     vec![
         shot("overview", Nav::Overview, none, 3, true),
@@ -225,22 +179,6 @@ pub(super) fn shots() -> Vec<ShotSpec> {
         shot("sessions-tree", Nav::Sessions, sessions_tree, 3, false),
         shot("history-activity", Nav::History, history_activity, 5, true),
         shot("history-scans", Nav::History, history_scans, 5, true),
-        shot("cleanup-output", cleanup, cleanup_output, 8, true),
-        shot("cleanup-projects", cleanup, cleanup_projects, 8, true),
-        shot("cleanup-docker", cleanup, cleanup_docker, 5, false),
-        shot("cleanup-ios", cleanup, cleanup_ios, 5, false),
-        shot("cleanup-build", cleanup, cleanup_build, 5, true),
-        shot("cleanup-apps", cleanup, cleanup_apps, 5, true),
-        shot("cleanup-models", cleanup, cleanup_models, 5, true),
-        shot("cleanup-data", cleanup, cleanup_data, 5, true),
-        shot("cleanup-explorer", cleanup, cleanup_explorer, 5, true),
-        shot(
-            "cleanup-explorer-map",
-            cleanup,
-            cleanup_explorer_map,
-            5,
-            true,
-        ),
         shot("network-processes", network, network_processes, 6, true),
         shot("network-flows", network, network_flows, 6, true),
         shot("network-flows-hint", network, network_flows_hint, 6, true),

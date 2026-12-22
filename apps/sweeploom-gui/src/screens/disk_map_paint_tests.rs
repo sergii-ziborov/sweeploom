@@ -1,7 +1,7 @@
 use eframe::egui;
 
 use super::super::disk_map_layout::{Opts, layout, radii};
-use super::{Frame, Picked, pick, polar};
+use super::{Frame, Picked, in_sector, pick, polar};
 
 fn frame() -> Frame {
     Frame {
@@ -52,4 +52,20 @@ fn the_whole_map_paints_without_a_panic_at_both_sizes() {
         });
         assert!(!laid.arcs.is_empty());
     }
+}
+
+#[test]
+fn a_name_must_lie_inside_its_arc() {
+    let centre = egui::pos2(0.0, 0.0);
+    let (radii, angles) = ((100.0, 170.0), (-1.0_f32, 1.0_f32));
+    let at = polar(centre, 135.0, 0.0);
+    assert!(in_sector(centre, at, (40.0, 14.0), radii, angles));
+    assert!(
+        !in_sector(centre, at, (120.0, 14.0), radii, angles),
+        "wider than the ring"
+    );
+    assert!(
+        !in_sector(centre, at, (40.0, 400.0), radii, angles),
+        "taller than the arc"
+    );
 }

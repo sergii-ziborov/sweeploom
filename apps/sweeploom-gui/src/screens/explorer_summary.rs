@@ -99,12 +99,17 @@ fn report_root(app: &SweepLoomApp) -> String {
     )
 }
 
+/// Folders the walk could not list: the recorded ones, or the error count of an older scan.
+fn unread_count(report: &sweeploom_storage::InventoryReport) -> u64 {
+    (report.unread.len() as u64).max(report.errors)
+}
+
 /// `\u{25b8} 142 folders could not be read`, opening to the list.
 pub(super) fn unread(app: &SweepLoomApp, ui: &mut egui::Ui) {
     let Some(report) = &app.inventory else {
         return;
     };
-    let count = (report.unread.len() as u64).max(report.errors);
+    let count = unread_count(report);
     if count == 0 {
         return;
     }
