@@ -157,7 +157,7 @@ struct Listing {
     /// App Store edition: existing folders this source needs access to.
     access: Vec<PathBuf>,
 }
-pub(crate) enum ListingMsg {
+enum ListingMsg {
     Initial(Listing),
     Measured(Item),
     Done,
@@ -229,13 +229,6 @@ impl NativeCleanup {
     /// The native cleanup confirmation is open.
     pub(crate) fn dialog_open(&self) -> bool {
         self.pending.is_some()
-    }
-
-    /// Shot tour chip: the chip row's order, 0 is All.
-    #[cfg(debug_assertions)]
-    pub(crate) fn apply_shot(&mut self, chip: usize) {
-        let chips = Filter::chips();
-        self.set_filter(chips[chip.min(chips.len() - 1)]);
     }
 
     /// Test hook: no source is being read.

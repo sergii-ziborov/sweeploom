@@ -7,6 +7,9 @@ use sweeploom_storage::DiskUsage;
 pub(super) struct PaneState {
     pub listing: Option<Listing>,
     pub rx: Option<Receiver<ListingMsg>>,
+    /// Reads started since launch: tests count them to show nothing reads on its own.
+    #[cfg(test)]
+    pub reads: u32,
     pub filter: String,
     pub sort: Sort,
     /// Ids sized by the current pass. Sizes carried over from the previous pass
@@ -19,6 +22,8 @@ impl Default for PaneState {
         Self {
             listing: None,
             rx: None,
+            #[cfg(test)]
+            reads: 0,
             filter: String::new(),
             sort: Sort::size_desc(),
             fresh: std::collections::HashSet::new(),
@@ -33,6 +38,10 @@ impl PaneState {
 
     pub fn start(&mut self, rx: Receiver<ListingMsg>) {
         self.rx = Some(rx);
+        #[cfg(test)]
+        {
+            self.reads += 1;
+        }
         self.fresh.clear();
     }
 

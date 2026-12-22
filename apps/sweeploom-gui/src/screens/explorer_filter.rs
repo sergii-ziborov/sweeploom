@@ -16,7 +16,6 @@ mod kind;
 #[path = "explorer_filter_rules.rs"]
 mod rules;
 pub(crate) use kind::{KindCtx, kind_label};
-pub(crate) use rules::{Resolved, resolve};
 
 /// What the chip row selects.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]

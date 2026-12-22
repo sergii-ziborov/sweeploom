@@ -2,8 +2,6 @@
 
 use std::path::Path;
 
-use sweeploom_core::SafetyAssessment;
-
 #[path = "format_unit.rs"]
 mod unit;
 pub use unit::{UNIT, format_bytes, format_bytes_bound};
@@ -65,18 +63,6 @@ pub fn scan_progress(root: &str, entries: u64, bytes: u64, hint: &str) -> String
 #[must_use]
 pub fn row_caption(title: &str) -> String {
     title.split(" · ").next().unwrap_or(title).to_owned()
-}
-
-/// Keep the filename visible when several candidates share a category.
-#[must_use]
-pub fn candidate_caption(title: &str, path: &Path) -> String {
-    let caption = row_caption(title);
-    match path.file_name() {
-        Some(name) if name.to_string_lossy() != caption => {
-            format!("{caption} · {}", name.to_string_lossy())
-        }
-        _ => caption,
-    }
 }
 
 /// True when `text` is a global scan/rebuild status that should not occupy a page.
@@ -198,43 +184,9 @@ pub fn tilde(path: &Path, home: &Path) -> String {
     )
 }
 
-/// Human safety cell. Avoids Debug truncation.
-#[must_use]
-pub fn safety_text(assessment: &SafetyAssessment) -> String {
-    if assessment.is_blocked() {
-        let reason = assessment
-            .blockers
-            .iter()
-            .map(|item| item.label())
-            .collect::<Vec<_>>()
-            .join(", ");
-        if reason.is_empty() {
-            "Blocked".to_owned()
-        } else {
-            format!("Blocked · {reason}")
-        }
-    } else {
-        assessment.level.label().to_owned()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn downloads_keep_distinct_filenames() {
-        let first = Path::new("/Users/example/Downloads/Browser.dmg");
-        let second = Path::new("/Users/example/Downloads/Editor.zip");
-        assert_eq!(
-            candidate_caption(&format!("Downloads · {}", first.display()), first),
-            "Downloads · Browser.dmg"
-        );
-        assert_eq!(
-            candidate_caption(&format!("Downloads · {}", second.display()), second),
-            "Downloads · Editor.zip"
-        );
-    }
 
     #[test]
     fn relative_time_and_home_paths_stay_short() {

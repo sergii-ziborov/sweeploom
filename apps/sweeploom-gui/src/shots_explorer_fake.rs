@@ -72,7 +72,7 @@ pub(super) fn report() -> InventoryReport {
             13 * GB,
             vec![
                 project(&a, 80 * MB, 9 * GB, 2 * GB),
-                project(&b, 40 * MB, 1 * GB, GB / 2),
+                project(&b, 40 * MB, GB, GB / 2),
             ],
         )],
     );

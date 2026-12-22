@@ -24,11 +24,6 @@ impl NativeCleanup {
         self.index.as_ref().map(|(_, index)| index)
     }
 
-    /// The tool whose table the Explorer shows below the disk rows.
-    pub(crate) fn tool_pane(&self) -> Pane {
-        self.pane
-    }
-
     /// Listed size of one tool, once its CLI has been read.
     pub(crate) fn tool_bytes(&self, pane: Pane) -> Option<u64> {
         let listing = self.panes[&pane].listing.as_ref()?;
@@ -84,22 +79,16 @@ impl NativeCleanup {
         });
     }
 
-    /// The channel of a tool's running read, for tests that count reads.
+    /// How many reads of `pane` have started, for tests that show nothing reads on its own.
     #[cfg(test)]
-    pub(crate) fn reading_rx(&self, pane: Pane) -> Option<Receiver<ListingMsg>> {
-        self.panes[&pane].rx.clone()
+    pub(crate) fn reads(&self, pane: Pane) -> u32 {
+        self.panes[&pane].reads
     }
 
     /// True once the shown tool has been read, or is being read.
     pub(crate) fn tool_started(&self) -> bool {
         let state = self.active();
         state.listing.is_some() || state.rx.is_some()
-    }
-
-    /// True while the shown tool is being read and nothing is listed yet.
-    pub(crate) fn tool_reading(&self) -> bool {
-        let state = self.active();
-        state.listing.is_none() && state.rx.is_some()
     }
 }
 

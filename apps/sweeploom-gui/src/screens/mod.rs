@@ -29,8 +29,6 @@ mod network;
 mod network_tabs;
 mod overview;
 mod project_facts;
-mod project_rows;
-mod projects;
 mod review;
 mod session_actions;
 mod session_board;
@@ -78,11 +76,7 @@ pub use history::{HistoryView, ui_history};
 pub(crate) use history_board::HistoryBoard;
 pub use network::ui_network;
 pub use overview::ui_overview;
-pub(crate) use project_rows::ProjectCard;
-pub use project_rows::ProjectGroup;
-pub use projects::ui_projects;
 pub(crate) use review::review_bytes;
-pub use review::ui_review;
 pub(crate) use session_board::SessionBoard;
 pub use sessions::ui_sessions;
 pub use settings::ui_settings;
@@ -111,8 +105,6 @@ pub(crate) use {
 mod history_board_tests;
 #[cfg(test)]
 mod history_rows_tests;
-#[cfg(test)]
-mod project_rows_tests;
 #[cfg(test)]
 mod session_board_tests;
 #[cfg(test)]

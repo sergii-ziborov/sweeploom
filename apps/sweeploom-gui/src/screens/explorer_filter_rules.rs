@@ -13,7 +13,7 @@ use crate::native_cleanup::Pane;
 const CHILD_CAP: usize = 64;
 
 /// Where a catalog path is in a scan tree.
-pub(crate) enum Resolved<'a> {
+pub(super) enum Resolved<'a> {
     /// The tree has that folder.
     Found(&'a DirectoryNode),
     /// A folder above it is in the tree but was kept as one row, or lost its small rows.
@@ -23,7 +23,7 @@ pub(crate) enum Resolved<'a> {
 }
 
 /// Walk down `report.tree` towards `path`. No guessing: a flattened folder is `Hidden`.
-pub(crate) fn resolve<'a>(report: &'a InventoryReport, path: &Path) -> Resolved<'a> {
+pub(super) fn resolve<'a>(report: &'a InventoryReport, path: &Path) -> Resolved<'a> {
     let mut node = &report.tree;
     if !path.starts_with(&node.path) {
         return Resolved::Missing;
@@ -104,6 +104,15 @@ pub(super) fn tool_owner(label: &str) -> Option<Filter> {
         .map(|row| Filter::Tool(row.pane))
 }
 
+/// Filter, label, path, policy and the folder that may stand in for the path.
+type RuleRow = (
+    Filter,
+    &'static str,
+    PathBuf,
+    Option<Policy>,
+    Option<PathBuf>,
+);
+
 fn push(found: &mut HashMap<Filter, Vec<Match>>, filter: Filter, item: Match) {
     found.entry(filter).or_default().push(item);
 }
@@ -117,13 +126,7 @@ pub(super) fn collect(
     index: &mut FilterIndex,
     open: &mut HashSet<Filter>,
 ) {
-    let mut rules: Vec<(
-        Filter,
-        &'static str,
-        PathBuf,
-        Option<Policy>,
-        Option<PathBuf>,
-    )> = for_host()
+    let mut rules: Vec<RuleRow> = for_host()
         .map(|rule| {
             let filter = match rule.section {
                 Section::Caches => Filter::Packages,

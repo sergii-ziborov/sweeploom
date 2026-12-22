@@ -11,11 +11,6 @@ impl NativeCleanup {
         self.check.is_some()
     }
 
-    /// The selection a running check is for.
-    pub(crate) fn check_target(&self) -> Option<&[PathBuf]> {
-        self.check.as_deref()
-    }
-
     /// The check is over: hand back its selection.
     pub(crate) fn take_check(&mut self) -> Option<Vec<PathBuf>> {
         self.check.take()

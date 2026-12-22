@@ -13,7 +13,7 @@ use crate::live;
 use crate::nav::Nav;
 use crate::prefs::Prefs;
 use crate::scan_history::{SavedScan, ScanHistory};
-use crate::screens::{AiGroup, BrowserUi, ProjectGroup};
+use crate::screens::{AiGroup, BrowserUi};
 
 /// Everything loaded before the first frame.
 pub(super) struct Boot {
@@ -47,17 +47,12 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         session_search: String::new(),
         show_all_apps: false,
         sorts: Default::default(),
-        project_group: ProjectGroup::Parent,
-        collapsed_project_groups: HashSet::new(),
-        project_cards: Vec::new(),
-        project_card_stamp: u64::MAX,
         project_sizes: Default::default(),
         ai_group: AiGroup::Tool,
         collapsed_ai_groups: HashSet::new(),
         expanded_history: HashSet::new(),
         expanded_sessions: HashSet::new(),
         selected_explorer: HashSet::new(),
-        selected_projects: HashSet::new(),
         disk_actions: Default::default(),
         native_cleanup: Default::default(),
         expanded_explorer: HashSet::new(),

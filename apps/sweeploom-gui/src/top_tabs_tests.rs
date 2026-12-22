@@ -68,8 +68,8 @@ fn deep_links_land_on_the_matching_explorer_chip() {
     assert_eq!(app.native_cleanup.filter(), Filter::BuildOutput);
     app.go(Dest::Projects);
     assert_eq!(app.native_cleanup.filter(), Filter::Projects);
-    app.native_cleanup.apply_shot(0);
-    assert_eq!(app.native_cleanup.filter(), Filter::All);
+    app.native_cleanup.set_filter(Filter::Caches);
+    assert_eq!(app.native_cleanup.filter(), Filter::Caches);
 }
 
 #[test]

@@ -93,7 +93,6 @@ fn power_modes_cap_sampling_repaints_and_folder_walks() {
     assert_eq!(PowerMode::Low.sample_interval(), Duration::from_secs(8));
     assert_eq!(PowerMode::Low.repaint_interval(), Duration::from_secs(2));
     assert_eq!(PowerMode::Low.measure_batch(), 1);
-    assert!(PowerMode::Low.measures_on_projects_only());
     assert_eq!(
         PowerMode::Balanced.sample_interval(),
         Duration::from_secs(3)
@@ -103,12 +102,10 @@ fn power_modes_cap_sampling_repaints_and_folder_walks() {
         Duration::from_secs(1)
     );
     assert_eq!(PowerMode::Balanced.measure_batch(), 1);
-    assert!(PowerMode::Balanced.measures_on_projects_only());
     assert_eq!(PowerMode::High.sample_interval(), Duration::from_secs(1));
     assert_eq!(
         PowerMode::High.repaint_interval(),
         Duration::from_millis(200)
     );
     assert_eq!(PowerMode::High.measure_batch(), 8);
-    assert!(!PowerMode::High.measures_on_projects_only());
 }

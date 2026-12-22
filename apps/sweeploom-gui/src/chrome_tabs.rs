@@ -34,12 +34,6 @@ pub(crate) fn overflow_popup_id() -> Id {
     Id::new("top-tab-overflow").with("popup")
 }
 
-/// True when the strip hides some badges, so a screen should repeat them itself.
-pub(crate) fn badges_hidden(ctx: &egui::Context) -> bool {
-    let state = ctx.data(|data| data.get_temp::<FitState>(fit_id()));
-    state.is_some_and(|state| state.mode != Fit::Full)
-}
-
 /// True when the strip has folded tabs into the overflow menu, for the shot tour.
 #[cfg(debug_assertions)]
 pub(crate) fn overflowing(ctx: &egui::Context) -> bool {

@@ -22,7 +22,7 @@ use crate::live;
 use crate::nav::Nav;
 use crate::prefs::Prefs;
 use crate::scan_job::{RebuildMsg, ScanMsg};
-use crate::screens::{AiGroup, BrowserUi, ProjectCard, ProjectGroup};
+use crate::screens::{AiGroup, BrowserUi};
 use crate::theme;
 use crate::tray::{self, TrayIconHandle};
 
@@ -56,17 +56,12 @@ pub struct SweepLoomApp {
     pub(crate) show_all_apps: bool,
     /// Sort of every table with a clickable header.
     pub(crate) sorts: crate::app_inputs::Sorts,
-    pub(crate) project_group: ProjectGroup,
-    pub(crate) collapsed_project_groups: HashSet<String>,
-    pub(crate) project_cards: Vec<ProjectCard>,
-    pub(crate) project_card_stamp: u64,
     pub(crate) project_sizes: crate::project_sizes::ProjectSizes,
     pub(crate) ai_group: AiGroup,
     pub(crate) collapsed_ai_groups: HashSet<String>,
     pub(crate) expanded_history: HashSet<String>,
     pub(crate) expanded_sessions: HashSet<String>,
     pub(crate) selected_explorer: HashSet<PathBuf>,
-    pub(crate) selected_projects: HashSet<PathBuf>,
     pub(crate) native_cleanup: crate::native_cleanup::NativeCleanup,
     pub(crate) disk_actions: crate::disk_actions::DiskActions,
     pub(crate) expanded_explorer: HashSet<String>,

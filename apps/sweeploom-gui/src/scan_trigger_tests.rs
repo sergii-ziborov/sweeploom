@@ -164,10 +164,11 @@ fn a_tool_chip_reads_its_own_tool_once_when_picked_and_never_again_by_itself() {
     use crate::native_cleanup::{Filter, Pane};
     let mut app = restored();
     app.pick_filter(Filter::Tool(Pane::Docker));
-    let first = app
-        .native_cleanup
-        .reading_rx(Pane::Docker)
-        .expect("docker is being read");
+    assert_eq!(
+        app.native_cleanup.reads(Pane::Docker),
+        1,
+        "docker is read once"
+    );
     for other in [
         Pane::Ios,
         Pane::Caches,
@@ -175,17 +176,14 @@ fn a_tool_chip_reads_its_own_tool_once_when_picked_and_never_again_by_itself() {
         Pane::Models,
         Pane::Data,
     ] {
-        assert!(app.native_cleanup.reading_rx(other).is_none(), "{other:?}");
+        assert_eq!(app.native_cleanup.reads(other), 0, "{other:?}");
     }
     app.pick_filter(Filter::All);
     app.pick_filter(Filter::Tool(Pane::Docker));
     draw(&mut app, 3);
-    let again = app
-        .native_cleanup
-        .reading_rx(Pane::Docker)
-        .expect("still the same read");
-    assert!(
-        first.same_channel(&again),
+    assert_eq!(
+        app.native_cleanup.reads(Pane::Docker),
+        1,
         "a second pick starts no second read"
     );
 }
@@ -196,9 +194,9 @@ fn ollama_is_listed_by_its_button_only() {
     let mut app = restored();
     app.pick_filter(Filter::AiModels);
     draw(&mut app, 3);
-    assert!(app.native_cleanup.reading_rx(Pane::Models).is_none());
+    assert_eq!(app.native_cleanup.reads(Pane::Models), 0);
     app.list_models();
-    assert!(app.native_cleanup.reading_rx(Pane::Models).is_some());
+    assert_eq!(app.native_cleanup.reads(Pane::Models), 1);
 }
 
 #[test]

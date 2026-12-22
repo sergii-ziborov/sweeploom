@@ -47,6 +47,7 @@ pub(crate) struct Lines {
 pub(super) type Delta<'a> = &'a dyn Fn(&Path) -> i128;
 
 /// Flatten the inspector tree. Only expanded folders reveal children.
+#[cfg(test)]
 #[must_use]
 pub fn visible_lines(root: &DirectoryNode, sort: Sort, expanded: &HashSet<String>) -> Vec<Line> {
     tree_lines(root, sort, expanded, &|_| 0).rows

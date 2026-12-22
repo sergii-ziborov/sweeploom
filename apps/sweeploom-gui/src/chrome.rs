@@ -33,7 +33,6 @@ mod status_paused;
 mod tabs;
 #[path = "chrome_window.rs"]
 pub(crate) mod window;
-pub(crate) use tabs::badges_hidden;
 #[cfg(debug_assertions)]
 pub(crate) use tabs::{overflow_popup_id, overflowing};
 
