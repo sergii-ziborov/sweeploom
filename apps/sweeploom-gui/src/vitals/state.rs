@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use eframe::egui;
+use sweeploom_core::ProcessKey;
 use sweeploom_process::ProcessSnapshotSet;
 
 use super::{Focus, Range, Tab, Vital, Vitals};
@@ -22,6 +23,8 @@ pub(crate) struct View {
     pub sessions: bool,
     /// Memory › Apps ordering: 0 working set, 1 private, 2 commit, 3 growth.
     pub sort: usize,
+    /// Network › Apps process order; live counter changes do not reshuffle it.
+    pub net_apps_order: Vec<ProcessKey>,
     /// Selected table row.
     pub selected: Option<usize>,
     /// Rows of the table drawn last frame.
@@ -191,4 +194,5 @@ pub(super) fn tab_changed(view: &mut View, _tab: Tab) {
     view.selected = None;
     view.scroll = None;
     view.enter = false;
+    view.net_apps_order.clear();
 }

@@ -52,36 +52,50 @@ fn gather(app: &SweepLoomApp) -> (HashMap<ProcessKey, PerApp>, BTreeMap<String, 
     (per, states)
 }
 
-fn rows(per: HashMap<ProcessKey, PerApp>, bytes: bool) -> Vec<AppRow> {
-    let mut list: Vec<_> = per.into_iter().collect();
-    list.sort_by_key(|(_, p)| std::cmp::Reverse(if bytes { p.rx + p.tx } else { p.open as u64 }));
-    list.iter()
-        .map(|(key, p)| AppRow {
-            subject: Some(Subject::Process(*key)),
-            title: p.name.clone(),
-            cells: vec![
-                p.open.to_string(),
-                p.remotes.len().to_string(),
-                if bytes {
-                    format!("{} down · {} up", format_bytes(p.rx), format_bytes(p.tx))
-                } else {
-                    "—".into()
-                },
-                if bytes {
-                    kit::rate(p.rate.0)
-                } else {
-                    "—".into()
-                },
-            ],
-            tone: Tone::Neutral,
-            spark: Vec::new(),
-            hover: p
-                .remotes
-                .iter()
-                .take(6)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join("\n"),
+fn rows(per: HashMap<ProcessKey, PerApp>, bytes: bool, order: &mut Vec<ProcessKey>) -> Vec<AppRow> {
+    let rank = |p: &PerApp| {
+        if bytes { p.rx + p.tx } else { p.open as u64 }
+    };
+    order.retain(|key| per.contains_key(key));
+    let known: HashSet<_> = order.iter().copied().collect();
+    let mut new: Vec<_> = per
+        .keys()
+        .filter(|key| !known.contains(*key))
+        .copied()
+        .collect();
+    new.sort_by(|a, b| rank(&per[b]).cmp(&rank(&per[a])).then_with(|| a.cmp(b)));
+    order.extend(new);
+    order
+        .iter()
+        .map(|key| {
+            let p = &per[key];
+            AppRow {
+                subject: Some(Subject::Process(*key)),
+                title: p.name.clone(),
+                cells: vec![
+                    p.open.to_string(),
+                    p.remotes.len().to_string(),
+                    if bytes {
+                        format!("{} down · {} up", format_bytes(p.rx), format_bytes(p.tx))
+                    } else {
+                        "—".into()
+                    },
+                    if bytes {
+                        kit::rate(p.rate.0)
+                    } else {
+                        "—".into()
+                    },
+                ],
+                tone: Tone::Neutral,
+                spark: Vec::new(),
+                hover: p
+                    .remotes
+                    .iter()
+                    .take(6)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            }
         })
         .collect()
 }
@@ -98,9 +112,9 @@ pub(super) fn apps(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let (per, states) = gather(app);
     let summary: Vec<String> = states.iter().map(|(s, n)| format!("{n} {s}")).collect();
     let how = if bytes {
-        "By bytes since the window opened"
+        "Initial order: bytes · live rows stay in place"
     } else {
-        "By open connections (bytes need the capture helper)"
+        "Initial order: open connections · live rows stay in place (bytes need the capture helper)"
     };
     let states = if summary.is_empty() {
         "none".to_owned()
@@ -111,10 +125,14 @@ pub(super) fn apps(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         widgets::caption(ui, format!("{how} · connections by state: {states}"));
     });
     ui.add_space(GAP);
-    let rows = rows(per, bytes);
+    let rows = rows(per, bytes, &mut app.vitals.view.net_apps_order);
     if rows.is_empty() {
         kit::empty(ui, "No open connections right now.");
         return;
     }
     app_table(app, ui, "vitals-net-apps", COLS, &rows, InspectTab::Network);
 }
+
+#[cfg(test)]
+#[path = "network_apps_tests.rs"]
+mod tests;
