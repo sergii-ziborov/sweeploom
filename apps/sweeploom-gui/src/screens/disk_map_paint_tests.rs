@@ -1,0 +1,55 @@
+use eframe::egui;
+
+use super::super::disk_map_layout::{Opts, layout, radii};
+use super::{Frame, Picked, pick, polar};
+
+fn frame() -> Frame {
+    Frame {
+        centre: egui::pos2(300.0, 300.0),
+        radius: 200.0,
+        rings: 3,
+    }
+}
+
+#[test]
+fn the_pointer_finds_the_hole_a_ring_arc_and_empty_space() {
+    let report = sweeploom_disks::fake_tree::report('C').unwrap();
+    let laid = layout(&report.tree, &Opts::for_radius(200.0, None));
+    let frame = frame();
+    assert_eq!(pick(&laid, frame, frame.centre), Some(Picked::Centre));
+    assert_eq!(pick(&laid, frame, egui::pos2(900.0, 900.0)), None);
+    let first = laid.arcs.iter().find(|arc| arc.ring == 0).unwrap();
+    let (inner, outer) = radii(frame.radius, frame.rings)[0];
+    let at = polar(
+        frame.centre,
+        (inner + outer) / 2.0,
+        (first.start + first.end) / 2.0,
+    );
+    let Some(Picked::Arc(index)) = pick(&laid, frame, at) else {
+        panic!("a point inside the first arc is on an arc");
+    };
+    assert_eq!(laid.arcs[index].label, first.label);
+}
+
+#[test]
+fn the_whole_map_paints_without_a_panic_at_both_sizes() {
+    let report = sweeploom_disks::fake_tree::report('D').unwrap();
+    for radius in [120.0_f32, 300.0] {
+        let opts = Opts::for_radius(radius, Some((1_000_000_000_000, 100_000_000_000)));
+        let laid = layout(&report.tree, &opts);
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, crate::prefs::ThemeMode::Dark, 1.0);
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let frame = Frame {
+                    centre: egui::pos2(320.0, 320.0),
+                    radius,
+                    rings: opts.rings,
+                };
+                super::draw(ui, frame, &laid, Some(Picked::Arc(0)));
+                super::draw(ui, frame, &laid, Some(Picked::Centre));
+            });
+        });
+        assert!(!laid.arcs.is_empty());
+    }
+}

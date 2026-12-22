@@ -10,7 +10,7 @@ mod browser_tabs;
 mod browser_tree_detail;
 mod browser_trees;
 mod disk_map;
-mod disk_map_geom;
+mod disk_map_layout;
 mod disk_map_paint;
 mod explorer_rows;
 mod history;
