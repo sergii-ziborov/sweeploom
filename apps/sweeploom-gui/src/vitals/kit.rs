@@ -172,15 +172,7 @@ pub(super) fn per_s(value: Option<f64>) -> String {
 
 /// 1234567 as "1,234,567".
 pub(super) fn group_digits(value: u64) -> String {
-    let text = value.to_string();
-    let mut out = String::new();
-    for (i, ch) in text.chars().enumerate() {
-        if i > 0 && (text.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    out
+    crate::format::thousands(value)
 }
 
 /// A percent, or "—".

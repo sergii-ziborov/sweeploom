@@ -19,14 +19,11 @@ pub(super) fn header(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 .margin(egui::Margin::symmetric(8, 5))
                 .clip_text(true),
         );
-        let walking = app.scan_rx.is_some();
-        let scan = if walking { "Scanning…" } else { "Scan" };
-        let clicked = if walking {
-            crate::widgets::button(ui, scan, false).clicked()
-        } else {
-            crate::widgets::primary_button(ui, scan).clicked()
-        };
-        if clicked {
+        if app.scan_rx.is_some() {
+            if crate::widgets::danger_button(ui, "Stop", true).clicked() {
+                app.stop_scan();
+            }
+        } else if crate::widgets::primary_button(ui, "Scan").clicked() {
             app.run_scan();
         }
         crate::folder_access_ui::explorer_picker(app, ui);

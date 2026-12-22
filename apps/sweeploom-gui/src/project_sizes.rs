@@ -71,6 +71,12 @@ impl ProjectSizes {
         sizes
     }
 
+    /// No measurement is running and none is queued.
+    #[cfg(test)]
+    pub(crate) fn is_idle(&self) -> bool {
+        self.worker.is_none()
+    }
+
     pub(crate) fn is_cached(&self, path: &Path) -> bool {
         self.values.contains_key(path) && !self.fresh.contains(path)
     }

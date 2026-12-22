@@ -84,7 +84,7 @@ fn native(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let processes = crate::rewind::live_processes(app);
     summary(app, ui);
     let refresh = toolbar::draw(app, ui, processes.as_deref());
-    if refresh || app.native_cleanup.active().needs_scan() {
+    if refresh {
         app.refresh_native();
     }
     notes(app, ui);

@@ -216,9 +216,7 @@ mod record;
 #[path = "scan_history_view.rs"]
 mod view;
 pub(crate) use record::{ExplorerFold, prepare_explorer};
-pub(crate) use view::{
-    candidate_value, now_ms, signed_bytes, timestamp, trend, trend_at, trend_caption,
-};
+pub(crate) use view::{candidate_value, now_ms, signed_bytes, timestamp, trend, trend_at};
 
 #[cfg(test)]
 #[path = "scan_history_facts_tests.rs"]

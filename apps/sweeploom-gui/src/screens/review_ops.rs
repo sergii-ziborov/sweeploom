@@ -8,20 +8,18 @@ impl SweepLoomApp {
     /// Discovery walks generated trees and must not run on the UI thread. Rows
     /// and project sizes already shown stay until fresh values replace them.
     pub fn rebuild_review(&mut self) {
-        self.review_started = true;
-        if self.scanning {
+        if self.scanning || self.rebuild_rx.is_some() {
             return;
         }
-        self.project_sizes.invalidate();
         // The review marks what is in use from live processes (D4).
         let processes = crate::rewind::live_processes(self).unwrap_or_default();
         let (root, inventory) = self.inventory.as_ref().map_or((None, Vec::new()), |item| {
             (Some(item.root.clone()), item.projects.clone())
         });
         let current = self.current_project.as_ref().map(|item| item.0.clone());
-        self.scanning = true;
-        self.action_message = Some("Rebuilding review in the background…".to_owned());
+        self.action_message = Some("Checking projects…".to_owned());
         self.rebuild_rx = Some(crate::scan_job::spawn_review(
+            true,
             root,
             inventory,
             current,

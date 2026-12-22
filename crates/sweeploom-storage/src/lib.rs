@@ -28,7 +28,7 @@ pub use inventory::{
     LockFact, ProjectFacts, ProjectScan, ScanTick, WalkedSubtree, developer_roots,
     discover_projects, discover_projects_from, discover_projects_with, is_discoverable_below,
     is_lockfile_name, is_virtual_fs, is_volume_root, is_walkable_mount, review_scan_roots,
-    scan_inventory, scan_inventory_with,
+    scan_inventory, scan_inventory_cancellable, scan_inventory_with,
 };
 pub use staging::{GeneratedBuild, scan_staging_builds};
 

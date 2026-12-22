@@ -8,7 +8,8 @@ use sweeploom_exec::{TrashTarget, prepare_trash};
 
 #[path = "disk_actions_fs.rs"]
 mod fs;
-use fs::{remove_nodes, reveal, trash};
+pub(crate) use fs::remove_nodes;
+use fs::{reveal, trash};
 #[path = "disk_dialog.rs"]
 mod dialog;
 #[path = "disk_pending.rs"]
@@ -49,25 +50,41 @@ pub(crate) fn menu(
     action: &mut Option<PathAction>,
     trash: bool,
 ) {
-    response.context_menu(|ui| {
-        if ui.button(crate::platform::reveal_label()).clicked() {
-            *action = Some(PathAction::Finder(path.into()));
-            ui.close();
-        }
-        if ui.button("Clean generated files…").clicked() {
-            *action = Some(PathAction::Clean(path.into()));
-            ui.close();
-        }
-        if trash && ui.button(crate::platform::move_to_trash_label()).clicked() {
-            *action = Some(PathAction::Trash(path.into()));
-            ui.close();
-        }
-    });
+    response.context_menu(|ui| menu_items(ui, path, action, trash));
+}
+
+/// The items of [`menu`], for a caller that adds its own to the same menu.
+pub(crate) fn menu_items(
+    ui: &mut egui::Ui,
+    path: &Path,
+    action: &mut Option<PathAction>,
+    trash: bool,
+) {
+    if ui.button(crate::platform::reveal_label()).clicked() {
+        *action = Some(PathAction::Finder(path.into()));
+        ui.close();
+    }
+    if ui.button("Clean generated files…").clicked() {
+        *action = Some(PathAction::Clean(path.into()));
+        ui.close();
+    }
+    if trash && ui.button(crate::platform::move_to_trash_label()).clicked() {
+        *action = Some(PathAction::Trash(path.into()));
+        ui.close();
+    }
 }
 
 impl DiskActions {
     pub(crate) fn busy(&self) -> bool {
         self.trash_rx.is_some()
+    }
+
+    /// Test hook: a Recycle Bin move that already finished with these results.
+    #[cfg(test)]
+    pub(crate) fn finish_trash_for_tests(&mut self, removed: Vec<PathBuf>, errors: Vec<String>) {
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        tx.send((removed, errors)).unwrap();
+        self.trash_rx = Some(rx);
     }
 
     /// A confirmation dialog is open.
@@ -204,6 +221,8 @@ impl SweepLoomApp {
             };
             match pending {
                 Pending::Clean(items) => {
+                    self.native_cleanup.cleaned =
+                        items.iter().map(|item| item.path.clone()).collect();
                     self.action_message = Some("Revalidating generated cleanup…".into());
                     self.apply_rx = Some(crate::scan_job::spawn_apply(items, processes));
                 }
@@ -232,7 +251,6 @@ impl SweepLoomApp {
             return;
         };
         self.disk_actions.trash_rx = None;
-        self.project_sizes.invalidate();
         self.review.retain(|row| {
             !removed
                 .iter()
@@ -247,7 +265,7 @@ impl SweepLoomApp {
         if let Some(report) = &mut self.inventory {
             remove_nodes(&mut report.tree, &removed);
         }
-        // Keep AI rows on screen: drop only what moved, then re-measure in the background.
+        // Keep AI rows on screen: drop only what moved. Nothing is measured again until asked.
         for offer in self.ai_offers.iter_mut().flatten() {
             offer.entries.retain(|entry| {
                 !removed
@@ -255,7 +273,6 @@ impl SweepLoomApp {
                     .any(|path| entry.candidate.path.starts_with(path))
             });
         }
-        self.run_ai_listing();
         self.action_message = Some(format!(
             "Moved {} item(s) to the {}. {}",
             removed.len(),

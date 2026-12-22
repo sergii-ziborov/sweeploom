@@ -177,9 +177,10 @@ pub(crate) struct NativeCleanup {
     focus: Focus,
     pane: Pane,
     panes: BTreeMap<Pane, state::PaneState>,
-    file_busy: bool,
     pending: Option<(Pane, Vec<Item>)>,
     applying: Option<(Pane, Receiver<String>)>,
+    /// Paths of the generated cleanup the user confirmed, until its result is folded in.
+    pub(crate) cleaned: Vec<PathBuf>,
 }
 impl Default for NativeCleanup {
     fn default() -> Self {
@@ -190,9 +191,9 @@ impl Default for NativeCleanup {
                 .into_iter()
                 .map(|pane| (pane, state::PaneState::default()))
                 .collect(),
-            file_busy: false,
             pending: None,
             applying: None,
+            cleaned: Vec::new(),
         }
     }
 }
@@ -251,6 +252,12 @@ impl NativeCleanup {
         self.pane = Pane::ALL[pane.saturating_sub(1) % Pane::ALL.len()];
     }
 
+    /// Test hook: no source is being read.
+    #[cfg(test)]
+    pub(crate) fn idle(&self) -> bool {
+        self.panes.values().all(|state| state.rx.is_none()) && self.applying.is_none()
+    }
+
     /// Test hook: every source has finished listing, so drawing starts no worker.
     #[cfg(test)]
     pub(crate) fn settle(&mut self) {
@@ -260,11 +267,6 @@ impl NativeCleanup {
                 ..Listing::default()
             });
         }
-    }
-
-    /// Folder grants changed: file-backed sources list again when shown.
-    pub(crate) fn access_changed(&mut self) {
-        self.invalidate_files();
     }
 }
 

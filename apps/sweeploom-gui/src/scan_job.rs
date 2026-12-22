@@ -3,9 +3,13 @@
 
 #[path = "scan_merge.rs"]
 mod merge;
+#[path = "scan_run.rs"]
+mod run;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use crossbeam_channel::{Receiver, unbounded};
@@ -13,9 +17,8 @@ use sweeploom_core::{Candidate, ExecutionContext, ProcessSnapshot, Receipt};
 use sweeploom_dev::ReviewRow;
 use sweeploom_exec::{apply_plan_with, build_plan_with};
 use sweeploom_platform::UserLocations;
-use sweeploom_storage::{InventoryLimits, InventoryReport, ScanTick, scan_inventory_with};
+use sweeploom_storage::{InventoryLimits, InventoryReport, ScanTick, scan_inventory_cancellable};
 
-use crate::app::SweepLoomApp;
 use crate::review_extra;
 
 /// Result of a Review-only rebuild. Inventory is left untouched.
@@ -46,19 +49,27 @@ pub enum ScanMsg {
     Facts(Box<sweeploom_storage::ProjectScan>),
 }
 
-/// Start a home/folder walk. The UI polls [`Receiver::try_recv`].
+/// The scan message that ends a walk the user stopped.
+pub(crate) const STOPPED: &str = "Scan stopped";
+
+/// Start a home/folder walk. The UI polls [`Receiver::try_recv`]. Raising `stop` ends the walk
+/// early: nothing but the final `Finished(Err(STOPPED))` is sent then.
 #[must_use]
-pub fn spawn(root: PathBuf) -> Receiver<ScanMsg> {
+pub fn spawn(root: PathBuf, stop: Arc<AtomicBool>) -> Receiver<ScanMsg> {
     let (tx, rx) = unbounded();
     thread::spawn(move || {
         let tick_tx = tx.clone();
         let outcome = catch_unwind(AssertUnwindSafe(|| {
-            let mut report = scan_inventory_with(&root, InventoryLimits::gui(), |mut tick| {
-                // Drop the preview tree on this thread. The UI only needs counters.
-                tick.root = None;
-                let _ = tick_tx.send(ScanMsg::Progress(tick));
-            })
-            .map_err(|error| error.to_string())?;
+            let mut report =
+                scan_inventory_cancellable(&root, InventoryLimits::gui(), &stop, |mut tick| {
+                    // Drop the preview tree on this thread. The UI only needs counters.
+                    tick.root = None;
+                    let _ = tick_tx.send(ScanMsg::Progress(tick));
+                })
+                .map_err(|error| error.to_string())?;
+            if stop.load(Ordering::Relaxed) {
+                return Err(STOPPED.to_owned());
+            }
             // The facts go to the registry on their own message, not into the archived scan.
             let facts = report.take_project_scan();
             let fold =
@@ -90,10 +101,12 @@ pub fn spawn_ai(locations: UserLocations) -> Receiver<Result<Vec<sweeploom_ai::A
     rx
 }
 
-/// Discover projects and size generated trees without blocking the window.
-/// Rows stream per project; temp / Downloads / AI stores are sized alongside.
+/// Size generated trees without blocking the window. With `discover`, projects are found first
+/// and temp / Downloads / AI stores are sized alongside; without it only `inventory_projects`
+/// are checked, nothing is discovered.
 #[must_use]
 pub fn spawn_review(
+    discover: bool,
     inventory_root: Option<PathBuf>,
     inventory_projects: Vec<PathBuf>,
     current_project: Option<PathBuf>,
@@ -103,15 +116,22 @@ pub fn spawn_review(
     let (tx, rx) = unbounded();
     thread::spawn(move || {
         let outcome = catch_unwind(AssertUnwindSafe(|| {
-            let projects = review_extra::project_roots(
-                inventory_root.as_deref(),
-                &locations,
-                &inventory_projects,
-                current_project.as_deref(),
-            );
+            let projects = if discover {
+                review_extra::project_roots(
+                    inventory_root.as_deref(),
+                    &locations,
+                    &inventory_projects,
+                    current_project.as_deref(),
+                )
+            } else {
+                inventory_projects.clone()
+            };
             let _ = tx.send(RebuildMsg::Projects(projects.clone()));
             let (mut rows, extra) = thread::scope(|scope| {
                 let extra = scope.spawn(|| {
+                    if !discover {
+                        return Vec::new();
+                    }
                     let rows = review_extra::extra_rows(&locations);
                     let _ = tx.send(RebuildMsg::Rows(rows.clone()));
                     rows
@@ -181,110 +201,6 @@ pub fn spawn_apply(
         let _ = tx.send(outcome);
     });
     rx
-}
-
-impl SweepLoomApp {
-    /// Walk `scan_root`. Rescanning the shown root keeps its tree, expansion and
-    /// selection on screen until the new tree replaces them.
-    pub(crate) fn run_scan(&mut self) {
-        if self.scan_rx.is_some() {
-            return;
-        }
-        let root = PathBuf::from(self.scan_root.trim());
-        if crate::edition::STORE
-            && (root.as_os_str().is_empty() || !crate::folder_access::allowed(&root))
-        {
-            self.inventory_error = Some(format!(
-                "SweepLoom can only scan folders you granted. Choose one with “Choose folder…” or in Settings → Folder access. ({})",
-                crate::format::short_path(&root)
-            ));
-            return;
-        }
-        let same_root = self.inventory.as_ref().is_some_and(|report| {
-            report.root == root || sweeploom_storage::canonical_path(&root) == report.root
-        });
-        if !same_root {
-            self.inventory = None;
-            self.inventory_at = None;
-            self.inventory_cached = false;
-            self.selected_explorer.clear();
-            self.expanded_explorer.clear();
-        }
-        self.scanning = true;
-        self.scan_entries = 0;
-        self.scan_bytes = 0;
-        self.scan_hint.clear();
-        self.inventory_error = None;
-        self.action_message = Some(format!("Scanning {}…", crate::format::short_path(&root)));
-        self.scan_rx = Some(spawn(root));
-    }
-
-    /// Re-size AI stores. Earlier offers stay visible until the new listing lands.
-    pub(crate) fn run_ai_listing(&mut self) {
-        if self.ai_listing {
-            return;
-        }
-        self.ai_listing = true;
-        self.action_message = Some("Sizing AI stores…".to_owned());
-        self.ai_rx = Some(spawn_ai(self.locations.clone()));
-    }
-
-    /// `fast` keeps this frame short so a click can land while a scan is in flight.
-    pub(crate) fn poll_disk(&mut self, fast: bool) -> bool {
-        let (rows, samples) = if fast {
-            (48, 200)
-        } else {
-            (usize::MAX, usize::MAX)
-        };
-        take_scan(self);
-        merge::take_ai(self);
-        let rows_left = merge::take_rebuild(self, rows);
-        merge::take_apply_job(self);
-        let history_left = self.scan_history.drain_explorer(samples);
-        rows_left || history_left
-    }
-}
-
-fn take_scan(app: &mut SweepLoomApp) {
-    let Some(rx) = app.scan_rx.clone() else {
-        return;
-    };
-    let mut latest_tick = None;
-    while let Ok(message) = rx.try_recv() {
-        match message {
-            ScanMsg::Progress(tick) => latest_tick = Some(tick),
-            ScanMsg::Tree(report) => {
-                latest_tick = None;
-                merge::apply_tree(app, report);
-            }
-            ScanMsg::History(fold) => app.scan_history.queue_explorer(fold),
-            ScanMsg::Facts(facts) => app.scan_history.queue_projects(*facts),
-            ScanMsg::Finished(outcome) => {
-                latest_tick = None;
-                apply_finished(app, outcome);
-                break;
-            }
-        }
-    }
-    if let Some(tick) = latest_tick {
-        merge::apply_tick(app, tick);
-    }
-}
-
-fn apply_finished(app: &mut SweepLoomApp, outcome: Result<(), String>) {
-    app.scan_rx = None;
-    app.scanning = app.rebuild_rx.is_some();
-    match outcome {
-        Ok(()) => {
-            app.inventory_error = None;
-            // Review only reruns when the walk found projects discovery did not know.
-            if app.review_after_scan && app.rebuild_rx.is_none() {
-                app.review_after_scan = false;
-                app.rebuild_review();
-            }
-        }
-        Err(error) => app.inventory_error = Some(error),
-    }
 }
 
 #[cfg(test)]

@@ -80,6 +80,11 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
     if pill_clicked {
         crate::rewind::resume(app);
     }
+    match status::take_scan_act(ctx) {
+        Some(status::ScanAct::Open) => app.go(crate::nav::Dest::Explorer),
+        Some(status::ScanAct::Stop) => app.stop_scan(),
+        None => {}
+    }
     egui::SidePanel::left("nav")
         .resizable(false)
         .exact_width(212.0)

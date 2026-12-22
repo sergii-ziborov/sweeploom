@@ -205,7 +205,7 @@ pub(super) fn draw_caveats(ui: &mut egui::Ui, ready: &Ready, capped: Option<(usi
             ui,
             format!(
                 "Showing the first {} open files; more are open.",
-                group_digits(ready.items.len())
+                crate::format::thousands(ready.items.len() as u64)
             ),
         );
     }
@@ -224,17 +224,4 @@ pub(super) fn draw_caveats(ui: &mut egui::Ui, ready: &Ready, capped: Option<(usi
             }
         });
     }
-}
-
-/// 2000 -> "2,000".
-pub(super) fn group_digits(value: usize) -> String {
-    let digits = value.to_string();
-    let mut out = String::new();
-    for (index, ch) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    out
 }

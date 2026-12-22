@@ -118,6 +118,10 @@ pub(crate) fn pick_tab(app: &mut SweepLoomApp, tab: CleanupTab) {
         CleanupTab::Source(pane) => {
             app.native_cleanup.focus = Focus::Source;
             app.native_cleanup.pane = pane;
+            // The one read a source gets on its own: when it is first picked.
+            if app.native_cleanup.panes[&pane].needs_scan() {
+                app.refresh_native_pane(pane);
+            }
         }
         CleanupTab::Explorer => app.native_cleanup.show_explorer(),
     }

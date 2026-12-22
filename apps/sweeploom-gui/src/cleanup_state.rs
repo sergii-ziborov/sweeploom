@@ -9,7 +9,6 @@ pub(super) struct PaneState {
     pub rx: Option<Receiver<ListingMsg>>,
     pub filter: String,
     pub sort: Sort,
-    stale: bool,
     /// Ids sized by the current pass. Sizes carried over from the previous pass
     /// stay on screen but never reach scan history.
     fresh: std::collections::HashSet<String>,
@@ -22,7 +21,6 @@ impl Default for PaneState {
             rx: None,
             filter: String::new(),
             sort: Sort::size_desc(),
-            stale: false,
             fresh: std::collections::HashSet::new(),
         }
     }
@@ -30,12 +28,11 @@ impl Default for PaneState {
 
 impl PaneState {
     pub fn needs_scan(&self) -> bool {
-        self.rx.is_none() && (self.listing.is_none() || self.stale)
+        self.rx.is_none() && self.listing.is_none()
     }
 
     pub fn start(&mut self, rx: Receiver<ListingMsg>) {
         self.rx = Some(rx);
-        self.stale = false;
         self.fresh.clear();
     }
 
@@ -168,20 +165,6 @@ impl NativeCleanup {
                 history.record_batch(Source::Native, state.measurements(), now_ms());
             }
         }
-    }
-
-    pub(super) fn invalidate_files(&mut self) {
-        for (pane, state) in &mut self.panes {
-            if !matches!(pane, Pane::Docker | Pane::Ios)
-                && (state.listing.is_some() || state.rx.is_some())
-            {
-                state.stale = true;
-            }
-        }
-    }
-
-    pub(super) fn invalidate(&mut self, pane: Pane) {
-        self.panes.get_mut(&pane).expect("all panes exist").stale = true;
     }
 }
 

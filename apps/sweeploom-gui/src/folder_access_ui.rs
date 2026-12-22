@@ -40,7 +40,7 @@ impl SweepLoomApp {
         ));
     }
 
-    /// After grants change: relist sources, rediscover projects, re-size AI stores.
+    /// After grants change: drop the stale AI listing. Nothing is walked until the user asks.
     pub(crate) fn poll_folder_access(&mut self) {
         #[cfg(debug_assertions)]
         if edition::STORE
@@ -51,7 +51,6 @@ impl SweepLoomApp {
         if !edition::STORE || self.scanning || !self.folder_access.take_changed() {
             return;
         }
-        self.native_cleanup.access_changed();
         if !self.ai_listing {
             self.ai_offers = None;
         }
@@ -62,7 +61,6 @@ impl SweepLoomApp {
                 .first()
                 .map_or_else(String::new, |path| path.display().to_string());
         }
-        self.rebuild_review();
     }
 }
 

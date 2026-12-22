@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 use super::facts::WalkedSubtree;
-use super::node::{DirectoryNode, InventoryLimits};
+use super::node::DirectoryNode;
 use super::scan_facts::{Cover, DirNotes, subtrees};
 use super::scan_fold::{Fold, accumulate, insert_child};
 use super::scan_meta::file_meta;

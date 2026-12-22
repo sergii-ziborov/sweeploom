@@ -1,5 +1,6 @@
 //! Which Explorer samples are comparable, and what the Change cell says about them.
 
+use super::view::trend_caption;
 use super::*;
 
 fn node(path: &str, bytes: u64, incomplete: bool, children: Vec<DirectoryNode>) -> DirectoryNode {

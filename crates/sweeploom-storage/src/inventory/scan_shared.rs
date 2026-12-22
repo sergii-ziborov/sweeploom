@@ -14,7 +14,6 @@ pub(super) struct Shared {
     pub limits: InventoryLimits,
     entries: AtomicU64,
     capped: AtomicBool,
-    stopped: AtomicBool,
     hint: Mutex<String>,
     unread: Mutex<Vec<PathBuf>>,
 }
@@ -25,7 +24,6 @@ impl Shared {
             limits,
             entries: AtomicU64::new(0),
             capped: AtomicBool::new(false),
-            stopped: AtomicBool::new(false),
             hint: Mutex::new(String::new()),
             unread: Mutex::new(Vec::new()),
         }
@@ -66,15 +64,9 @@ impl Shared {
             .unwrap_or_default()
     }
 
-    /// Ask every worker to stop: like the entry cap, but the caller discards the result.
+    /// Ask every worker to stop. It acts like the entry cap; the caller knows it stopped the walk.
     pub fn stop(&self) {
-        self.stopped.store(true, Ordering::Relaxed);
         self.capped.store(true, Ordering::Relaxed);
-    }
-
-    /// True once [`Shared::stop`] ran.
-    pub fn stopped(&self) -> bool {
-        self.stopped.load(Ordering::Relaxed)
     }
 
     /// Remember a folder that could not be listed. Only outermost paths, at most [`MAX_UNREAD`].

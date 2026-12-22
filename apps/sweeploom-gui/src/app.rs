@@ -108,8 +108,6 @@ pub struct SweepLoomApp {
     /// One cadence table for both metric recorders.
     pub(crate) gate: crate::metrics_gate::Gate,
     pub(crate) scanning: bool,
-    /// True after the first review walk. Launch stays idle until Cleanup.
-    pub(crate) review_started: bool,
     pub(crate) scan_entries: u64,
     pub(crate) scan_bytes: u64,
     pub(crate) scan_hint: String,
@@ -124,7 +122,8 @@ pub struct SweepLoomApp {
     start_hidden: bool,
     pub(crate) scan_rx: Option<Receiver<ScanMsg>>,
     pub(crate) rebuild_rx: Option<Receiver<RebuildMsg>>,
-    pub(crate) review_after_scan: bool,
+    /// Set while a walk runs: raising it stops the walk.
+    pub(crate) scan_stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub(crate) apply_rx: Option<Receiver<(String, Receipt)>>,
     pub(crate) ai_rx: Option<Receiver<Result<Vec<AiOffer>, String>>>,
     pub(crate) advisory: crate::screens::AdvisoryState,
@@ -251,16 +250,10 @@ impl eframe::App for SweepLoomApp {
             self.native_cleanup.show_projects();
             self.nav = Nav::Cleanup;
         }
-        if self.nav == Nav::Cleanup && !self.review_started {
-            self.rebuild_review();
-        }
-        if self.native_cleanup.shows_projects() && self.nav == Nav::Cleanup {
-            crate::screens::refresh_cards(self);
-        }
+        // Nothing walks the disk on its own: the cached sizes are only drained and flushed.
         let batch = self.prefs.power.measure_batch();
-        let paths = self.measure_paths();
         self.project_sizes
-            .poll(&paths, batch, ctx, &mut self.scan_history);
+            .poll(&[], batch, ctx, &mut self.scan_history);
         chrome::draw(ctx, self);
         self.disk_dialog(ctx);
         self.native_dialog(ctx);

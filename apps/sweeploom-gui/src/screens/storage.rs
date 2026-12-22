@@ -52,11 +52,8 @@ fn folder_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         };
         explorer_rows::visible_lines(&report.tree, sort, &expanded)
     };
-    let row_count = lines.len();
-    let height = table_scroll_height(ui);
-    let mut toggle = None;
-    let mut picked = None;
-    let mut action = None;
+    let (row_count, height) = (lines.len(), table_scroll_height(ui));
+    let (mut toggle, mut picked, mut action) = (None, None, None);
     let mut selection = app.selected_explorer.clone();
     crate::widgets::table(ui, "explorer-grid")
         .striped(true)
@@ -116,15 +113,16 @@ fn folder_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 if clicked {
                     selected = !selected;
                 }
-                if double && !line.is_file {
-                    picked = Some(line.path.display().to_string());
+                if double && line.has_children {
+                    toggle = Some(explorer_rows::path_key(&line.path));
                 }
                 if selected {
                     selection.insert(line.path.clone());
                 } else {
                     selection.remove(&line.path);
                 }
-                crate::disk_actions::menu(&row.response(), &line.path, &mut action, true);
+                row.response()
+                    .context_menu(|ui| row_menu(ui, line, &mut action, &mut picked));
             });
         });
     app.sorts.explorer = sort;
@@ -140,6 +138,20 @@ fn folder_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     if let Some(path) = picked {
         app.scan_root = path;
         app.run_scan();
+    }
+}
+
+/// The row's context menu: the shared file actions, plus a scan of just this folder.
+fn row_menu(
+    ui: &mut egui::Ui,
+    line: &Line,
+    action: &mut Option<crate::disk_actions::PathAction>,
+    picked: &mut Option<String>,
+) {
+    crate::disk_actions::menu_items(ui, &line.path, action, true);
+    if !line.is_file && ui.button("Scan this folder").clicked() {
+        *picked = Some(line.path.display().to_string());
+        ui.close();
     }
 }
 
