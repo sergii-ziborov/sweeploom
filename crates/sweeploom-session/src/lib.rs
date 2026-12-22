@@ -6,6 +6,7 @@
 #![cfg_attr(not(test), warn(missing_docs))]
 
 mod attribution;
+mod cycles;
 mod detectors;
 mod forgotten;
 mod group;

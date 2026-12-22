@@ -1,5 +1,43 @@
 use crate::{AttributionRoots, group_sessions, sessions_from_snapshot, tests::proc};
 use std::time::{Duration, SystemTime};
+
+#[test]
+fn parent_cycle_does_not_block_session_grouping() {
+    let processes = vec![
+        proc(10, Some(20), "claude", None, &["claude"], 200_000_000, 0.0),
+        proc(
+            20,
+            Some(30),
+            "Cursor.exe",
+            None,
+            &["Cursor"],
+            100_000_000,
+            0.0,
+        ),
+        proc(
+            30,
+            Some(20),
+            "powershell.exe",
+            None,
+            &["powershell"],
+            50_000_000,
+            0.0,
+        ),
+    ];
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let _ = tx.send(group_sessions(&processes));
+    });
+    let sessions = rx
+        .recv_timeout(Duration::from_millis(500))
+        .expect("grouping must stop when ancestry contains a cycle");
+    let owned: std::collections::HashSet<_> = sessions
+        .iter()
+        .flat_map(|session| session.processes.iter().copied())
+        .collect();
+    assert_eq!(owned.len(), 3);
+}
+
 use sweeploom_core::{Recommendation, SessionActivity, SessionKind};
 use sweeploom_process::ProcessSnapshotSet;
 

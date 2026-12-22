@@ -21,6 +21,7 @@ pub fn group_sessions(processes: &[ProcessSnapshot]) -> Vec<LiveSession> {
         .collect();
     let children = child_index(processes);
     let kinds = kind_index(processes);
+    let parent_cycles = crate::cycles::parent_cycle_members(processes, &by_key);
     let mut assigned: HashSet<ProcessKey> = HashSet::new();
     let mut sessions = Vec::new();
 
@@ -49,7 +50,12 @@ pub fn group_sessions(processes: &[ProcessSnapshot]) -> Vec<LiveSession> {
     for process in processes {
         if assigned.contains(&process.key)
             || process.safety_class == ProcessSafetyClass::SystemCritical
-            || leftover_waits_for_parent(process, &assigned, &by_key)
+            || leftover_waits_for_parent(
+                process,
+                &assigned,
+                &by_key,
+                parent_cycles.contains(&process.key),
+            )
         {
             continue;
         }
@@ -89,7 +95,11 @@ fn is_owning_root(
         return false;
     };
     let mut parent = process.parent;
+    let mut seen = HashSet::from([process.key]);
     while let Some(key) = parent {
+        if !seen.insert(key) {
+            break;
+        }
         let Some(item) = by_key.get(&key) else {
             break;
         };
@@ -149,11 +159,12 @@ fn leftover_waits_for_parent(
     process: &ProcessSnapshot,
     assigned: &HashSet<ProcessKey>,
     by_key: &HashMap<ProcessKey, &ProcessSnapshot>,
+    in_parent_cycle: bool,
 ) -> bool {
     let Some(parent) = process.parent else {
         return false;
     };
-    if assigned.contains(&parent) {
+    if in_parent_cycle || assigned.contains(&parent) {
         return false;
     }
     by_key
