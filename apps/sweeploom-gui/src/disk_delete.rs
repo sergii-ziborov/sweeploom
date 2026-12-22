@@ -45,20 +45,21 @@ impl SweepLoomApp {
         let mut sorted = paths.to_vec();
         sorted.sort_by_key(|path| path.components().count());
         let mut targets: Vec<DeleteTarget> = Vec::new();
+        let mut notes = Vec::new();
         for path in sorted {
             if targets.iter().any(|target| path.starts_with(&target.path)) {
                 continue;
             }
             match prepare_delete(&path, &self.locations.home) {
                 Ok(target) => targets.push(target),
-                Err(error) => {
-                    self.action_message =
-                        Some(format!("{}: {error}", crate::format::short_path(&path)));
-                    return;
-                }
+                Err(error) => notes.push(format!(
+                    "Skipped {}: {error}",
+                    crate::format::short_path(&path)
+                )),
             }
         }
         if targets.is_empty() {
+            self.action_message = (!notes.is_empty()).then(|| notes.join("\n"));
             return;
         }
         let sizes = super::sizes::Sizes::measure(
@@ -68,6 +69,7 @@ impl SweepLoomApp {
             targets,
             sizes,
             mode: DeleteMode::Standard,
+            notes,
         });
     }
 

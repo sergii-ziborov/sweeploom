@@ -21,7 +21,45 @@ fn request_delete_captures_a_real_target_and_defaults_to_standard() {
     };
     assert_eq!(targets.len(), 1);
     assert_eq!(targets[0].path, std::fs::canonicalize(&path).unwrap());
-    std::fs::remove_dir_all(home).unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn cleanup_delete_action_opens_permanent_confirmation() {
+    let mut app = crate::app::for_tests();
+    let home = app.locations.home.clone();
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("cleanup-delete.bin");
+    std::fs::write(&path, b"old").unwrap();
+
+    app.path_action(PathAction::Delete(path.clone()));
+
+    assert!(matches!(
+        app.disk_actions.pending,
+        Some(pending::Pending::Delete {
+            mode: DeleteMode::Standard,
+            ..
+        })
+    ));
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn an_invalid_root_does_not_discard_valid_delete_targets() {
+    let mut app = crate::app::for_tests();
+    let home = app.locations.home.clone();
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("valid.bin");
+    std::fs::write(&path, b"old").unwrap();
+
+    app.request_delete(&[home.clone(), path.clone()]);
+
+    let Some(pending::Pending::Delete { targets, notes, .. }) = &app.disk_actions.pending else {
+        panic!("valid target must survive a mixed selection");
+    };
+    assert_eq!(targets.len(), 1);
+    assert_eq!(notes.len(), 1);
+    std::fs::remove_file(path).unwrap();
 }
 
 #[test]
@@ -36,6 +74,7 @@ fn permanent_confirmation_does_not_require_unrelated_process_evidence() {
         targets: vec![target],
         sizes: sizes::Sizes::known([3]),
         mode: DeleteMode::Standard,
+        notes: Vec::new(),
     };
 
     assert!(!super::requires_process_evidence(&pending));

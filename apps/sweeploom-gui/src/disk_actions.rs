@@ -42,6 +42,7 @@ pub(crate) enum PathAction {
     Finder(PathBuf),
     Clean(PathBuf),
     Trash(PathBuf),
+    Delete(PathBuf),
 }
 
 fn requires_process_evidence(pending: &Pending) -> bool {
@@ -75,6 +76,13 @@ pub(crate) fn menu(
         if trash && ui.button(crate::platform::move_to_trash_label()).clicked() {
             *action = Some(PathAction::Trash(path.into()));
             ui.close();
+        }
+        if trash {
+            ui.separator();
+            if ui.button("Permanently delete…").clicked() {
+                *action = Some(PathAction::Delete(path.into()));
+                ui.close();
+            }
         }
     });
 }
@@ -136,6 +144,7 @@ impl SweepLoomApp {
                 }
             }
             PathAction::Trash(path) => self.request_trash(&[path]),
+            PathAction::Delete(path) => self.request_delete(&[path]),
         }
     }
 

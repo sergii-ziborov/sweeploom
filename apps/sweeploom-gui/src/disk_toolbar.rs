@@ -180,6 +180,9 @@ pub(crate) fn toolbar(app: &mut SweepLoomApp, ui: &mut egui::Ui, paths: &[PathBu
     {
         app.request_trash(paths);
     }
+    if trash && widgets::danger_button(ui, "Permanently delete…", ready).clicked() {
+        app.request_delete(paths);
+    }
     ui.add_space(crate::theme::XS);
     // One piece: in a wrapping toolbar the whole note moves to the next row
     // instead of leaving its last word behind.

@@ -16,6 +16,7 @@ pub(super) enum Pending {
         targets: Vec<DeleteTarget>,
         sizes: Sizes,
         mode: DeleteMode,
+        notes: Vec<String>,
     },
     Unlock {
         targets: Vec<DeleteTarget>,
@@ -92,6 +93,7 @@ impl Pending {
                 targets,
                 sizes,
                 mode,
+                notes,
             } => {
                 let busy = sizes.poll();
                 (
@@ -100,7 +102,7 @@ impl Pending {
                         explainer: "Deletes the selected files and folders without the Recycle Bin. This cannot be undone. Standard uses one walk; Fast uses up to four workers.".to_owned(),
                         glyph: TabGlyph::Alert,
                         confirm: "Permanently delete".to_owned(),
-                        notes: Vec::new(),
+                        notes: notes.clone(),
                         rows: targets
                             .iter()
                             .map(|item| item.path.clone())
@@ -260,6 +262,7 @@ mod tests {
             targets: vec![target],
             sizes: Sizes::known([3]),
             mode: sweeploom_exec::DeleteMode::Standard,
+            notes: Vec::new(),
         };
         let (dialog, busy) = pending.dialog();
         assert!(!busy);
