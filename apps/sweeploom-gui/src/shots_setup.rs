@@ -10,7 +10,6 @@ use crate::nav::Nav;
 use crate::top_tabs::{NetView, SessionsView, TabKey};
 pub(super) fn pick(app: &mut SweepLoomApp, key: TabKey) {
     app.nav = match key {
-        TabKey::Cleanup(_) => Nav::Cleanup,
         TabKey::History(_) => Nav::History,
         TabKey::Sessions(_) => Nav::Sessions,
         TabKey::Network(_) => Nav::Network,

@@ -10,7 +10,7 @@ use super::{ShotSpec, TourPicks, fake, shot, sized};
 use crate::app::SweepLoomApp;
 use crate::inspect::{Ghost, InspectTab, Subject};
 use crate::nav::Nav;
-use crate::top_tabs::{CleanupTab, TabKey};
+use crate::top_tabs::{NetView, TabKey};
 fn own_key(app: &SweepLoomApp, picks: &mut TourPicks) -> Option<ProcessKey> {
     if picks.own.is_none() {
         let me = std::process::id();
@@ -146,7 +146,7 @@ fn inspect_session_disk(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut T
 }
 
 fn header_cleanup(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
-    pick(app, TabKey::Cleanup(CleanupTab::Output));
+    pick(app, TabKey::Network(NetView::Processes));
 }
 
 /// The strip is capped below what Cleanup needs as icons, so it must overflow.
@@ -157,13 +157,13 @@ fn header_overflow(app: &mut SweepLoomApp, ctx: &egui::Context, _: &mut TourPick
             330.0_f32,
         )
     });
-    pick(app, TabKey::Cleanup(CleanupTab::Output));
+    pick(app, TabKey::Network(NetView::Processes));
     egui::Popup::open_id(ctx, crate::chrome::overflow_popup_id());
 }
 
 /// Inspector and header shots, in tour order.
 pub(super) fn shots() -> Vec<ShotSpec> {
-    let (n, cleanup) = (Nav::Overview, Nav::Cleanup);
+    let (n, cleanup) = (Nav::Overview, Nav::Network);
     vec![
         shot("inspect-process-overview", n, inspect_overview, 4, true),
         shot("inspect-network-counts", n, inspect_network, 4, true),

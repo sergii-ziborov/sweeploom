@@ -1,7 +1,7 @@
 //! App Store edition: list only granted locations and name the folders that
 //! would reveal the rest of a source.
 use super::super::{Listing, Pane};
-use super::catalog::{RULES, pane as rule_pane};
+use super::catalog::{for_host, pane as rule_pane};
 use crate::folder_access::{allowed, grant_root};
 use std::path::{Path, PathBuf};
 
@@ -31,8 +31,7 @@ pub(super) fn restrict(home: &Path, pane: Pane, listing: &mut Listing) {
 }
 
 fn needed(home: &Path, pane: Pane) -> Vec<PathBuf> {
-    let relatives = RULES
-        .iter()
+    let relatives = for_host()
         .filter(|rule| rule_pane(rule) == pane)
         .map(|rule| rule.path)
         .chain(

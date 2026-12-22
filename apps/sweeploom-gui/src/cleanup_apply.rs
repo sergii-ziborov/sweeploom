@@ -1,25 +1,57 @@
 use super::*;
 
+/// A package or app cache folder, offered to the confirmed generated cleanup.
 pub(super) fn cache_candidate(item: &Item, index: usize) -> Option<sweeploom_core::Candidate> {
-    use sweeploom_core::*;
     if item.kind != Kind::Cache || !item.usage.is_some_and(|usage| usage.complete) {
         return None;
     }
-    Some(Candidate {
+    Some(cache_candidate_from(
+        item.path.clone()?,
+        item.bytes,
+        item.usage
+            .map_or((0, 0), |usage| (usage.logical_bytes, usage.files)),
+        index,
+    ))
+}
+
+/// The same candidate for a folder of the saved scan. `None` unless the scan read it in full.
+pub(crate) fn scanned_cache_candidate(
+    node: &sweeploom_storage::DirectoryNode,
+    index: usize,
+) -> Option<sweeploom_core::Candidate> {
+    (!node.incomplete).then(|| {
+        cache_candidate_from(
+            node.path.clone(),
+            Some(node.disk_bytes()),
+            (node.logical_bytes, node.files),
+            index,
+        )
+    })
+}
+
+/// Path, allocated bytes, (logical bytes, files) and a number make a candidate.
+fn cache_candidate_from(
+    path: std::path::PathBuf,
+    allocated: Option<u64>,
+    (logical, files): (u64, u64),
+    index: usize,
+) -> sweeploom_core::Candidate {
+    use sweeploom_core::*;
+    Candidate {
         id: CandidateId(900_000 + index as u64),
         kind: CandidateKind::BuildArtifact,
         owner: CandidateOwner::User,
-        path: item.path.clone()?,
-        logical_bytes: item.usage.map(|usage| usage.logical_bytes).unwrap_or(0),
-        allocated_bytes: item.bytes,
-        file_count: item.usage.map(|usage| usage.files).unwrap_or(0),
+        path,
+        logical_bytes: logical,
+        allocated_bytes: allocated,
+        file_count: files,
         activity: ActivityEvidence::default(),
         safety: SafetyAssessment::review(),
         rebuild: RebuildAssessment::default(),
         deletion: DeletionStrategy::PermanentGenerated,
         evidence: vec![],
         user_policy: UserPolicy::AskEveryTime,
-    })
+    }
 }
 pub(super) fn apply_native(
     items: &[Item],

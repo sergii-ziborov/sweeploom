@@ -22,10 +22,13 @@ pub(super) fn take_rebuild(app: &mut SweepLoomApp, row_budget: usize) -> bool {
         };
         let outcome = match message {
             RebuildMsg::Projects(projects) => {
-                app.scan_history.remember_projects(&projects);
-                app.project_roots = projects;
-                app.action_message =
-                    Some("Projects found. Sizing cleanup candidates in the background…".into());
+                // A check for one Clean click knows only its own projects.
+                if !app.native_cleanup.checking() {
+                    app.scan_history.remember_projects(&projects);
+                    app.project_roots = projects;
+                    app.action_message =
+                        Some("Projects found. Sizing cleanup candidates in the background…".into());
+                }
                 used += 1;
                 continue;
             }
@@ -38,16 +41,27 @@ pub(super) fn take_rebuild(app: &mut SweepLoomApp, row_budget: usize) -> bool {
             RebuildMsg::Finished(outcome) => outcome,
         };
         app.rebuild_rx = None;
+        let checking = app.native_cleanup.checking();
         match outcome {
             Ok((projects, rows)) => {
                 let rows = with_disk_bytes(app.inventory.as_ref(), rows);
                 let n = rows.len();
                 app.scan_history.record_review(&rows);
-                app.project_roots = projects;
-                replace_rows(&mut app.review, rows);
-                app.action_message = Some(format!("{n} candidates"));
+                if checking {
+                    merge_rows(&mut app.review, rows);
+                } else {
+                    app.project_roots = projects;
+                    replace_rows(&mut app.review, rows);
+                    app.action_message = Some(format!("{n} candidates"));
+                }
             }
-            Err(error) => app.action_message = Some(error),
+            Err(error) => {
+                app.native_cleanup.take_check();
+                app.action_message = Some(error);
+            }
+        }
+        if let Some(paths) = app.native_cleanup.take_check() {
+            app.finish_clean(&paths);
         }
         return false;
     }

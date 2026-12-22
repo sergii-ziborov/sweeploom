@@ -20,15 +20,17 @@ pub struct Volume {
     pub available: u64,
 }
 
-/// List / Map switch. True when the map is showing.
-pub fn toggle(ui: &mut egui::Ui) -> bool {
-    let id = egui::Id::new("sweeploom-disk-map");
-    let mut on = ui.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
-    ui.horizontal(|ui| {
-        crate::widgets::segmented(ui, &mut on, &[(false, "List"), (true, "Map")]);
-    });
-    ui.data_mut(|data| data.insert_temp(id, on));
-    on
+/// True while the Explorer shows the map instead of the list.
+pub fn is_on(ui: &egui::Ui) -> bool {
+    ui.data(|data| {
+        data.get_temp::<bool>(egui::Id::new("sweeploom-disk-map"))
+            .unwrap_or(false)
+    })
+}
+
+/// Remember the List | Map switch.
+pub fn set_on(ui: &egui::Ui, on: bool) {
+    ui.data_mut(|data| data.insert_temp(egui::Id::new("sweeploom-disk-map"), on));
 }
 
 /// Volume whose mount is exactly `root`.

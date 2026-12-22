@@ -67,6 +67,8 @@ impl SweepLoomApp {
         let rows_left = merge::take_rebuild(self, rows);
         merge::take_apply_job(self);
         let history_left = self.scan_history.drain_explorer(samples);
+        // The chips' matches follow the saved scan; this reads nothing from the disk.
+        self.ensure_index();
         rows_left || history_left
     }
 }

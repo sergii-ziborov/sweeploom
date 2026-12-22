@@ -16,70 +16,13 @@ fn tight(ui: &egui::Ui) -> bool {
 }
 
 pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    if app.native_cleanup.shows_explorer() {
-        crate::screens::ui_storage(app, ui);
-        return;
-    }
     app.poll_native();
-    // At the tight tier the link moves into the toolbar of the listing panes.
-    let listing = !app.native_cleanup.shows_projects() && app.native_cleanup.focus != Focus::Output;
-    if !(tight(ui) && listing) {
-        crate::disk_history::history_link(app, ui);
-        ui.add_space(theme::SM);
-    }
-    source_summary(app, ui);
-    if crate::edition::STORE {
-        crate::edition::full_only_note(
-            ui,
-            "Docker and Simulator cleanup run command-line tools that App Store apps cannot use.",
-        );
-        ui.add_space(theme::SM);
-    }
-    if app.native_cleanup.shows_projects() {
-        crate::screens::ui_projects(app, ui);
-        return;
-    }
-    if app.native_cleanup.focus == Focus::Output {
-        crate::folder_access_ui::onboarding(app, ui);
-        crate::screens::ui_review(app, ui);
-        return;
-    }
-    native(app, ui);
+    crate::screens::ui_storage(app, ui);
 }
 
-/// One chip per sized source while the header hides some badges, so no size is tooltip-only.
-fn source_summary(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    if !crate::chrome::badges_hidden(ui.ctx()) {
-        return;
-    }
-    let (tabs, _) = tabs::top_tabs(app);
-    let sized: Vec<_> = tabs
-        .iter()
-        .filter_map(|tab| {
-            let badge = tab.badge.as_ref()?;
-            (badge.kind == crate::top_tabs::BadgeKind::Size).then_some((tab, badge))
-        })
-        .collect();
-    if sized.is_empty() {
-        return;
-    }
-    let mut picked = None;
-    ui.horizontal_wrapped(|ui| {
-        for (tab, badge) in sized {
-            let text = format!("{} {}", tab.label, badge.text);
-            if ui.small_button(text).on_hover_text(tab.long).clicked()
-                && let crate::top_tabs::TabKey::Cleanup(key) = tab.key
-            {
-                picked = Some(key);
-            }
-        }
-    });
-    if let Some(key) = picked {
-        tabs::pick_tab(app, key);
-    }
-    ui.add_space(theme::SM);
-}
-fn native(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+/// The table of the tool that is on: Docker, Xcode or AI models. The Explorer draws it below
+/// the scan's disk rows.
+pub(super) fn native(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     // "In use" is always judged against live processes (D1).
     let processes = crate::rewind::live_processes(app);
     summary(app, ui);
@@ -149,7 +92,7 @@ fn summary(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         let Some(listing) = &state.listing else {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(format!("Discovering {label} storage and measuring sizes…"));
+                ui.label(format!("Reading {}…", reading(app.native_cleanup.pane)));
             });
             return;
         };
@@ -175,6 +118,16 @@ fn summary(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         }
     });
     ui.add_space(theme::MD);
+}
+
+/// What the tool read is called while it runs: `Reading docker…`.
+fn reading(pane: Pane) -> &'static str {
+    match pane {
+        Pane::Docker => "docker",
+        Pane::Ios => "simulators",
+        Pane::Models => "Ollama and the model folders",
+        _ => "the listing",
+    }
 }
 
 const KIND_ORDER: [&str; 12] = [

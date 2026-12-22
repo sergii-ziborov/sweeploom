@@ -1,6 +1,8 @@
 //! Storage inventory and explicit cleanup for native tools, caches and archives.
 #[path = "cleanup_apply.rs"]
 mod apply;
+#[path = "cleanup_check.rs"]
+mod check;
 #[path = "cleanup_commands.rs"]
 mod commands;
 #[path = "cleanup_docker.rs"]
@@ -13,26 +15,27 @@ mod ios;
 mod jobs;
 #[path = "cleanup_models.rs"]
 mod models;
+#[path = "cleanup_pick.rs"]
+mod pick;
 #[path = "cleanup_sources.rs"]
 mod sources;
 #[path = "cleanup_state.rs"]
 mod state;
-#[path = "cleanup_tabs.rs"]
-mod tabs;
 #[path = "cleanup_toolchains.rs"]
 mod toolchains;
 #[path = "cleanup_ui.rs"]
 mod view;
 #[path = "cleanup_xcode.rs"]
 mod xcode;
+pub(crate) use crate::screens::explorer_filter::Filter;
 use crate::{app::SweepLoomApp, sort::Sort};
+pub(crate) use apply::scanned_cache_candidate;
 use apply::{apply_native, cache_candidate};
 use commands::{allocated, command, text, valid_id, value_bytes, value_count};
 use crossbeam_channel::Receiver;
 use docker::{docker_command, docker_listing};
 use ios::parse_devices;
 use std::{collections::BTreeMap, path::PathBuf};
-pub(crate) use tabs::{pick_tab, top_tabs};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Pane {
@@ -154,38 +157,31 @@ struct Listing {
     /// App Store edition: existing folders this source needs access to.
     access: Vec<PathBuf>,
 }
-enum ListingMsg {
+pub(crate) enum ListingMsg {
     Initial(Listing),
     Measured(Item),
     Done,
     Failed(String),
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Focus {
-    /// Generated project output.
-    Output,
-    /// Project folders and the generated rows inside them.
-    Projects,
-    /// One native source tab.
-    Source,
-    /// Folder explorer and disk map.
-    Explorer,
-}
-
 pub(crate) struct NativeCleanup {
-    /// Which Cleanup tab is showing.
-    focus: Focus,
+    /// Which Explorer chip is on.
+    filter: Filter,
+    /// The tool the native table code reads: follows `filter`.
     pane: Pane,
     panes: BTreeMap<Pane, state::PaneState>,
     pending: Option<(Pane, Vec<Item>)>,
     applying: Option<(Pane, Receiver<String>)>,
+    /// Matches behind the chips, built from the saved scan.
+    index: Option<(pick::IndexKey, crate::screens::explorer_filter::FilterIndex)>,
+    /// The selection a Clean generated… click is checking projects for.
+    check: Option<Vec<PathBuf>>,
     /// Paths of the generated cleanup the user confirmed, until its result is folded in.
     pub(crate) cleaned: Vec<PathBuf>,
 }
 impl Default for NativeCleanup {
     fn default() -> Self {
         Self {
-            focus: Focus::Output,
+            filter: Filter::All,
             pane: Pane::visible()[0],
             panes: Pane::ALL
                 .into_iter()
@@ -193,6 +189,8 @@ impl Default for NativeCleanup {
                 .collect(),
             pending: None,
             applying: None,
+            index: None,
+            check: None,
             cleaned: Vec::new(),
         }
     }
@@ -202,30 +200,30 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui) {
     view::ui(app, ui);
 }
 
+/// The native table of the tool chip that is on.
+pub(crate) fn tool_panel(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui) {
+    view::native(app, ui);
+}
+
 impl NativeCleanup {
-    /// Land on the Project output segment.
+    /// Land on the Build output chip.
     pub(crate) fn show_project(&mut self) {
-        self.focus = Focus::Output;
+        self.filter = Filter::BuildOutput;
     }
 
-    /// Land on the Projects tab.
+    /// Land on the Projects chip.
     pub(crate) fn show_projects(&mut self) {
-        self.focus = Focus::Projects;
+        self.filter = Filter::Projects;
     }
 
-    /// Land on the Explorer tab.
+    /// Land on the All chip.
     pub(crate) fn show_explorer(&mut self) {
-        self.focus = Focus::Explorer;
+        self.filter = Filter::All;
     }
 
-    /// True while the Explorer tab is the one on screen.
-    pub(crate) fn shows_explorer(&self) -> bool {
-        self.focus == Focus::Explorer
-    }
-
-    /// True while the Projects tab is the one on screen.
-    pub(crate) fn shows_projects(&self) -> bool {
-        self.focus == Focus::Projects
+    /// The chip that is on.
+    pub(crate) fn filter(&self) -> Filter {
+        self.filter
     }
 
     /// The native cleanup confirmation is open.
@@ -233,23 +231,11 @@ impl NativeCleanup {
         self.pending.is_some()
     }
 
-    /// Shot tour pane: 0 is project output, 7 is Projects, 8 is Explorer, 1… are native sources.
+    /// Shot tour chip: the chip row's order, 0 is All.
     #[cfg(debug_assertions)]
-    pub(crate) fn apply_shot(&mut self, pane: usize) {
-        if pane == 8 {
-            self.show_explorer();
-            return;
-        }
-        if pane == 7 {
-            self.show_projects();
-            return;
-        }
-        if pane == 0 {
-            self.show_project();
-            return;
-        }
-        self.focus = Focus::Source;
-        self.pane = Pane::ALL[pane.saturating_sub(1) % Pane::ALL.len()];
+    pub(crate) fn apply_shot(&mut self, chip: usize) {
+        let chips = Filter::chips();
+        self.set_filter(chips[chip.min(chips.len() - 1)]);
     }
 
     /// Test hook: no source is being read.

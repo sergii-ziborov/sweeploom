@@ -20,6 +20,8 @@ pub enum Col {
     Status,
     /// Cleanup safety.
     Safety,
+    /// Size change since the previous comparable scan.
+    Change,
     /// Process id.
     Pid,
     /// Start time of a process.

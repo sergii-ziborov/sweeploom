@@ -106,7 +106,7 @@ fn sort_rows(rows: &mut [TreeRow], sort: Sort) {
             .unwrap_or(std::cmp::Ordering::Equal),
         Col::Status | Col::Safety => left.status.cmp(&right.status),
         Col::Size => left.rss.cmp(&right.rss),
-        Col::Pid | Col::Started => std::cmp::Ordering::Equal,
+        Col::Pid | Col::Started | Col::Change => std::cmp::Ordering::Equal,
     });
     if sort.desc {
         rows.reverse();

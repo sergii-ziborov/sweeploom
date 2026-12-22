@@ -57,7 +57,9 @@ pub(super) fn docker_listing(home: &std::path::Path) -> Listing {
             listing.items.extend(items);
             listing.note = "Image sizes use unique layers where available. Shared layers and VM compaction affect physical space freed.".into();
         }
-        Err(error) => listing.note = error,
+        Err(error) => {
+            listing.note = format!("Docker is not installed or not running. ({error})");
+        }
     }
     listing
 }

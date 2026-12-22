@@ -140,3 +140,83 @@ fn a_real_stopped_walk_sends_no_tree_and_no_history() {
     let _ = std::fs::remove_dir_all(root);
     assert_eq!(finished, Some(Err(crate::scan_job::STOPPED.to_owned())));
 }
+
+#[test]
+fn every_filter_chip_of_a_restored_scan_draws_without_starting_anything() {
+    use crate::native_cleanup::{Filter, Pane};
+    let mut app = restored();
+    for filter in Filter::chips()
+        .into_iter()
+        .filter(|filter| !matches!(filter, Filter::Tool(_)))
+    {
+        app.native_cleanup.set_filter(filter);
+        draw(&mut app, 3);
+        assert_idle(&app);
+    }
+    // A tool chip's table is drawn too, but its CLI is read only when the chip is picked.
+    app.native_cleanup.set_filter(Filter::Tool(Pane::Docker));
+    draw(&mut app, 3);
+    assert_idle(&app);
+}
+
+#[test]
+fn a_tool_chip_reads_its_own_tool_once_when_picked_and_never_again_by_itself() {
+    use crate::native_cleanup::{Filter, Pane};
+    let mut app = restored();
+    app.pick_filter(Filter::Tool(Pane::Docker));
+    let first = app
+        .native_cleanup
+        .reading_rx(Pane::Docker)
+        .expect("docker is being read");
+    for other in [
+        Pane::Ios,
+        Pane::Caches,
+        Pane::Apps,
+        Pane::Models,
+        Pane::Data,
+    ] {
+        assert!(app.native_cleanup.reading_rx(other).is_none(), "{other:?}");
+    }
+    app.pick_filter(Filter::All);
+    app.pick_filter(Filter::Tool(Pane::Docker));
+    draw(&mut app, 3);
+    let again = app
+        .native_cleanup
+        .reading_rx(Pane::Docker)
+        .expect("still the same read");
+    assert!(
+        first.same_channel(&again),
+        "a second pick starts no second read"
+    );
+}
+
+#[test]
+fn ollama_is_listed_by_its_button_only() {
+    use crate::native_cleanup::{Filter, Pane};
+    let mut app = restored();
+    app.pick_filter(Filter::AiModels);
+    draw(&mut app, 3);
+    assert!(app.native_cleanup.reading_rx(Pane::Models).is_none());
+    app.list_models();
+    assert!(app.native_cleanup.reading_rx(Pane::Models).is_some());
+}
+
+#[test]
+fn a_double_click_opens_a_folder_and_starts_no_walk() {
+    let mut app = restored();
+    let rows =
+        crate::screens::explorer_lines_for_tests(&app, crate::native_cleanup::Filter::All).rows;
+    let folder = rows
+        .iter()
+        .find(|line| line.has_children)
+        .expect("a folder with rows");
+    let key = crate::screens::toggle_for(folder, false, true).expect("a double click toggles");
+    assert!(crate::screens::toggle_for(folder, false, false).is_none());
+    let leaf = rows.iter().find(|line| !line.has_children).expect("a leaf");
+    assert!(crate::screens::toggle_for(leaf, false, true).is_none());
+    crate::screens::apply_toggle(&mut app, key.clone());
+    assert!(app.expanded_explorer.contains(&key));
+    crate::screens::apply_toggle(&mut app, key.clone());
+    assert!(!app.expanded_explorer.contains(&key));
+    assert_idle(&app);
+}
