@@ -44,13 +44,14 @@ pub(super) fn show(ui: &mut egui::Ui, report: &Report, base: &Path) {
             TileViz::Meter(ratio(with_fixes, affected)),
         ),
     ];
+    let tight = widgets::fit::page_tier(ui.ctx()) == widgets::fit::Tier::Tight;
     let tiles = cards.map(|(label, value, caption, tone, viz)| StatTile {
         icon: None,
         label: label.into(),
         value: value.to_string(),
         sub: caption.into(),
         tone,
-        viz,
+        viz: if tight { TileViz::None } else { viz },
     });
     widgets::stat_row(ui, &tiles, 130.0);
     if report.partial {
@@ -59,9 +60,7 @@ pub(super) fn show(ui: &mut egui::Ui, report: &Report, base: &Path) {
             "Partial result: some packages were not checked. See the notes below.",
         );
     }
-    for note in &report.notes {
-        widgets::caption(ui, note);
-    }
+    notes(ui, &report.notes);
     if report.checked == 0 {
         ui.strong("No packages checked");
     } else if report.hits.is_empty() {
@@ -69,6 +68,28 @@ pub(super) fn show(ui: &mut egui::Ui, report: &Report, base: &Path) {
     } else {
         table(ui, &report.hits, base);
     }
+}
+
+/// Scan diagnostics get a bounded block so they cannot displace the results.
+fn notes(ui: &mut egui::Ui, notes: &[String]) {
+    if notes.is_empty() {
+        return;
+    }
+    // Reserve the table and the vertical gaps around this separate scroll block.
+    let table = widgets::fit::TABLE_MIN + widgets::fit::TABLE_HEAD + 40.0 + 2.0 * crate::theme::SM;
+    let height = (ui.available_height() - table).clamp(0.0, 80.0);
+    if height < 1.0 {
+        return;
+    }
+    egui::ScrollArea::vertical()
+        .id_salt("osv-scan-notes")
+        .max_height(height)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for note in notes {
+                widgets::caption(ui, note);
+            }
+        });
 }
 
 fn counts(report: &Report) -> (usize, usize, usize) {
@@ -91,6 +112,7 @@ fn table(ui: &mut egui::Ui, hits: &[Hit], base: &Path) {
     widgets::table(ui, "osv-report")
         .striped(true)
         .resizable(false)
+        .min_scrolled_height(height)
         .max_scroll_height(height)
         .column(Column::remainder().at_least(110.0).clip(true))
         .column(Column::exact(95.0).clip(true))
@@ -222,5 +244,47 @@ mod tests {
             package_tip(&hit, base),
             "npm · package-lock.json\nBad\nUsed in: repoA, repoB"
         );
+    }
+
+    #[test]
+    fn scan_notes_do_not_push_the_scrolling_table_off_the_page() {
+        let hit = Hit {
+            package: "example".into(),
+            version: "1.0.0".into(),
+            ecosystem: "npm".into(),
+            source: "package-lock.json".into(),
+            id: "OSV-1".into(),
+            summary: "Bad".into(),
+            severity: "High".into(),
+            fixed: vec!["1.0.1".into()],
+            detailed: true,
+            used_in: vec![],
+            ..Hit::default()
+        };
+        let report = Report {
+            checked: 40,
+            hits: vec![hit; 40],
+            notes: (0..30).map(|n| format!("Scan note {n}")).collect(),
+            partial: true,
+        };
+        let mut app = crate::app::for_layout_tests();
+        app.nav = crate::nav::Nav::Watch;
+        app.watch.set_view(crate::watch::WatchView::Packages);
+        app.advisory.folder = "/work".into();
+        app.advisory.report = Some(report);
+        for size in [egui::vec2(880.0, 600.0), egui::vec2(1802.0, 1107.0)] {
+            let ctx = egui::Context::default();
+            crate::theme::apply(&ctx, crate::prefs::ThemeMode::Dark, 1.0);
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    ..egui::RawInput::default()
+                };
+                let _ = ctx.run(input, |ctx| crate::chrome::draw(ctx, &mut app));
+            }
+            let fit = widgets::fit::last(&ctx).expect("page fit");
+            assert!(!fit.fallback && fit.overflow <= 1.0, "{size:?}: {fit:?}");
+            assert!(fit.trailing, "the report must end in its scrolling table");
+        }
     }
 }

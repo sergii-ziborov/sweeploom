@@ -14,6 +14,7 @@ const ALLOWED: &[&str] = &[
     "netview/flows_view.rs",
     "netview/node_modal.rs",
     "netview/ports/stop_dialog.rs",
+    "screens/advisories_report.rs",
     "screens/session_members.rs",
     "screens/session_tabs.rs",
     "watch/ui_detail.rs",
