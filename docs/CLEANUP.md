@@ -32,6 +32,17 @@ history change and the consequence of removing it. Filtering and select-all appl
 to the visible rows. Selection can be used to reveal inspect-only items in Finder;
 only eligible items are passed to a cleanup confirmation.
 
+Project output also offers confirmed permanent deletion for eligible filesystem
+paths. Standard uses one post-order walk; Fast uses up to four workers. Both run
+in the background with cancellation and truthful partial results. On Windows,
+only paths that actually fail with a locking error enter the separate exact-process
+confirmation flow. A mixed selection keeps valid targets and names skipped roots
+before confirmation. The **What can I do?** panel explains Clean generated,
+Recycle Bin and permanent deletion independently for the selection and each row:
+a generated-cleanup blocker does not by itself forbid an eligible manual action.
+Native Docker, Ollama, simulator and similar managed objects retain their native
+operations instead of raw permanent filesystem deletion.
+
 Ollama's on-disk manifests are visible while its server is offline. Start Ollama
 and refresh to enable native removal. The app uses only `127.0.0.1:11434`, checks
 loaded models and the selected model digest again before removal, and leaves
