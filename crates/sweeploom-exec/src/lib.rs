@@ -3,9 +3,23 @@
 //! If a candidate changed, it is skipped. Never "delete anyway".
 
 #![cfg_attr(not(test), warn(missing_docs))]
+#![deny(unsafe_code)]
 
+mod lockers;
+#[cfg(test)]
+mod lockers_tests;
+#[cfg(windows)]
+mod lockers_windows;
+mod manual_delete;
+#[cfg(test)]
+mod manual_delete_tests;
 mod manual_trash;
 mod revalidation;
+pub use lockers::{ProcessLock, locking_processes};
+pub use manual_delete::{
+    DeleteFailure, DeleteMode, DeleteProgress, DeleteResult, DeleteTarget, delete_permanent,
+    prepare_delete, retry_permanent,
+};
 pub use manual_trash::{
     TrashTarget, apply_trash_using, apply_trash_with, prepare_trash, trash_path_reason,
 };

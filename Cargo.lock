@@ -3835,6 +3835,7 @@ dependencies = [
  "sweeploom-dev",
  "sweeploom-platform",
  "trash",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

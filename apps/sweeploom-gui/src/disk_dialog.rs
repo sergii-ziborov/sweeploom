@@ -13,6 +13,7 @@ use crate::format::short_path;
 use crate::icons::{self, Glyph};
 use crate::theme::{self, Tone};
 use crate::widgets;
+use sweeploom_exec::DeleteMode;
 
 const WIDTH: f32 = 640.0;
 const HEADER: f32 = 64.0;
@@ -32,7 +33,9 @@ pub(super) fn show(ctx: &egui::Context, dialog: &Dialog) -> Outcome {
                 if header(ui, dialog) {
                     outcome = Outcome::Cancel;
                 }
-                body(ui, dialog);
+                if let Some(mode) = body(ui, dialog) {
+                    outcome = Outcome::Mode(mode);
+                }
                 rule(ui);
                 match footer(ui, dialog) {
                     Outcome::Open => {}
@@ -99,7 +102,8 @@ fn header(ui: &mut egui::Ui, dialog: &Dialog) -> bool {
     closed
 }
 
-fn body(ui: &mut egui::Ui, dialog: &Dialog) {
+fn body(ui: &mut egui::Ui, dialog: &Dialog) -> Option<DeleteMode> {
+    let mut selected = dialog.delete_mode;
     Frame::new()
         .inner_margin(Margin::symmetric(20, 16))
         .show(ui, |ui| {
@@ -122,9 +126,17 @@ fn body(ui: &mut egui::Ui, dialog: &Dialog) {
                     .wrap(),
                 );
             }
+            if let Some(mode) = &mut selected {
+                ui.add_space(theme::MD);
+                ui.horizontal(|ui| {
+                    ui.radio_value(mode, DeleteMode::Standard, "Standard");
+                    ui.radio_value(mode, DeleteMode::Fast, "Fast folder deletion");
+                });
+            }
             ui.add_space(theme::MD);
             list(ui, &dialog.rows);
         });
+    selected.filter(|mode| Some(*mode) != dialog.delete_mode)
 }
 
 /// The items in an inset well, scrolling inside itself, then the total.
@@ -230,7 +242,12 @@ fn footer(ui: &mut egui::Ui, dialog: &Dialog) -> Outcome {
             // A fixed row: a centered layout would take all the height the screen offers.
             let size = vec2(WIDTH - 40.0, 30.0);
             ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
-                if widgets::apply_button(ui, &dialog.confirm).clicked() {
+                let confirm = if dialog.danger {
+                    widgets::danger_button(ui, &dialog.confirm, true)
+                } else {
+                    widgets::apply_button(ui, &dialog.confirm)
+                };
+                if confirm.clicked() {
                     outcome = Outcome::Confirm;
                 }
                 if widgets::button(ui, "Cancel", true).clicked() {

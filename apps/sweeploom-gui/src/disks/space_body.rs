@@ -7,7 +7,7 @@ use eframe::egui::{self, CornerRadius, Id, Rect, RichText, StrokeKind, UiBuilder
 use sweeploom_disks::VerdictSource;
 
 use super::TreeCache;
-use super::list::{MenuTarget, list_card, menu};
+use super::list::{MenuTarget, deletable, list_card, menu};
 use super::tree;
 use super::treemap::{self, Tile};
 use crate::app::SweepLoomApp;
@@ -151,6 +151,7 @@ fn map_card(
         let target = MenuTarget {
             path: tile.path.clone(),
             cleanup: tile.verdict.source == VerdictSource::Cleanup,
+            deletable: deletable(tile.kind),
         };
         ui.ctx()
             .data_mut(|data| data.insert_temp(Id::new("disks-space-menu"), target));

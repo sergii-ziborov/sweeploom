@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use sweeploom_core::{Candidate, CandidateOwner, Warning};
-use sweeploom_exec::TrashTarget;
+use sweeploom_exec::{DeleteMode, DeleteTarget, ProcessLock, TrashTarget};
 
 use super::sizes::{Size, Sizes};
 use crate::icons::TabGlyph;
@@ -12,6 +12,17 @@ use crate::icons::TabGlyph;
 pub(super) enum Pending {
     Clean(Vec<Candidate>),
     Trash(Vec<TrashTarget>, Sizes),
+    Delete {
+        targets: Vec<DeleteTarget>,
+        sizes: Sizes,
+        mode: DeleteMode,
+    },
+    Unlock {
+        targets: Vec<DeleteTarget>,
+        lockers: Vec<ProcessLock>,
+        mode: DeleteMode,
+        notes: Vec<String>,
+    },
 }
 
 /// Everything the dialog shows; built each frame from [`Pending`].
@@ -23,12 +34,15 @@ pub(super) struct Dialog {
     /// Cautions to read before confirming, such as uncommitted changes in a project.
     pub notes: Vec<String>,
     pub rows: Vec<(PathBuf, Size)>,
+    pub danger: bool,
+    pub delete_mode: Option<DeleteMode>,
 }
 
 pub(super) enum Outcome {
     Open,
     Confirm,
     Cancel,
+    Mode(DeleteMode),
 }
 
 impl Pending {
@@ -49,6 +63,8 @@ impl Pending {
                             (item.path.clone(), Size::Known(bytes))
                         })
                         .collect(),
+                    danger: false,
+                    delete_mode: None,
                 },
                 false,
             ),
@@ -66,8 +82,62 @@ impl Pending {
                             .map(|item| item.path.clone())
                             .zip(sizes.slots.iter().copied())
                             .collect(),
+                        danger: false,
+                        delete_mode: None,
                     },
                     busy,
+                )
+            }
+            Self::Delete {
+                targets,
+                sizes,
+                mode,
+            } => {
+                let busy = sizes.poll();
+                (
+                    Dialog {
+                        title: "Permanently delete selected items?".to_owned(),
+                        explainer: "Deletes the selected files and folders without the Recycle Bin. This cannot be undone. Standard uses one walk; Fast uses up to four workers.".to_owned(),
+                        glyph: TabGlyph::Alert,
+                        confirm: "Permanently delete".to_owned(),
+                        notes: Vec::new(),
+                        rows: targets
+                            .iter()
+                            .map(|item| item.path.clone())
+                            .zip(sizes.slots.iter().copied())
+                            .collect(),
+                        danger: true,
+                        delete_mode: Some(*mode),
+                    },
+                    busy,
+                )
+            }
+            Self::Unlock {
+                targets,
+                lockers,
+                mode,
+                notes,
+            } => {
+                let process_notes = lockers
+                    .iter()
+                    .map(|lock| format!("{} (PID {})", lock.name, lock.key.pid))
+                    .chain(notes.iter().cloned())
+                    .collect();
+                (
+                    Dialog {
+                        title: "Stop processes and retry?".to_owned(),
+                        explainer: "These processes hold files that could not be deleted. Stopping them may lose unsaved work. Deletion resumes only after they stop.".to_owned(),
+                        glyph: TabGlyph::Alert,
+                        confirm: "Stop processes and delete".to_owned(),
+                        notes: process_notes,
+                        rows: targets
+                            .iter()
+                            .map(|item| (item.path.clone(), Size::Unknown))
+                            .collect(),
+                        danger: true,
+                        delete_mode: Some(*mode),
+                    },
+                    false,
                 )
             }
         }
@@ -176,5 +246,30 @@ mod tests {
         let (dialog, _) = Pending::Clean(twice).dialog();
         assert_eq!(dialog.notes.len(), 2);
         assert!(dialog.notes[1].starts_with("b: Git state could not be read"));
+    }
+
+    #[test]
+    fn permanent_confirmation_defaults_to_standard_and_names_irreversibility() {
+        let home =
+            std::env::temp_dir().join(format!("sweeploom-delete-dialog-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let path = home.join("old.bin");
+        std::fs::write(&path, b"old").unwrap();
+        let target = sweeploom_exec::prepare_delete(&path, &home).unwrap();
+        let mut pending = Pending::Delete {
+            targets: vec![target],
+            sizes: Sizes::known([3]),
+            mode: sweeploom_exec::DeleteMode::Standard,
+        };
+        let (dialog, busy) = pending.dialog();
+        assert!(!busy);
+        assert_eq!(
+            dialog.delete_mode,
+            Some(sweeploom_exec::DeleteMode::Standard)
+        );
+        assert!(dialog.explainer.contains("cannot be undone"));
+        assert!(dialog.confirm.contains("Permanently delete"));
+        assert!(dialog.danger);
+        std::fs::remove_dir_all(home).unwrap();
     }
 }

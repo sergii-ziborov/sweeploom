@@ -40,6 +40,12 @@ pub(in crate::disks) enum Act {
     CopyPath(PathBuf),
     /// Go to Cleanup.
     OpenCleanup,
+    /// Permanently remove generated output after the usual cleanup confirmation.
+    Clean(PathBuf),
+    /// Move a real file or folder to the platform recycle bin.
+    Trash(PathBuf),
+    /// Open the irreversible-deletion confirmation for a real file or folder.
+    Delete(PathBuf),
     /// Place the files of the picked volume on the Layout map.
     MapFiles,
     /// Stop placing files.
@@ -79,6 +85,9 @@ pub(in crate::disks) fn apply(app: &mut SweepLoomApp, ctx: &egui::Context, acts:
             Act::Reveal(path) => app.reveal_paths(&[path]),
             Act::CopyPath(path) => ctx.copy_text(path.display().to_string()),
             Act::OpenCleanup => app.go(Dest::ProjectOutput),
+            Act::Clean(path) => app.path_action(crate::disk_actions::PathAction::Clean(path)),
+            Act::Trash(path) => app.request_trash(&[path]),
+            Act::Delete(path) => app.request_delete(&[path]),
             Act::MapFiles => start_map(app),
             Act::StopMap => app.disks.data.cancel_map(),
             Act::ActivityFor(disk) => {

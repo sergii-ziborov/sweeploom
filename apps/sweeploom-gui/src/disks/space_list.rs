@@ -9,6 +9,7 @@ use sweeploom_disks::{SpaceClass, VerdictSource};
 use super::TreeCache;
 use super::body::card_bg;
 use super::tree::{self, EasyItem};
+use super::treemap::TileKind;
 use crate::app::SweepLoomApp;
 use crate::disks::colors;
 use crate::disks::view_state::acts::Act;
@@ -20,9 +21,45 @@ use crate::widgets;
 pub(super) struct MenuTarget {
     pub(super) path: PathBuf,
     pub(super) cleanup: bool,
+    pub(super) deletable: bool,
 }
 
-/// Show in the file manager, copy the path, open Cleanup: for the tile last right-clicked.
+/// Aggregate tiles stand for many paths and must never delete their parent.
+pub(super) const fn deletable(kind: TileKind) -> bool {
+    matches!(kind, TileKind::Dir | TileKind::File)
+}
+
+fn menu_actions(target: &MenuTarget) -> Vec<Act> {
+    let mut out = vec![
+        Act::Reveal(target.path.clone()),
+        Act::CopyPath(target.path.clone()),
+    ];
+    if target.cleanup {
+        out.push(Act::OpenCleanup);
+    }
+    if target.deletable {
+        if target.cleanup {
+            out.push(Act::Clean(target.path.clone()));
+        }
+        out.push(Act::Trash(target.path.clone()));
+        out.push(Act::Delete(target.path.clone()));
+    }
+    out
+}
+
+fn label(act: &Act) -> String {
+    match act {
+        Act::Reveal(_) => crate::platform::reveal_label().to_owned(),
+        Act::CopyPath(_) => "Copy path".to_owned(),
+        Act::OpenCleanup => "Open in Cleanup".to_owned(),
+        Act::Clean(_) => "Clean generated files…".to_owned(),
+        Act::Trash(_) => crate::platform::move_to_trash_label().to_owned(),
+        Act::Delete(_) => "Permanently delete…".to_owned(),
+        _ => String::new(),
+    }
+}
+
+/// Navigation and explicit deletion actions for the last real tile or row.
 pub(super) fn menu(ui: &mut egui::Ui, acts: &mut Vec<Act>) {
     let target = ui
         .ctx()
@@ -30,24 +67,23 @@ pub(super) fn menu(ui: &mut egui::Ui, acts: &mut Vec<Act>) {
     let Some(target) = target else {
         return;
     };
-    let reveal = if cfg!(target_os = "macos") {
-        "Reveal in Finder"
-    } else if cfg!(windows) {
-        "Show in Explorer"
-    } else {
-        "Show in file manager"
-    };
-    if ui.button(reveal).clicked() {
-        acts.push(Act::Reveal(target.path.clone()));
-        ui.close();
-    }
-    if ui.button("Copy path").clicked() {
-        acts.push(Act::CopyPath(target.path.clone()));
-        ui.close();
-    }
-    if target.cleanup && ui.button("Open in Cleanup").clicked() {
-        acts.push(Act::OpenCleanup);
-        ui.close();
+    for act in menu_actions(&target) {
+        if matches!(act, Act::Clean(_) | Act::Trash(_)) {
+            ui.separator();
+        }
+        if matches!(act, Act::Delete(_)) {
+            ui.separator();
+        }
+        let danger = matches!(act, Act::Delete(_));
+        let button = if danger {
+            crate::widgets::danger_button(ui, &label(&act), true)
+        } else {
+            ui.button(label(&act))
+        };
+        if button.clicked() {
+            acts.push(act);
+            ui.close();
+        }
     }
 }
 
@@ -132,9 +168,52 @@ fn easy_row(ui: &mut egui::Ui, item: &EasyItem, acts: &mut Vec<Act>) {
         ui.label(&item.reason);
     });
     if response.secondary_clicked() {
-        let target = MenuTarget { path, cleanup };
+        let target = MenuTarget {
+            path,
+            cleanup,
+            deletable: true,
+        };
         ui.ctx()
             .data_mut(|data| data.insert_temp(Id::new("disks-space-menu"), target));
     }
     response.context_menu(|ui| menu(ui, acts));
+}
+
+#[cfg(test)]
+mod menu_tests {
+    use super::*;
+    use crate::disks::space::treemap::TileKind;
+
+    fn target(deletable: bool) -> MenuTarget {
+        MenuTarget {
+            path: PathBuf::from(r"C:\Users\me\old"),
+            cleanup: true,
+            deletable,
+        }
+    }
+
+    #[test]
+    fn only_real_file_and_directory_tiles_are_deletion_targets() {
+        assert!(deletable(TileKind::File));
+        assert!(deletable(TileKind::Dir));
+        assert!(!deletable(TileKind::Files));
+        assert!(!deletable(TileKind::More(3)));
+    }
+
+    #[test]
+    fn real_paths_offer_recoverable_and_permanent_deletion() {
+        let acts = menu_actions(&target(true));
+        assert!(acts.contains(&Act::Trash(target(true).path)));
+        assert!(acts.contains(&Act::Delete(target(true).path)));
+        assert!(acts.contains(&Act::Clean(target(true).path)));
+    }
+
+    #[test]
+    fn aggregate_tiles_never_offer_to_delete_their_parent() {
+        let acts = menu_actions(&target(false));
+        assert!(
+            acts.iter()
+                .all(|act| !matches!(act, Act::Trash(_) | Act::Delete(_) | Act::Clean(_)))
+        );
+    }
 }

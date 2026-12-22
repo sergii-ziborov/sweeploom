@@ -39,7 +39,7 @@ pub(crate) struct ViewState {
     /// Bytes classed Easy on the picked volume, once it has been scanned. Feeds the Space map badge.
     pub(super) easy_bytes: Option<u64>,
     /// The folder the treemap is zoomed into; `None` is the volume root.
-    pub(super) zoom: Option<PathBuf>,
+    pub(crate) zoom: Option<PathBuf>,
     /// Cleanup hints and the stamp they were built for.
     pub(super) hints: Option<hints::HintsCache>,
     /// The classified scan of the picked volume.
@@ -66,6 +66,19 @@ impl ViewState {
     /// Bytes classed Easy on the picked volume, once it has been scanned. Feeds the Space map badge.
     pub(crate) fn easy_bytes(&self) -> Option<u64> {
         self.easy_bytes
+    }
+
+    /// Invalidate every classified-map structure that can contain a removed path.
+    pub(crate) fn after_delete(&mut self, removed: &[PathBuf]) {
+        if self
+            .zoom
+            .as_ref()
+            .is_some_and(|zoom| removed.iter().any(|path| zoom.starts_with(path)))
+        {
+            self.zoom = None;
+        }
+        self.tree = None;
+        self.hints = None;
     }
 }
 

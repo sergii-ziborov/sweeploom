@@ -8,7 +8,14 @@ use sweeploom_exec::{TrashTarget, prepare_trash};
 
 #[path = "disk_actions_fs.rs"]
 mod fs;
-use fs::{remove_nodes, reveal, trash};
+use fs::{reveal, trash};
+#[path = "disk_delete.rs"]
+mod delete;
+#[cfg(test)]
+#[path = "disk_delete_tests.rs"]
+mod delete_tests;
+#[path = "disk_delete_ui.rs"]
+mod delete_ui;
 #[path = "disk_dialog.rs"]
 mod dialog;
 #[path = "disk_pending.rs"]
@@ -25,6 +32,9 @@ pub(crate) use selection::toolbar;
 pub(crate) struct DiskActions {
     pending: Option<Pending>,
     trash_rx: Option<Receiver<(Vec<PathBuf>, Vec<String>)>>,
+    delete: delete::Job,
+    delete_targets: Vec<sweeploom_exec::DeleteTarget>,
+    delete_mode: sweeploom_exec::DeleteMode,
 }
 
 #[derive(Clone)]
@@ -32,6 +42,10 @@ pub(crate) enum PathAction {
     Finder(PathBuf),
     Clean(PathBuf),
     Trash(PathBuf),
+}
+
+fn requires_process_evidence(pending: &Pending) -> bool {
+    matches!(pending, Pending::Clean(_) | Pending::Trash(_, _))
 }
 
 pub(crate) fn can_clean(candidate: &Candidate) -> bool {
@@ -67,7 +81,7 @@ pub(crate) fn menu(
 
 impl DiskActions {
     pub(crate) fn busy(&self) -> bool {
-        self.trash_rx.is_some()
+        self.pending.is_some() || self.trash_rx.is_some() || self.delete.busy()
     }
 
     /// A confirmation dialog is open.
@@ -182,6 +196,10 @@ impl SweepLoomApp {
     }
 
     pub(crate) fn disk_dialog(&mut self, ctx: &egui::Context) {
+        if self.disk_actions.pending.is_none() {
+            delete_ui::show(ctx, &mut self.disk_actions.delete);
+            return;
+        }
         let Some(pending) = &mut self.disk_actions.pending else {
             return;
         };
@@ -190,17 +208,30 @@ impl SweepLoomApp {
             ctx.request_repaint_after(std::time::Duration::from_millis(80));
         }
         let outcome = dialog::show(ctx, &dialog);
+        if let Outcome::Mode(mode) = &outcome {
+            match pending {
+                Pending::Delete { mode: current, .. } | Pending::Unlock { mode: current, .. } => {
+                    *current = *mode;
+                }
+                _ => {}
+            }
+        }
         let confirm = matches!(outcome, Outcome::Confirm);
         if matches!(outcome, Outcome::Cancel) {
             self.disk_actions.pending = None;
         }
         if confirm && let Some(pending) = self.disk_actions.pending.take() {
-            // Clean and Trash revalidate against live processes (D3).
-            let processes = crate::rewind::live_processes(self);
-            let Some(processes) = processes else {
-                self.action_message =
-                    Some("Process evidence is unavailable. Refresh and try again.".into());
-                return;
+            // Clean and Trash revalidate against live processes (D3). Permanent
+            // deletion asks Restart Manager only when Windows reports a lock.
+            let processes = if requires_process_evidence(&pending) {
+                let Some(processes) = crate::rewind::live_processes(self) else {
+                    self.action_message =
+                        Some("Process evidence is unavailable. Refresh and try again.".into());
+                    return;
+                };
+                processes
+            } else {
+                Vec::new()
             };
             match pending {
                 Pending::Clean(items) => {
@@ -220,6 +251,13 @@ impl SweepLoomApp {
                         let _ = tx.send(result);
                     });
                 }
+                Pending::Delete { targets, mode, .. } => self.start_delete(targets, mode),
+                Pending::Unlock {
+                    targets,
+                    lockers,
+                    mode,
+                    ..
+                } => self.start_unlock(targets, lockers, mode),
             }
         }
     }
@@ -232,30 +270,7 @@ impl SweepLoomApp {
             return;
         };
         self.disk_actions.trash_rx = None;
-        self.project_sizes.invalidate();
-        self.review.retain(|row| {
-            !removed
-                .iter()
-                .any(|path| row.candidate.path.starts_with(path))
-        });
-        self.project_cards
-            .retain(|card| !removed.iter().any(|path| card.path.starts_with(path)));
-        self.project_roots
-            .retain(|root| !removed.iter().any(|path| root.starts_with(path)));
-        self.selected_explorer.clear();
-        self.selected_projects.clear();
-        if let Some(report) = &mut self.inventory {
-            remove_nodes(&mut report.tree, &removed);
-        }
-        // Keep AI rows on screen: drop only what moved, then re-measure in the background.
-        for offer in self.ai_offers.iter_mut().flatten() {
-            offer.entries.retain(|entry| {
-                !removed
-                    .iter()
-                    .any(|path| entry.candidate.path.starts_with(path))
-            });
-        }
-        self.run_ai_listing();
+        self.apply_removed_paths(&removed);
         self.action_message = Some(format!(
             "Moved {} item(s) to the {}. {}",
             removed.len(),

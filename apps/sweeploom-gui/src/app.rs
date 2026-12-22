@@ -30,6 +30,8 @@ use crate::tray::{self, TrayIconHandle};
 mod build;
 #[path = "app_live.rs"]
 mod live_state;
+#[path = "app_startup.rs"]
+mod startup;
 #[cfg(test)]
 #[allow(unused_imports)]
 pub(crate) use build::{for_layout_tests, for_tests};
@@ -183,6 +185,7 @@ impl SweepLoomApp {
         // A launch-time review walks every git tree and pegs the machine on
         // Sessions and Overview. Cleanup starts that walk the first time it opens.
         app.project_sizes = cached_sizes;
+        startup::request_initial_frame(&cc.egui_ctx);
         app
     }
 }
@@ -266,6 +269,7 @@ impl eframe::App for SweepLoomApp {
         self.native_dialog(ctx);
         self.poll_native();
         self.poll_trash();
+        self.poll_delete(ctx);
         let _ = self.poll_disk(true);
         self.poll_folder_access();
     }

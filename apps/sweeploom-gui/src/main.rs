@@ -92,6 +92,7 @@ fn main() -> eframe::Result<()> {
             .with_decorations(!chrome::window::CUSTOM_FRAME)
             .with_icon(window_icon())
             .with_visible(!start_hidden),
+        window_builder: Some(Box::new(restore_viewport)),
         persist_window: true,
         ..Default::default()
     };
@@ -100,6 +101,13 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(move |cc| Ok(Box::new(app::SweepLoomApp::new(cc, start_hidden)))),
     )
+}
+
+fn restore_viewport(mut builder: egui::ViewportBuilder) -> egui::ViewportBuilder {
+    if let Some(size) = builder.inner_size {
+        builder.inner_size = Some(egui::vec2(size.x.max(880.0), size.y.max(600.0)));
+    }
+    builder
 }
 
 fn window_icon() -> egui::IconData {
@@ -116,4 +124,27 @@ fn window_icon() -> egui::IconData {
 fn iconset_dir() -> Option<std::path::PathBuf> {
     let mut args = std::env::args_os().skip(1);
     (args.next()? == "--write-iconset").then(|| args.next().map(Into::into))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restored_viewport_enforces_the_minimum_window_size() {
+        let builder = egui::ViewportBuilder::default().with_inner_size([80.0, 80.0]);
+
+        let restored = restore_viewport(builder);
+
+        assert_eq!(restored.inner_size, Some(egui::vec2(880.0, 600.0)));
+    }
+
+    #[test]
+    fn restored_viewport_preserves_a_larger_window_size() {
+        let builder = egui::ViewportBuilder::default().with_inner_size([1440.0, 900.0]);
+
+        let restored = restore_viewport(builder);
+
+        assert_eq!(restored.inner_size, Some(egui::vec2(1440.0, 900.0)));
+    }
 }

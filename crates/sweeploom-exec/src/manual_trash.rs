@@ -27,12 +27,16 @@ const fn names() -> (&'static str, &'static str) {
 /// Reason a path cannot be manually moved to Trash.
 #[must_use]
 pub fn trash_path_reason(path: &Path, home: &Path) -> Option<String> {
+    path_reason(path, home, &format!("moved to the {}", names().0))
+}
+
+/// Shared manual path policy, with the action named in the explanation.
+pub(crate) fn path_reason(path: &Path, home: &Path, action: &str) -> Option<String> {
     let canonical = std::fs::canonicalize(path).ok()?;
     let home = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
     if canonical == home || !canonical.starts_with(&home) {
         return Some(format!(
-            "Only individual files/folders inside your home can be moved to the {}.",
-            names().0
+            "Only individual files/folders inside your home can be {action}."
         ));
     }
     let relative = canonical.strip_prefix(&home).ok()?;
