@@ -39,6 +39,8 @@ fn report(root: &str, bytes: u64) -> InventoryReport {
         project_facts: Vec::new(),
         projects_truncated: false,
         walked: Vec::new(),
+        git_roots: Vec::new(),
+        unread: Vec::new(),
     }
 }
 

@@ -25,9 +25,9 @@ pub(crate) fn prepare_explorer(report: &InventoryReport, at: u64) -> ExplorerFol
     }
 }
 
-fn explorer_samples(report: &InventoryReport) -> Vec<(PathBuf, DiskUsage, Basis)> {
+pub(super) fn explorer_samples(report: &InventoryReport) -> Vec<(PathBuf, DiskUsage, Basis)> {
     let mut values = Vec::new();
-    let complete = !report.capped && report.errors == 0;
+    let complete = !report.capped;
     fn collect(
         node: &DirectoryNode,
         report_complete: bool,

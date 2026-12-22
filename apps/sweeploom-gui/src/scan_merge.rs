@@ -179,6 +179,8 @@ pub(super) fn apply_tick(app: &mut SweepLoomApp, tick: ScanTick) {
         project_facts: Vec::new(),
         projects_truncated: false,
         walked: Vec::new(),
+        git_roots: Vec::new(),
+        unread: Vec::new(),
     });
 }
 

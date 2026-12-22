@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 use super::facts::WalkedSubtree;
@@ -14,60 +13,7 @@ use super::node::{DirectoryNode, InventoryLimits};
 use super::scan_facts::{Cover, DirNotes, subtrees};
 use super::scan_fold::{Fold, accumulate, insert_child};
 use super::scan_meta::file_meta;
-
-/// Counters every worker updates without the queue lock.
-pub(super) struct Shared {
-    pub limits: InventoryLimits,
-    entries: AtomicU64,
-    capped: AtomicBool,
-    hint: Mutex<String>,
-}
-
-impl Shared {
-    pub fn new(limits: InventoryLimits) -> Self {
-        Self {
-            limits,
-            entries: AtomicU64::new(0),
-            capped: AtomicBool::new(false),
-            hint: Mutex::new(String::new()),
-        }
-    }
-
-    /// Count one entry. `false` once this entry reaches the cap.
-    fn count(&self) -> bool {
-        let seen = self.entries.fetch_add(1, Ordering::Relaxed) + 1;
-        if self.limits.max_entries.is_some_and(|max| seen >= max) {
-            self.capped.store(true, Ordering::Relaxed);
-            return false;
-        }
-        true
-    }
-
-    fn add_entries(&self, count: u64) {
-        self.entries.fetch_add(count, Ordering::Relaxed);
-    }
-
-    pub fn entries(&self) -> u64 {
-        self.entries.load(Ordering::Relaxed)
-    }
-
-    pub fn capped(&self) -> bool {
-        self.capped.load(Ordering::Relaxed)
-    }
-
-    fn set_hint(&self, path: &Path) {
-        if let (Ok(mut hint), Some(name)) = (self.hint.try_lock(), path.file_name()) {
-            *hint = name.to_string_lossy().into_owned();
-        }
-    }
-
-    pub fn hint(&self) -> String {
-        self.hint
-            .lock()
-            .map(|hint| hint.clone())
-            .unwrap_or_default()
-    }
-}
+use super::scan_shared::Shared;
 
 #[derive(Default)]
 struct State {
@@ -195,12 +141,17 @@ impl<'a> Queue<'a> {
                 }
                 self.shared.set_hint(dir);
             }
-            Err(_) => fold.errors += 1,
+            Err(_) => {
+                fold.errors += 1;
+                self.shared.note_unread(dir);
+            }
         }
         fold.project_dir(dir, notes, self.root, limits.max_projects);
         if fold.peek(dir).is_some() {
             node = fold.take(dir);
         }
+        // A folder that could not be read in full is a lower bound, and so are its ancestors.
+        node.incomplete |= fold.errors > 0;
         if self.shared.capped() {
             node.incomplete = true;
             children.clear();

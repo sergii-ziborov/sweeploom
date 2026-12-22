@@ -65,6 +65,9 @@ pub fn keep_nested_children(path: &Path) -> bool {
     let Some(name) = text.rsplit(['/', '\\']).find(|part| !part.is_empty()) else {
         return true;
     };
+    if is_umbrella_cache(&text, name) {
+        return true;
+    }
     if matches!(
         classify_path_component(name),
         PathCategory::Generated | PathCategory::Dependencies | PathCategory::Cache
@@ -87,10 +90,31 @@ pub fn keep_nested_children(path: &Path) -> bool {
     ) {
         return false;
     }
+    parent_text(&text).is_none_or(|parent| {
+        let parent_name = last_part(parent).unwrap_or("");
+        !parent_name.eq_ignore_ascii_case("packages") && !is_umbrella_cache(parent, parent_name)
+    })
+}
+
+fn last_part(text: &str) -> Option<&str> {
+    text.rsplit(['/', '\\']).find(|part| !part.is_empty())
+}
+
+/// The folder that holds `text`.
+fn parent_text(text: &str) -> Option<&str> {
     text.trim_end_matches(['/', '\\'])
         .rsplit_once(['/', '\\'])
-        .and_then(|(parent, _)| parent.rsplit(['/', '\\']).find(|part| !part.is_empty()))
-        .is_none_or(|parent| !parent.eq_ignore_ascii_case("packages"))
+        .map(|(parent, _)| parent)
+}
+
+/// `~/.cache` and `~/Library/Caches` hold one folder per tool, so they keep those folders
+/// as rows (the way `Packages` does); the tool folders themselves stay leaves.
+fn is_umbrella_cache(text: &str, name: &str) -> bool {
+    name == ".cache"
+        || (name.eq_ignore_ascii_case("caches")
+            && parent_text(text)
+                .and_then(last_part)
+                .is_some_and(|parent| parent.eq_ignore_ascii_case("library")))
 }
 
 /// True when `path` is a known project marker (file, Xcode bundle or `.git`).
@@ -162,5 +186,17 @@ mod tests {
         assert!(keep_nested_children(Path::new(
             r"C:/Users/me/Documents/GitHub"
         )));
+    }
+
+    #[test]
+    fn umbrella_caches_keep_rows_one_level_deep() {
+        assert!(keep_nested_children(Path::new("/home/me/.cache")));
+        assert!(!keep_nested_children(Path::new("/home/me/.cache/pip")));
+        assert!(keep_nested_children(Path::new("/Users/me/Library/Caches")));
+        assert!(!keep_nested_children(Path::new(
+            "/Users/me/Library/Caches/com.app"
+        )));
+        assert!(!keep_nested_children(Path::new("/Users/me/app/Caches")));
+        assert!(!keep_nested_children(Path::new("/work/app/node_modules")));
     }
 }

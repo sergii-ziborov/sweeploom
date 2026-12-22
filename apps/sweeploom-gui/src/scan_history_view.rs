@@ -63,12 +63,24 @@ pub(crate) fn trend_at(
         );
         return;
     };
+    let (caption, note, sign) = trend_caption(series, at);
+    let color = match sign {
+        1 => crate::theme::accent(),
+        -1 => crate::theme::ok(),
+        _ => crate::theme::muted(ui),
+    };
+    ui.label(eframe::egui::RichText::new(caption).small().color(color))
+        .on_hover_text(note);
+}
+
+/// Text of a trend cell at `at` (the newest point when `None`): caption, tooltip and the sign of
+/// the change (1 grew, -1 shrank, 0 none or unknown). Pure, so it can be tested.
+pub(crate) fn trend_caption(series: &Series, at: Option<u64>) -> (String, String, i8) {
     let count = at.map_or(series.points.len(), |at| {
         series.points.partition_point(|point| point.at <= at)
     });
     if count == 0 {
-        ui.label("No history");
-        return;
+        return ("No history".into(), String::new(), 0);
     }
     let latest = &series.points[count - 1];
     let previous = series.points[..count - 1]
@@ -86,7 +98,8 @@ pub(crate) fn trend_at(
                 before,
             )
         });
-    let (caption, note) = match delta {
+    let source = series.source;
+    match delta {
         Some((delta, before)) => {
             let percent = if before.usage.bytes > 0 {
                 format!(
@@ -96,44 +109,30 @@ pub(crate) fn trend_at(
             } else {
                 String::new()
             };
-            (
+            let note = format!(
+                "{}{} since {}\nPrevious: {} bytes\nLatest: {} bytes at {}\nExact change: {delta:+} bytes\n{} saved measurements\n{}",
                 signed_bytes(delta),
-                format!(
-                    "{}{} since {}\nPrevious: {} bytes\nLatest: {} bytes at {}\nExact change: {delta:+} bytes\n{} saved measurements\n{}",
-                    signed_bytes(delta),
-                    percent,
-                    timestamp(before.at),
-                    before.usage.bytes,
-                    latest.usage.bytes,
-                    timestamp(latest.at),
-                    count,
-                    source.label()
-                ),
-            )
+                percent,
+                timestamp(before.at),
+                before.usage.bytes,
+                latest.usage.bytes,
+                timestamp(latest.at),
+                count,
+                source.label()
+            );
+            (signed_bytes(delta), note, delta.signum() as i8)
         }
         None if !latest.usage.complete => (
-            "Partial".into(),
-            format!(
-                "Incomplete scan at {}. Growth/shrinkage cannot be determined.",
-                timestamp(latest.at)
-            ),
+            "\u{2014}".into(),
+            "Part of this folder could not be read, so no change is shown.".into(),
+            0,
         ),
         None => (
-            "First scan".into(),
-            format!(
-                "Measured at {}. Scan again to compare.\n{}",
-                timestamp(latest.at),
-                source.label()
-            ),
+            "\u{2014}".into(),
+            format!("First scan of this folder.\n{}", source.label()),
+            0,
         ),
-    };
-    let color = match delta.map(|(value, _)| value) {
-        Some(value) if value > 0 => crate::theme::accent(),
-        Some(value) if value < 0 => crate::theme::ok(),
-        _ => crate::theme::muted(ui),
-    };
-    ui.label(eframe::egui::RichText::new(caption).small().color(color))
-        .on_hover_text(note);
+    }
 }
 
 pub(crate) fn candidate_value(
