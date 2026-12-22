@@ -15,6 +15,12 @@ use sweeploom_dev::ReviewRow;
 /// Cleanup → Project output: generated build output, dependencies, caches and temp files.
 pub fn ui_review(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     summary(app, ui);
+    let paths = app
+        .review
+        .iter()
+        .filter(|row| row.selected)
+        .map(|row| row.candidate.path.clone())
+        .collect::<Vec<_>>();
     widgets::toolbar(ui, |ui| {
         let rebuild = if app.scanning {
             "Rebuilding…"
@@ -24,12 +30,6 @@ pub fn ui_review(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         if widgets::button(ui, rebuild, !app.scanning).clicked() {
             app.rebuild_review();
         }
-        let paths = app
-            .review
-            .iter()
-            .filter(|row| row.selected)
-            .map(|row| row.candidate.path.clone())
-            .collect::<Vec<_>>();
         crate::disk_actions::toolbar(app, ui, &paths, true);
         ui.add(egui::Separator::default().vertical().spacing(theme::MD));
         if widgets::input_group(
@@ -48,6 +48,7 @@ pub fn ui_review(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             );
         }
     });
+    crate::disk_actions::assessment_panel(app, ui, &paths);
     widgets::action_note(ui, app.action_message.as_deref());
     widgets::action_note(ui, app.last_cleanup_summary.as_deref());
     if let Some(receipt) = &app.last_receipt {

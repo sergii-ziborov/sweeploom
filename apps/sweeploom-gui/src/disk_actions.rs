@@ -6,6 +6,12 @@ use std::path::{Path, PathBuf};
 use sweeploom_core::{Candidate, DeletionStrategy, UserPolicy};
 use sweeploom_exec::{TrashTarget, prepare_trash};
 
+#[path = "disk_assessment.rs"]
+mod assessment;
+pub(crate) use assessment::assessment_panel;
+#[cfg(test)]
+#[path = "disk_assessment_tests.rs"]
+mod assessment_tests;
 #[path = "disk_actions_fs.rs"]
 mod fs;
 use fs::{reveal, trash};
