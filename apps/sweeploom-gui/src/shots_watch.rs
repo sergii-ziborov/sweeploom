@@ -162,6 +162,42 @@ fn packages(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
     view(app, picks, WatchView::Packages);
 }
 
+fn package_details(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
+    egui::Popup::close_all(ctx);
+    ctx.data_mut(|data| {
+        data.insert_temp(egui::Id::new("shot-open-project-menu"), false);
+    });
+    view(app, picks, WatchView::Packages);
+    app.advisory.show_installed_for_shot(true);
+}
+
+fn advisory_details(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
+    egui::Popup::close_all(ctx);
+    ctx.data_mut(|data| {
+        data.insert_temp(egui::Id::new("shot-open-project-menu"), false);
+    });
+    view(app, picks, WatchView::Packages);
+    app.project_roots = vec![std::path::PathBuf::from("/work/Vivatrics/controller")];
+    app.advisory.show_advisory_for_shot();
+}
+
+fn project_groups(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
+    egui::Popup::close_all(ctx);
+    view(app, picks, WatchView::Packages);
+    let parent = std::path::Path::new("/work/Vivatrics");
+    app.project_roots = [
+        "controller-toolkit",
+        "bgp-speaker",
+        "controller-rest-api",
+        "cisco-sdep-docs",
+        "controller",
+    ]
+    .into_iter()
+    .map(|name| parent.join(name))
+    .collect();
+    app.advisory.show_project_menu_for_shot(ctx);
+}
+
 /// A new High alert, shown as a toast over Overview.
 fn toast(app: &mut SweepLoomApp, _: &egui::Context, picks: &mut TourPicks) {
     app.nav = Nav::Overview;
@@ -248,6 +284,36 @@ pub(super) fn list() -> Vec<ShotSpec> {
             600.0,
         ),
         shot("watch-packages", watch, packages, 1, false),
+        shot("watch-package-details", watch, package_details, 1, false),
+        sized(
+            shot(
+                "watch-package-details-880",
+                watch,
+                package_details,
+                1,
+                false,
+            ),
+            880.0,
+            600.0,
+        ),
+        shot("watch-advisory-details", watch, advisory_details, 1, false),
+        sized(
+            shot(
+                "watch-advisory-details-880",
+                watch,
+                advisory_details,
+                1,
+                false,
+            ),
+            880.0,
+            600.0,
+        ),
+        shot("watch-project-groups", watch, project_groups, 1, false),
+        sized(
+            shot("watch-project-groups-880", watch, project_groups, 1, false),
+            880.0,
+            600.0,
+        ),
         shot("watch-toast", Nav::Overview, toast, 2, false),
         shot("map-markers", Nav::Network, map_markers, 3, false),
         shot("flows-markers", Nav::Network, flows_markers, 2, false),

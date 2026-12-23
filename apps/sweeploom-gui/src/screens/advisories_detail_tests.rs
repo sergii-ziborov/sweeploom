@@ -69,6 +69,14 @@ fn unmaintained_notices_are_not_called_vulnerabilities() {
 }
 
 #[test]
+fn modal_content_reserves_padding_inside_its_frame() {
+    assert_eq!(
+        detail_content_size(egui::vec2(760.0, 620.0)),
+        egui::vec2(760.0 - 2.0 * theme::LG, 620.0 - 2.0 * theme::LG)
+    );
+}
+
+#[test]
 fn modal_size_stays_inside_short_and_large_windows() {
     for size in [egui::vec2(400.0, 300.0), egui::vec2(880.0, 600.0)] {
         let actual = detail_size(size);

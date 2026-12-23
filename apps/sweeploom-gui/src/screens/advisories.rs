@@ -18,6 +18,8 @@ mod explorer;
 mod job;
 #[path = "advisories_packages.rs"]
 mod packages;
+#[path = "advisories_projects.rs"]
+mod projects;
 #[path = "advisories_report.rs"]
 mod report;
 #[path = "advisories_rows.rs"]
@@ -123,25 +125,10 @@ fn select_project(ui: &mut egui::Ui, state: &mut AdvisoryState, roots: &[PathBuf
     };
     let options = local.as_deref().unwrap_or(roots);
     ui.horizontal(|ui| {
-        if !options.is_empty() {
-            egui::ComboBox::from_id_salt("osv-known-projects")
-                .selected_text("Known projects")
-                .width(140.0)
-                .show_ui(ui, |ui| {
-                    for path in options {
-                        let label = path
-                            .file_name()
-                            .and_then(|name| name.to_str())
-                            .unwrap_or("Project");
-                        if ui
-                            .selectable_label(Path::new(&state.folder) == path, label)
-                            .on_hover_text(path.display().to_string())
-                            .clicked()
-                        {
-                            state.select(path);
-                        }
-                    }
-                });
+        if !options.is_empty()
+            && let Some(path) = projects::show(ui, Path::new(&state.folder), options)
+        {
+            state.select(&path);
         }
         if state.discovery.is_some() {
             ui.spinner().on_hover_text("Finding project folders");
@@ -165,6 +152,103 @@ fn select_project(ui: &mut egui::Ui, state: &mut AdvisoryState, roots: &[PathBuf
 }
 
 impl AdvisoryState {
+    #[cfg(debug_assertions)]
+    pub(crate) fn show_installed_for_shot(&mut self, details: bool) {
+        use sweeploom_osv::{Hit, Package};
+
+        self.scope = Scope::Installed;
+        self.folder.clear();
+        self.error = None;
+        self.explorer = explorer::ExplorerState::default();
+        let packages = vec![
+            Package {
+                name: "left-pad".into(),
+                version: "1.3.0".into(),
+                ecosystem: "npm".into(),
+                source: "npm".into(),
+            },
+            Package {
+                name: "requests".into(),
+                version: "2.32.5".into(),
+                ecosystem: "PyPI".into(),
+                source: "pip".into(),
+            },
+        ];
+        self.report = Some(Report {
+            checked: packages.len(),
+            hits: vec![Hit {
+                package: "left-pad".into(),
+                version: "1.3.0".into(),
+                ecosystem: "npm".into(),
+                id: "GHSA-demo".into(),
+                ..Hit::default()
+            }],
+            packages,
+            notes: Vec::new(),
+            partial: false,
+        });
+        if details {
+            self.explorer
+                .packages
+                .select_for_shot(self.report.as_ref().expect("shot report"), "requests");
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    pub(crate) fn show_advisory_for_shot(&mut self) {
+        use sweeploom_osv::{Hit, Package};
+
+        self.scope = Scope::Project;
+        self.folder = "/work/Vivatrics/controller".into();
+        self.error = None;
+        self.explorer = explorer::ExplorerState::default();
+        let hit = Hit {
+            package: "semver".into(),
+            version: "7.8.5".into(),
+            ecosystem: "npm".into(),
+            source: "package-lock.json".into(),
+            id: "GHSA-rfgr-cjwv-66j6".into(),
+            summary: "node-semver has Regular Expression Denial of Service (ReDoS) in range parsing".into(),
+            description: "### Summary\n\nParsing a crafted version range containing a long sequence of `v` or `>=` characters can cause excessive CPU use in `semver`. Processing time grows quadratically with input length.\n\n### Impact\n\nThe impact is denial of service only. Range parsing is synchronous, so a slow parse can block the Node.js event loop and delay other work in the same process.\n\n### Who is affected?\n\nApplications are affected if they pass untrusted range strings to a range-parsing API, such as `new Range()`, `validRange()`, or `satisfies()`, without an appropriate input-length limit.\n\n- Use a bounded input length for untrusted ranges.\n- Upgrade to the fixed version.".into(),
+            references: vec!["https://github.com/advisories/GHSA-rfgr-cjwv-66j6".into()],
+            severity: "MEDIUM".into(),
+            cvss: Some("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H".into()),
+            aliases: vec!["CVE-2026-demo".into()],
+            published: "2026-12-20T12:00:00Z".into(),
+            modified: "2026-12-21T09:30:00Z".into(),
+            fixed: vec!["7.8.6".into()],
+            detailed: true,
+            used_in: vec![PathBuf::from("/work/Vivatrics/controller")],
+            ..Hit::default()
+        };
+        self.report = Some(Report {
+            packages: vec![Package {
+                name: hit.package.clone(),
+                version: hit.version.clone(),
+                ecosystem: hit.ecosystem.clone(),
+                source: hit.source.clone(),
+            }],
+            checked: 1,
+            hits: vec![hit.clone()],
+            notes: Vec::new(),
+            partial: false,
+        });
+        self.explorer.selected = Some(hit);
+    }
+
+    #[cfg(debug_assertions)]
+    pub(crate) fn show_project_menu_for_shot(&mut self, ctx: &egui::Context) {
+        self.scope = Scope::Project;
+        self.folder = Path::new("/work/Vivatrics/controller")
+            .display()
+            .to_string();
+        self.report = None;
+        self.error = None;
+        ctx.data_mut(|data| {
+            data.insert_temp(egui::Id::new("shot-open-project-menu"), true);
+        });
+    }
+
     fn discover(
         &mut self,
         locations: &sweeploom_platform::UserLocations,

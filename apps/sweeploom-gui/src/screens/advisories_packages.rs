@@ -29,6 +29,28 @@ pub(super) struct State {
     search: String,
     grouping: Grouping,
     collapsed: HashSet<String>,
+    selected: Option<SelectedPackage>,
+}
+
+#[derive(Clone, Debug)]
+struct SelectedPackage {
+    package: Package,
+    advisories: usize,
+}
+
+#[cfg(debug_assertions)]
+impl State {
+    pub(super) fn select_for_shot(&mut self, report: &Report, name: &str) {
+        self.selected = rows(report, self).into_iter().find_map(|row| {
+            (row.package
+                .as_ref()
+                .is_some_and(|package| package.name == name))
+            .then(|| SelectedPackage {
+                package: row.package.expect("matched package row"),
+                advisories: row.advisories,
+            })
+        });
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -125,7 +147,7 @@ pub(super) fn show(ui: &mut egui::Ui, report: &Report, state: &mut State) -> Opt
         return None;
     }
     let mut toggle = None;
-    let mut open = None;
+    let mut select = None;
     let height = widgets::table_scroll_height(ui);
     widgets::table(ui, "installed-packages")
         .striped(true)
@@ -183,22 +205,15 @@ pub(super) fn show(ui: &mut egui::Ui, report: &Report, state: &mut State) -> Opt
                     return;
                 };
                 row.col(|ui| {
-                    let response = ui.add(
-                        egui::Label::new(&package.name)
-                            .truncate()
-                            .sense(egui::Sense::click()),
-                    );
-                    if item.advisories > 0 && response.clicked() {
-                        open = Some(package.name.clone());
-                    }
-                    response.on_hover_text(format!(
-                        "{} @ {}\n{} · {}\n{} advisories in this report",
-                        package.name,
-                        package.version,
-                        package.ecosystem,
-                        package.source,
-                        item.advisories
-                    ));
+                    ui.add(egui::Label::new(&package.name).truncate())
+                        .on_hover_text(format!(
+                            "{} @ {}\n{} · {}\n{} advisories in this report\nClick anywhere in the row for details",
+                            package.name,
+                            package.version,
+                            package.ecosystem,
+                            package.source,
+                            item.advisories
+                        ));
                 });
                 row.col(|ui| {
                     ui.add(egui::Label::new(&package.version).truncate());
@@ -221,12 +236,102 @@ pub(super) fn show(ui: &mut egui::Ui, report: &Report, state: &mut State) -> Opt
                         }
                     });
                 });
+                let response = widgets::pointer(row.response());
+                if response.clicked() {
+                    select = Some(SelectedPackage {
+                        package: package.clone(),
+                        advisories: item.advisories,
+                    });
+                }
+                #[cfg(test)]
+                response.ctx.data_mut(|data| {
+                    data.insert_temp(
+                        egui::Id::new(("test-installed-package", &package.name)),
+                        response.rect,
+                    );
+                });
             });
         });
     if let Some(key) = toggle
         && !state.collapsed.remove(&key)
     {
         state.collapsed.insert(key);
+    }
+    if let Some(selected) = select {
+        state.selected = Some(selected);
+    }
+    details(ui.ctx(), &mut state.selected)
+}
+
+fn details(ctx: &egui::Context, selected: &mut Option<SelectedPackage>) -> Option<String> {
+    let selected_package = selected.clone()?;
+    let package = &selected_package.package;
+    let size =
+        super::detail::detail_content_size(super::detail::detail_size(ctx.content_rect().size()));
+    let mut close = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+    let mut open = None;
+    egui::Modal::new(egui::Id::new("osv-installed-package-detail"))
+        .frame(egui::Frame::NONE)
+        .backdrop_color(crate::inspect::backdrop(ctx, 1.0))
+        .show(ctx, |ui| {
+            crate::inspect::surface(ui)
+                .inner_margin(egui::Margin::same(theme::LG as i8))
+                .show(ui, |ui| {
+                    ui.set_width(size.x.min(520.0 - 2.0 * theme::LG));
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.heading(&package.name);
+                            widgets::caption(ui, "Installed package");
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("Close").clicked() {
+                                close = true;
+                            }
+                        });
+                    });
+                    ui.separator();
+                    egui::Grid::new("installed-package-detail-fields")
+                        .num_columns(2)
+                        .spacing([theme::LG, theme::SM])
+                        .show(ui, |ui| {
+                            ui.strong("Version");
+                            ui.label(&package.version);
+                            ui.end_row();
+                            ui.strong("Ecosystem");
+                            ui.label(&package.ecosystem);
+                            ui.end_row();
+                            ui.strong("Source");
+                            ui.label(&package.source);
+                            ui.end_row();
+                            ui.strong("Advisories");
+                            ui.label(selected_package.advisories.to_string());
+                            ui.end_row();
+                        });
+                    ui.add_space(theme::MD);
+                    if selected_package.advisories == 0 {
+                        widgets::caption(ui, "No advisories found in this report.");
+                    } else {
+                        let response = widgets::button(
+                            ui,
+                            &format!("View advisories ({})", selected_package.advisories),
+                            true,
+                        );
+                        #[cfg(test)]
+                        response.ctx.data_mut(|data| {
+                            data.insert_temp(
+                                egui::Id::new("test-package-view-advisories"),
+                                response.rect,
+                            );
+                        });
+                        if response.clicked() {
+                            open = Some(package.name.clone());
+                            close = true;
+                        }
+                    }
+                });
+        });
+    if close {
+        *selected = None;
     }
     open
 }
@@ -330,5 +435,109 @@ mod tests {
                 .count(),
             2
         );
+    }
+
+    fn draw(
+        ctx: &egui::Context,
+        report: &Report,
+        state: &mut State,
+        events: Vec<egui::Event>,
+    ) -> Option<String> {
+        let mut open = None;
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1200.0, 800.0),
+            )),
+            events,
+            ..egui::RawInput::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                open = show(ui, report, state);
+            });
+        });
+        open
+    }
+
+    fn click(
+        ctx: &egui::Context,
+        report: &Report,
+        state: &mut State,
+        at: egui::Pos2,
+    ) -> Option<String> {
+        draw(ctx, report, state, vec![egui::Event::PointerMoved(at)]);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        draw(ctx, report, state, vec![button(true), button(false)])
+    }
+
+    fn row_at(ctx: &egui::Context, name: &str) -> egui::Pos2 {
+        ctx.data(|data| {
+            data.get_temp::<egui::Rect>(egui::Id::new(("test-installed-package", name)))
+        })
+        .expect("package row was drawn")
+        .center()
+    }
+
+    #[test]
+    fn clicking_anywhere_in_a_package_row_without_advisories_opens_details() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, crate::prefs::ThemeMode::Dark, 1.0);
+        let report = Report {
+            packages: vec![package("requests", "PyPI")],
+            checked: 1,
+            hits: Vec::new(),
+            notes: Vec::new(),
+            partial: false,
+        };
+        let mut state = State::default();
+        draw(&ctx, &report, &mut state, Vec::new());
+        draw(&ctx, &report, &mut state, Vec::new());
+        let open = click(&ctx, &report, &mut state, row_at(&ctx, "requests"));
+        assert_eq!(open, None, "details must not switch to the advisory list");
+        let selected = state.selected.expect("the whole row opens package details");
+        assert_eq!(selected.package.name, "requests");
+        assert_eq!(selected.advisories, 0);
+    }
+
+    #[test]
+    fn package_details_open_the_matching_advisories_on_demand() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, crate::prefs::ThemeMode::Dark, 1.0);
+        let report = Report {
+            packages: vec![package("left-pad", "npm")],
+            checked: 1,
+            hits: vec![Hit {
+                package: "left-pad".to_owned(),
+                version: "1.0.0".to_owned(),
+                ecosystem: "npm".to_owned(),
+                id: "GHSA-1".to_owned(),
+                ..Hit::default()
+            }],
+            notes: Vec::new(),
+            partial: false,
+        };
+        let mut state = State::default();
+        draw(&ctx, &report, &mut state, Vec::new());
+        draw(&ctx, &report, &mut state, Vec::new());
+        assert_eq!(
+            click(&ctx, &report, &mut state, row_at(&ctx, "left-pad")),
+            None,
+            "the first click opens details, not a different results view"
+        );
+        assert!(state.selected.is_some());
+        draw(&ctx, &report, &mut state, Vec::new());
+        let button = ctx
+            .data(|data| data.get_temp::<egui::Rect>(egui::Id::new("test-package-view-advisories")))
+            .expect("advisories button was drawn")
+            .center();
+        let open = click(&ctx, &report, &mut state, button);
+        assert_eq!(open.as_deref(), Some("left-pad"));
+        assert!(state.selected.is_none());
     }
 }
