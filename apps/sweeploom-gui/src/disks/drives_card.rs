@@ -9,7 +9,7 @@ use crate::app::SweepLoomApp;
 use crate::disks::bar::{self, BarOpts};
 use crate::disks::colors;
 use crate::disks::view_state::acts::Act;
-use crate::disks::view_state::fixed_card;
+use crate::disks::view_state::fixed_card_response;
 use crate::disks::{DisksView, Selection, activity};
 use crate::icons::{self, Glyph, TabGlyph};
 use crate::theme::{self, Tone};
@@ -82,9 +82,11 @@ fn header(ui: &mut egui::Ui, app: &SweepLoomApp, disk: &Disk, tier: Tier, acts: 
             .size(14.0);
         let label = egui::Label::new(title).truncate().sense(Sense::click());
         let response = widgets::pointer(ui.add(label)).on_hover_text(disk_tip(disk));
-        if response.clicked() {
-            acts.push(Act::Select(Some(Selection::Disk(disk.id.clone()))));
+        let selection = Selection::Disk(disk.id.clone());
+        if response.clicked() || response.secondary_clicked() {
+            acts.push(Act::Select(Some(selection.clone())));
         }
+        response.context_menu(|ui| actions::menu(ui, app, disk, &selection, acts));
         for (text, tone) in pills(disk, tier) {
             widgets::pill(ui, &text, tone);
         }
@@ -163,6 +165,9 @@ fn bars(
     if let Some(found) = out.clicked.and_then(|extent| selection_for(disk, extent)) {
         acts.push(Act::Select(Some(found)));
     }
+    if let Some(found) = out.secondary.and_then(|extent| selection_for(disk, extent)) {
+        acts.push(Act::Select(Some(found)));
+    }
     let volume = |extent: Extent| {
         let part = disk.partitions.iter().find(|part| part.extent == extent)?;
         Some(part.volume.as_ref()?.id.clone())
@@ -183,7 +188,7 @@ pub(super) fn disk_card(
 ) {
     let size = vec2(ui.available_width(), card_height(tier));
     let whole = matches!(selected, Some(Selection::Disk(id)) if id.unique == disk.id.unique);
-    let rect = fixed_card(ui, size, |ui| {
+    let (rect, response) = fixed_card_response(ui, size, Sense::click(), |ui| {
         header(ui, app, disk, tier, acts);
         ui.add_space(if tier == Tier::Tight { 6.0 } else { theme::SM });
         if let Some(error) = &disk.error {
@@ -195,6 +200,11 @@ pub(super) fn disk_card(
             scale(ui, disk);
         }
     });
+    let selection = Selection::Disk(disk.id.clone());
+    if response.clicked() || response.secondary_clicked() {
+        acts.push(Act::Select(Some(selection.clone())));
+    }
+    response.context_menu(|ui| actions::menu(ui, app, disk, &selection, acts));
     if whole {
         ui.painter().rect_stroke(
             rect,

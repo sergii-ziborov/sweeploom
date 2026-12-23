@@ -3,7 +3,9 @@
 //! rest. Also: an empty snapshot, a disk whose table could not be read and the store look.
 //! Owner: D3.
 
-use eframe::egui::{self, Context, Frame, Pos2, RawInput, Rect, Vec2, vec2};
+use eframe::egui::{
+    self, Context, Event, Frame, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape, Vec2, vec2,
+};
 use sweeploom_disks::fake_data::{c_id, d_id};
 use sweeploom_disks::{
     ClusterMap, DiskBackend, DiskError, DiskHealth, DiskId, DiskSnapshot, OpClass, SampleInput,
@@ -93,6 +95,79 @@ fn measure(app: &mut SweepLoomApp, size: Vec2) -> PageFit {
         });
     }
     fit::last(&ctx).unwrap_or_default()
+}
+
+fn frame(
+    ctx: &Context,
+    app: &mut SweepLoomApp,
+    size: Vec2,
+    events: Vec<Event>,
+) -> egui::FullOutput {
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+        events,
+        ..RawInput::default()
+    };
+    ctx.run(input, |ctx| {
+        egui::CentralPanel::default()
+            .frame(Frame::NONE)
+            .show(ctx, |ui| {
+                fit::page(ui, |ui| crate::disks::ui(app, ui));
+            });
+    })
+}
+
+fn collect_text(shape: &Shape, out: &mut String) {
+    match shape {
+        Shape::Text(text) => {
+            out.push_str(text.galley.text());
+            out.push('\n');
+        }
+        Shape::Vec(shapes) => shapes.iter().for_each(|shape| collect_text(shape, out)),
+        _ => {}
+    }
+}
+
+fn texts(output: &egui::FullOutput) -> String {
+    let mut out = String::new();
+    for clipped in &output.shapes {
+        collect_text(&clipped.shape, &mut out);
+    }
+    out
+}
+
+fn find_text(output: &egui::FullOutput, want: &str) -> Option<Rect> {
+    fn walk(shape: &Shape, want: &str) -> Option<Rect> {
+        match shape {
+            Shape::Text(text) if text.galley.text().starts_with(want) => {
+                Some(Rect::from_min_size(text.pos, text.galley.size()))
+            }
+            Shape::Vec(shapes) => shapes.iter().find_map(|shape| walk(shape, want)),
+            _ => None,
+        }
+    }
+    output
+        .shapes
+        .iter()
+        .find_map(|clipped| walk(&clipped.shape, want))
+}
+
+fn pointer_click(
+    ctx: &Context,
+    app: &mut SweepLoomApp,
+    at: Pos2,
+    button: PointerButton,
+) -> egui::FullOutput {
+    let size = vec2(1100.0, 772.0);
+    let event = |pressed| Event::PointerButton {
+        pos: at,
+        button,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    frame(ctx, app, size, vec![Event::PointerMoved(at)]);
+    frame(ctx, app, size, vec![event(true)]);
+    frame(ctx, app, size, vec![event(false)])
 }
 
 fn check(app: &mut SweepLoomApp, view: DisksView, size: Vec2, tier: Tier) -> Option<String> {
@@ -289,4 +364,74 @@ fn every_action_is_listed_and_blocked_exactly_when_the_safety_table_says_no() {
     assert_eq!(whole.len(), 1);
     assert_eq!(whole[0].label, "Clone disk…");
     let _ = OpClass::Delete;
+}
+
+#[test]
+fn a_selected_whole_disk_shows_the_clone_action() {
+    let mut app = for_layout_tests();
+    let disk = app.disks.data.snapshot().unwrap().disks[1].id.clone();
+    app.disks.selection = Some(Selection::Disk(disk));
+    let ctx = Context::default();
+    crate::theme::apply(&ctx, ThemeMode::Dark, 1.0);
+    let output = frame(&ctx, &mut app, vec2(1100.0, 772.0), Vec::new());
+    let text = texts(&output);
+    assert!(text.contains("Clone disk…"), "missing clone action: {text}");
+}
+
+#[test]
+fn clicking_a_card_icon_selects_the_whole_disk() {
+    let mut app = for_layout_tests();
+    let disk = app.disks.data.snapshot().unwrap().disks[1].id.clone();
+    let ctx = Context::default();
+    crate::theme::apply(&ctx, ThemeMode::Dark, 1.0);
+    let output = frame(&ctx, &mut app, vec2(1100.0, 772.0), Vec::new());
+    let title = find_text(&output, "Disk 1 ·").expect("disk title");
+    let icon = Pos2::new(title.left() - 18.0, title.center().y);
+    pointer_click(&ctx, &mut app, icon, PointerButton::Primary);
+    assert_eq!(app.disks.selection, Some(Selection::Disk(disk)));
+}
+
+#[test]
+fn right_clicking_a_disk_title_selects_it_and_offers_clone() {
+    let mut app = for_layout_tests();
+    let disk = app.disks.data.snapshot().unwrap().disks[1].id.clone();
+    let ctx = Context::default();
+    crate::theme::apply(&ctx, ThemeMode::Dark, 1.0);
+    let output = frame(&ctx, &mut app, vec2(1100.0, 772.0), Vec::new());
+    let title = find_text(&output, "Disk 1 ·").expect("disk title");
+    pointer_click(&ctx, &mut app, title.center(), PointerButton::Secondary);
+    assert_eq!(app.disks.selection, Some(Selection::Disk(disk)));
+    let output = frame(&ctx, &mut app, vec2(1100.0, 772.0), Vec::new());
+    let text = texts(&output);
+    assert_eq!(
+        text.matches("Clone disk…").count(),
+        2,
+        "clone must be in both the detail card and the open context menu: {text}"
+    );
+}
+
+#[test]
+fn right_clicking_a_partition_selects_it_before_showing_its_menu() {
+    let mut app = for_layout_tests();
+    let snapshot = app.disks.data.snapshot().unwrap().clone();
+    let disk = &snapshot.disks[1];
+    let part = disk
+        .partitions
+        .iter()
+        .find(|part| {
+            part.volume
+                .as_ref()
+                .is_some_and(|volume| volume.letters == ['D'])
+        })
+        .expect("D partition");
+    let wanted = Selection::Partition {
+        disk: disk.id.clone(),
+        extent: part.extent,
+    };
+    let ctx = Context::default();
+    crate::theme::apply(&ctx, ThemeMode::Dark, 1.0);
+    let output = frame(&ctx, &mut app, vec2(1100.0, 772.0), Vec::new());
+    let title = find_text(&output, "D:").expect("partition label");
+    pointer_click(&ctx, &mut app, title.center(), PointerButton::Secondary);
+    assert_eq!(app.disks.selection, Some(wanted));
 }

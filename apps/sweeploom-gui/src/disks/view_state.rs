@@ -161,7 +161,17 @@ pub(super) fn same_root(a: &Path, b: &Path) -> bool {
 
 /// A card of a fixed size with 14 x 12 pt padding. Content is clipped to the card.
 pub(super) fn fixed_card(ui: &mut egui::Ui, size: Vec2, add: impl FnOnce(&mut egui::Ui)) -> Rect {
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    fixed_card_response(ui, size, Sense::hover(), add).0
+}
+
+/// A fixed card whose background can also answer clicks without covering its children.
+pub(super) fn fixed_card_response(
+    ui: &mut egui::Ui,
+    size: Vec2,
+    sense: Sense,
+    add: impl FnOnce(&mut egui::Ui),
+) -> (Rect, egui::Response) {
+    let (rect, response) = ui.allocate_exact_size(size, sense);
     ui.painter().rect(
         rect,
         CornerRadius::same(crate::theme::RADIUS_LG),
@@ -177,7 +187,7 @@ pub(super) fn fixed_card(ui: &mut egui::Ui, size: Vec2, add: impl FnOnce(&mut eg
     );
     child.set_clip_rect(rect.intersect(ui.clip_rect()));
     add(&mut child);
-    rect
+    (rect, response)
 }
 
 pub(crate) use crate::format::thousands;

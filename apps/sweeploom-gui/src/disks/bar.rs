@@ -64,6 +64,8 @@ pub(crate) fn paint_bar(
 pub(crate) struct BarOut {
     /// A segment was clicked.
     pub clicked: Option<Extent>,
+    /// A segment was right-clicked.
+    pub secondary: Option<Extent>,
     /// A segment was double-clicked.
     pub double: Option<Extent>,
 }
@@ -117,6 +119,9 @@ pub(crate) fn paint_bar_with(
         response.clone().on_hover_text(tip(part));
         if response.clicked() {
             out.clicked = Some(part.extent);
+        }
+        if response.secondary_clicked() {
+            out.secondary = Some(part.extent);
         }
         if response.double_clicked() {
             out.double = Some(part.extent);

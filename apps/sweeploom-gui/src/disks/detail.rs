@@ -238,7 +238,10 @@ pub(super) fn show(
             return;
         };
         match spot {
-            Spot::Disk(disk) => whole_disk(ui, app, disk),
+            Spot::Disk(disk) => {
+                whole_disk(ui, app, disk);
+                buttons(ui, app, tier, selection, &spot, acts);
+            }
             Spot::Free(disk, extent) => {
                 free_extent(ui, disk, extent);
                 buttons(ui, app, tier, selection, &spot, acts);
