@@ -119,9 +119,9 @@ pub(crate) use {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum ModalView {
     /// Connection table.
-    #[default]
     Flows,
     /// Sankey map.
+    #[default]
     Map,
 }
 

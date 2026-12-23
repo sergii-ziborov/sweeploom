@@ -1,12 +1,10 @@
-//! Open browser pages and the separate task-manager process table.
+//! Task-manager rows for browser and helper processes.
 
 use sweeploom_browser::process_caption;
 use sweeploom_core::{BrowserPart, ProcessKey, ProcessSnapshot, browser_identity};
-use sweeploom_tabs::Titles;
+use sweeploom_tabs::{Request, Titles};
 
-#[cfg(test)]
-use super::browser_pages::{companion_tab, public_companion_tabs, title_request};
-use super::browser_state::BrowserTabsView;
+use super::browser_pages::title_request;
 use crate::format::{cpu_percent_label, format_bytes};
 use crate::sort::{Col, Sort, header_cell};
 use crate::widgets::table_scroll_height;
@@ -30,49 +28,23 @@ struct TaskRow {
 }
 
 pub fn draw(app: &mut crate::app::SweepLoomApp, ui: &mut egui::Ui) {
-    let process_count = app.snapshot.as_ref().map_or(0, |snapshot| {
-        snapshot
-            .processes
-            .iter()
-            .filter(|process| browser_identity(process).is_some())
-            .count()
-    });
-    let page_count = app
-        .browser
-        .titles
-        .latest()
-        .map_or(0, |titles| titles.tabs.len());
-    let mut view = app.browser.tab_view;
-    ui.horizontal(|ui| {
-        ui.selectable_value(
-            &mut view,
-            BrowserTabsView::OpenTabs,
-            if page_count > 0 {
-                format!("Open tabs · {page_count}")
-            } else {
-                "Open tabs".to_owned()
-            },
-        );
-        ui.selectable_value(
-            &mut view,
-            BrowserTabsView::Processes,
-            format!("Processes · {process_count}"),
-        );
-    });
-    app.browser.tab_view = view;
-    ui.add_space(crate::theme::SM);
-    match view {
-        BrowserTabsView::OpenTabs => super::browser_pages::draw(app, ui),
-        BrowserTabsView::Processes => draw_processes(app, ui),
+    if sweeploom_tabs::support().windows {
+        let request = app
+            .snapshot
+            .as_ref()
+            .map_or_else(Request::default, |snapshot| {
+                title_request(&snapshot.processes)
+            });
+        app.browser.titles.want(ui.ctx(), request);
+        ui.ctx().request_repaint_after(crate::open_titles::REFRESH);
     }
+    draw_processes(app, ui);
 }
 
 fn draw_processes(app: &mut crate::app::SweepLoomApp, ui: &mut egui::Ui) {
-    ui.label(
-        RichText::new(
-            "Select a row for process details. Window titles belong only to their main browser process; no renderer-to-tab attribution is guessed.",
-        )
-        .color(crate::theme::muted(ui)),
+    crate::widgets::caption(
+        ui,
+        "Live OS process data. Select a row for details. Window titles belong to main browser processes; addresses appear only when exposed by a process command line.",
     );
     let Some(rows) = app
         .snapshot
@@ -130,7 +102,7 @@ fn collect(processes: &[ProcessSnapshot], titles: Option<&Titles>) -> Vec<TaskRo
                 family: identity.family,
                 role: process_caption(&process.command),
                 linked: address.is_some(),
-                page: page.unwrap_or_else(|| "No address exposed".to_owned()),
+                page: page.unwrap_or_else(|| "—".to_owned()),
                 pid: process.pid,
                 rss: process.rss_bytes,
                 cpu: process.cpu_percent,
@@ -176,7 +148,7 @@ fn sort_rows(rows: &mut [TaskRow], sort: Sort) {
 }
 
 fn show_remote_column(width: f32) -> bool {
-    width >= 760.0
+    width >= 880.0
 }
 
 fn draw_table(
@@ -188,13 +160,15 @@ fn draw_table(
     let height = table_scroll_height(ui).max(140.0);
     let remote = show_remote_column(ui.available_width());
     let (browser, role, address, pid, memory, cpu) = if remote {
-        (96.0, 148.0, 160.0, 68.0, 80.0, 64.0)
+        (96.0, 204.0, 200.0, 64.0, 84.0, 64.0)
     } else {
-        (80.0, 128.0, 120.0, 60.0, 72.0, 56.0)
+        (84.0, 176.0, 140.0, 60.0, 76.0, 60.0)
     };
     let mut table = TableBuilder::new(ui)
         .id_salt("browser-tasks")
         .sense(egui::Sense::click())
+        .striped(true)
+        .resizable(true)
         .max_scroll_height(height)
         .column(Column::exact(browser).clip(true))
         .column(Column::exact(role).clip(true))
@@ -208,7 +182,7 @@ fn draw_table(
     table
         .header(30.0, |mut header| {
             header.col(|ui| header_cell(ui, sort, Col::Status, "Browser"));
-            header.col(|ui| header_cell(ui, sort, Col::Name, "Role"));
+            header.col(|ui| header_cell(ui, sort, Col::Name, "Process"));
             header.col(|ui| {
                 ui.horizontal(|ui| ui.strong("Address / window"));
             });
@@ -240,20 +214,46 @@ fn fill_row(
     remote: bool,
     picked: &mut Option<(ProcessKey, egui::Id)>,
 ) {
+    let mut opened_address = false;
     row.set_selected(highlighted == Some(item.key));
     row.col(|ui| {
         ui.label(item.family);
     });
     row.col(|ui| {
-        ui.add(egui::Label::new(&item.role).truncate());
+        let text = RichText::new(&item.role);
+        let text = if item.role == "Browser" {
+            text.strong()
+        } else {
+            text
+        };
+        ui.add(egui::Label::new(text).truncate())
+            .on_hover_text(&item.role);
     });
     row.col(|ui| {
-        let color = if item.linked {
-            link_color(ui)
+        if item.linked {
+            let response = ui.add(
+                egui::Label::new(RichText::new(&item.page).color(link_color(ui)))
+                    .truncate()
+                    .sense(egui::Sense::click()),
+            );
+            let response =
+                crate::widgets::pointer(response).on_hover_text(format!("Open {}", item.page));
+            if response.clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(item.page.clone()));
+                opened_address = true;
+            }
         } else {
-            crate::theme::muted(ui)
-        };
-        ui.add(egui::Label::new(RichText::new(&item.page).color(color)).truncate());
+            let hint = if item.page == "—" {
+                "Windows exposes no address for this process"
+            } else {
+                "Visible window title; not a page address"
+            };
+            ui.add(
+                egui::Label::new(RichText::new(&item.page).color(crate::theme::muted(ui)))
+                    .truncate(),
+            )
+            .on_hover_text(hint);
+        }
     });
     row.col(|ui| {
         ui.label(RichText::new(item.pid.to_string()).color(crate::theme::muted(ui)));
@@ -268,11 +268,12 @@ fn fill_row(
     });
     if remote {
         row.col(|ui| {
-            ui.add(egui::Label::new(&item.remote).truncate());
+            ui.add(egui::Label::new(&item.remote).truncate())
+                .on_hover_text(&item.remote);
         });
     }
     let response = crate::widgets::pointer(row.response());
-    if response.clicked() {
+    if response.clicked() && !opened_address {
         *picked = Some((item.key, response.id));
     }
 }

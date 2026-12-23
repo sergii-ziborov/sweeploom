@@ -41,7 +41,7 @@ struct Item {
 pub(super) fn worth_a_look(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let hogs = session_pressure::heaviest(app);
     let note = session_pressure::heaviest_caption(app, &hogs);
-    let heavy = heaviest(hogs);
+    let heavy = heaviest(app, hogs, crate::widgets::logical_cores(ui.ctx()));
     let other = opportunities(app);
     let wide = ui.available_width() >= 900.0;
     let go = RefCell::new(None);
@@ -185,14 +185,43 @@ fn empty_text() -> &'static str {
     }
 }
 
-fn heaviest(hogs: Vec<session_pressure::Hog>) -> Vec<Item> {
+fn heaviest(
+    app: &SweepLoomApp,
+    hogs: Vec<session_pressure::Hog>,
+    logical_cores: usize,
+) -> Vec<Item> {
     hogs.into_iter()
-        .map(|hog| Item {
-            sub: format!("{:.0}% of RAM in use", hog.share * 100.0),
-            title: hog.title,
-            size: format_bytes(hog.rss),
-            share: Some(hog.share),
-            go: Go::Session(hog.id),
+        .map(|hog| {
+            let resources = app
+                .sessions
+                .iter()
+                .find(|session| session.id == hog.id)
+                .map(|session| {
+                    let disk =
+                        crate::screens::session_resources::disk_rate(session, app.sample_period)
+                            .map_or_else(
+                                || "Disk —".to_owned(),
+                                |(read, write)| {
+                                    format!(
+                                        "Disk ↓ {}/s ↑ {}/s",
+                                        format_bytes(read.max(0.0) as u64),
+                                        format_bytes(write.max(0.0) as u64)
+                                    )
+                                },
+                            );
+                    format!(
+                        "CPU {} · {disk}",
+                        crate::format::cpu_percent_label(session.cpu_percent, logical_cores)
+                    )
+                })
+                .unwrap_or_else(|| "CPU — · Disk —".to_owned());
+            Item {
+                sub: format!("{:.0}% RAM · {resources}", hog.share * 100.0),
+                title: hog.title,
+                size: format_bytes(hog.rss),
+                share: Some(hog.share),
+                go: Go::Session(hog.id),
+            }
         })
         .collect()
 }
@@ -217,7 +246,7 @@ fn opportunities(app: &SweepLoomApp) -> Vec<Item> {
     if pressure.rss_bytes() > 0 && items.len() < 8 {
         items.push(Item {
             title: "Browser".to_owned(),
-            sub: "open Browser — companion needed for tab discard".to_owned(),
+            sub: "open Browser — inspect process trees and helper roles".to_owned(),
             size: format_bytes(pressure.rss_bytes()),
             share: None,
             go: Go::Dest(Dest::Screen(Nav::Browser)),

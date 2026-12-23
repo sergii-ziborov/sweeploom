@@ -89,11 +89,6 @@ impl OpenTitles {
         self.latest.as_ref().map(|stored| &stored.titles)
     }
 
-    /// A read has been asked for and has not come back yet.
-    pub(crate) fn loading(&self) -> bool {
-        self.pending.is_some()
-    }
-
     /// Forget everything. Titles are not kept while the window is hidden.
     pub(crate) fn clear(&mut self) {
         if !self.pinned {
@@ -121,7 +116,7 @@ mod tests {
     #[test]
     fn a_new_store_has_nothing_and_is_not_loading() {
         let titles = OpenTitles::default();
-        assert!(titles.latest().is_none() && !titles.loading());
+        assert!(titles.latest().is_none() && titles.pending.is_none());
     }
 
     #[test]
@@ -136,7 +131,7 @@ mod tests {
             pinned: false,
         };
         titles.clear();
-        assert!(titles.latest().is_none() && !titles.loading());
+        assert!(titles.latest().is_none() && titles.pending.is_none());
     }
 
     #[test]
@@ -157,6 +152,6 @@ mod tests {
         .expect("send");
         titles.take_finished();
         assert_eq!(titles.latest().map(|item| item.unreadable), Some(3));
-        assert!(!titles.loading());
+        assert!(titles.pending.is_none());
     }
 }

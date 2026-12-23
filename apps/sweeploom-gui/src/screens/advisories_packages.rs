@@ -71,8 +71,15 @@ fn rows(report: &Report, state: &State) -> Vec<Row> {
             .or_default() += 1;
     }
     let mut groups: BTreeMap<String, Vec<Package>> = BTreeMap::new();
+    let mut seen = HashSet::new();
     for package in &report.packages {
-        if !query.is_empty() && !matches(package, &query) {
+        let identity = (
+            package.ecosystem.clone(),
+            package.name.clone(),
+            package.version.clone(),
+            package.source.clone(),
+        );
+        if !seen.insert(identity) || (!query.is_empty() && !matches(package, &query)) {
             continue;
         }
         let group = match state.grouping {
@@ -115,8 +122,8 @@ fn rows(report: &Report, state: &State) -> Vec<Row> {
                 .unwrap_or(0);
             Row {
                 key: format!(
-                    "installed:{}:{}:{}",
-                    package.ecosystem, package.name, package.version
+                    "installed:{}:{}:{}:{}",
+                    package.ecosystem, package.name, package.version, package.source
                 ),
                 group: None,
                 package: Some(package),
@@ -359,7 +366,20 @@ fn toolbar(ui: &mut egui::Ui, report: &Report, state: &mut State) {
         if widgets::button(ui, "Clear", !state.search.trim().is_empty()).clicked() {
             state.search.clear();
         }
-        widgets::caption(ui, format!("{} packages", report.packages.len()));
+        let total = report
+            .packages
+            .iter()
+            .map(|package| {
+                (
+                    package.ecosystem.as_str(),
+                    package.name.as_str(),
+                    package.version.as_str(),
+                    package.source.as_str(),
+                )
+            })
+            .collect::<HashSet<_>>()
+            .len();
+        widgets::caption(ui, format!("{total} packages"));
     });
 }
 
@@ -392,6 +412,35 @@ mod tests {
             ecosystem: ecosystem.to_owned(),
             source: if ecosystem == "npm" { "npm" } else { "pip" }.to_owned(),
         }
+    }
+
+    #[test]
+    fn identical_inventory_rows_are_deduplicated_without_merging_real_variants() {
+        let original = package("left-pad", "npm");
+        let mut other_version = original.clone();
+        other_version.version = "2.0.0".to_owned();
+        let mut other_source = original.clone();
+        other_source.source = "global npm".to_owned();
+        let report = Report {
+            packages: vec![original.clone(), original, other_version, other_source],
+            checked: 4,
+            hits: Vec::new(),
+            notes: Vec::new(),
+            partial: false,
+        };
+        let listed = rows(&report, &State::default());
+        let packages: Vec<_> = listed
+            .iter()
+            .filter_map(|row| row.package.as_ref())
+            .collect();
+        assert_eq!(packages.len(), 3);
+        assert!(listed.iter().any(|row| {
+            row.group
+                .as_ref()
+                .is_some_and(|(label, count)| label == "npm" && *count == 3)
+        }));
+        let keys: HashSet<_> = listed.iter().map(|row| &row.key).collect();
+        assert_eq!(keys.len(), listed.len(), "row IDs must stay unique");
     }
 
     #[test]

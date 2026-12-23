@@ -51,7 +51,7 @@ fn draw(app: &SweepLoomApp, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         if widgets::button(ui, "Refresh", true).clicked() {
             acts.push(Act::Refresh);
         }
-        let note = "Read now \u{b7} NVMe counters need no admin; SATA counters need admin";
+        let note = "Read now \u{b7} USB bridges and SATA counters may require admin access";
         widgets::caption(ui, note);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let missing = snapshot.disks.iter().find(|d| {

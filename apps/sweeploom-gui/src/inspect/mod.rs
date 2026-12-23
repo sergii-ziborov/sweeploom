@@ -200,6 +200,7 @@ impl Inspect {
     ) {
         self.open(Subject::Process(key), InspectTab::Network, from);
         if let Some(open) = &mut self.open {
+            open.net.view = crate::netview::ModalView::Flows;
             open.net.selected = Some(flow);
         }
     }
@@ -214,6 +215,7 @@ impl Inspect {
     ) {
         self.open(subject, InspectTab::Network, from);
         if let Some(open) = &mut self.open {
+            open.net.view = crate::netview::ModalView::Flows;
             open.net.filter = filter;
             open.net.listeners = true;
         }

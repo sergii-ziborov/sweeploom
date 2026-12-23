@@ -198,6 +198,34 @@ impl Handle {
         Self::open_with(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, 0)
     }
 
+    /// One in-place `DeviceIoControl`, for protocols such as SCSI pass-through whose
+    /// data buffer is referenced by a pointer inside the input itself.
+    pub fn control_in_place(&self, code: u32, buffer: &mut [u8]) -> Result<usize, u32> {
+        use windows_sys::Win32::System::IO::DeviceIoControl;
+        let mut written = 0_u32;
+        let pointer = buffer.as_mut_ptr();
+        // SAFETY: the handle is live; one allocation backs both the input and output for the
+        // duration of this synchronous call, as SCSI_PASS_THROUGH_DIRECT requires. No Rust
+        // references alias it across the FFI call, and no overlapped I/O is used.
+        let ok = unsafe {
+            DeviceIoControl(
+                self.raw,
+                code,
+                pointer.cast(),
+                buffer.len() as u32,
+                pointer.cast(),
+                buffer.len() as u32,
+                &mut written,
+                std::ptr::null_mut(),
+            )
+        };
+        if ok == 0 {
+            Err(last_error())
+        } else {
+            Ok(written as usize)
+        }
+    }
+
     /// One `DeviceIoControl` into `out`: bytes written, or the Windows error code.
     pub fn control(&self, code: u32, input: &[u8], out: &mut [u8]) -> Result<usize, u32> {
         let (ok, written, error) = self.call(code, input, out);

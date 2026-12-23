@@ -8,7 +8,7 @@ use crate::nav::Nav;
 const CLEANUP: &str = "Explorer shows the last scan you ran. Nothing scans in the background: press Scan or Rescan to walk again. Filters choose what the table shows. Size is allocated disk blocks. Symlinks are not followed. Every cleanup shows its exact targets before confirmation.";
 const SESSIONS: &str = "Logical sessions sit on the OS process tree. Click a row for members. A forgotten shell under Claude can be stopped without ending the agent.";
 const NETWORK: &str = "Processes lists who talks to whom; select a row for its sockets. Flows is one row per connection, colored like Wireshark. Map shows where connections go in the last 5 minutes. Ports lists every open port with its owner, how far it can be reached and what you can do about it.";
-const BROWSER: &str = "Process trees group a browser. Open tabs lists real page titles by window, with addresses and states from a fresh companion. Processes shows roles, memory, CPU, sockets and close without guessing which renderer owns a tab.";
+const BROWSER: &str = "Process trees group each browser. Processes shows task-manager roles, memory, CPU, sockets and clickable addresses when the OS exposes them. Later keeps saved links.";
 const OVERVIEW: &str =
     "Live pressure across memory, CPU and disk. Click a tile or a session to open it.";
 const WATCH: &str = "Watch looks at traffic, apps and sensitive files while SweepLoom is open and raises an alert for patterns that are often malicious. It only observes and never stops anything. No alert does not mean safe.";

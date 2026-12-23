@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use crate::sort::Sort;
 use sweeploom_core::SessionKind;
 
-use super::session_rows::{Line, SessionRow, table_lines};
+use super::session_rows::{GroupRow, Line, SessionRow, table_lines};
 
 fn row(title: &str, rss: u64, index: usize) -> SessionRow {
     SessionRow {
@@ -17,6 +17,9 @@ fn row(title: &str, rss: u64, index: usize) -> SessionRow {
         kind: SessionKind::GenericApp,
         rss,
         cpu: 1.0,
+        disk: Some((100.0, 20.0)),
+        network: Some((50.0, 10.0)),
+        gpu: Some(2.0),
         procs: 2,
         status: "Active now".to_owned(),
         project: "Unknown".to_owned(),
@@ -24,6 +27,13 @@ fn row(title: &str, rss: u64, index: usize) -> SessionRow {
         memory_tip: String::new(),
         icon: None,
     }
+}
+
+fn group_row(line: &Line) -> &GroupRow {
+    let Line::Group(group) = line else {
+        panic!("expected a group row");
+    };
+    group
 }
 
 #[test]
@@ -35,16 +45,11 @@ fn two_cursors_collapse_to_one_group() {
     ];
     let lines = table_lines(&rows, Sort::size_desc(), &HashSet::new());
     assert_eq!(lines.len(), 2);
-    assert!(matches!(
-        &lines[0],
-        Line::Group {
-            title,
-            count: 2,
-            rss: 140,
-            expanded: false,
-            ..
-        } if title == "Cursor"
-    ));
+    let group = group_row(&lines[0]);
+    assert_eq!(group.title, "Cursor");
+    assert_eq!(group.count, 2);
+    assert_eq!(group.rss, 140);
+    assert!(!group.expanded);
     assert!(matches!(
         &lines[1],
         Line::Session {
@@ -61,7 +66,7 @@ fn expanding_a_group_shows_members() {
     let open = HashSet::from(["Cursor".into()]);
     let lines = table_lines(&rows, Sort::size_desc(), &open);
     assert_eq!(lines.len(), 3);
-    assert!(matches!(&lines[0], Line::Group { expanded: true, .. }));
+    assert!(group_row(&lines[0]).expanded);
     assert!(matches!(&lines[1], Line::Session { nested: true, .. }));
     assert!(matches!(&lines[2], Line::Session { nested: true, .. }));
 }
@@ -92,15 +97,39 @@ fn counts_distinguish_launches_all_members_and_node_executables() {
     second.procs = 4;
     second.node_procs = 1;
     let lines = table_lines(&[first, second], Sort::size_desc(), &HashSet::new());
-    assert!(matches!(
-        lines[0],
-        Line::Group {
-            count: 2,
-            procs: 9,
-            node_procs: 2,
-            ..
-        }
-    ));
+    let group = group_row(&lines[0]);
+    assert_eq!(group.count, 2);
+    assert_eq!(group.procs, 9);
+    assert_eq!(group.node_procs, 2);
+}
+
+#[test]
+fn groups_sum_resource_rates_but_keep_unknown_values_unknown() {
+    let mut first = row("Cursor", 100, 0);
+    first.disk = Some((100.0, 20.0));
+    first.network = Some((50.0, 10.0));
+    first.gpu = Some(2.0);
+    let mut second = row("Cursor", 40, 1);
+    second.disk = Some((25.0, 5.0));
+    second.network = Some((10.0, 2.0));
+    second.gpu = Some(3.0);
+    let lines = table_lines(&[first.clone(), second], Sort::size_desc(), &HashSet::new());
+    let group = group_row(&lines[0]);
+    assert_eq!(group.disk, Some((125.0, 25.0)));
+    assert_eq!(group.network, Some((60.0, 12.0)));
+    assert!(
+        group
+            .gpu
+            .is_some_and(|gpu| (gpu - 5.0).abs() < f32::EPSILON)
+    );
+
+    first.disk = None;
+    let lines = table_lines(
+        &[first, row("Cursor", 40, 1)],
+        Sort::size_desc(),
+        &HashSet::new(),
+    );
+    assert_eq!(group_row(&lines[0]).disk, None);
 }
 
 #[test]

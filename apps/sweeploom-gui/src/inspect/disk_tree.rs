@@ -10,6 +10,8 @@ use sweeploom_procio::{OpenFile, OpenKind};
 pub(super) struct Item {
     pub file: OpenFile,
     pub owner: Option<String>,
+    /// Completed polls in which this path was seen and total completed polls.
+    pub observation: (u32, u32),
 }
 
 /// One file under a folder.
@@ -20,6 +22,8 @@ pub(super) struct Row {
     pub read: bool,
     pub write: bool,
     pub owner: Option<String>,
+    /// Completed polls in which this path was seen and total completed polls.
+    pub observation: (u32, u32),
 }
 
 /// A folder that holds open files, or is itself held open.
@@ -66,13 +70,33 @@ pub(super) fn group(items: &[Item], home: &Path, filter: &str) -> Vec<Folder> {
         if file.kind == OpenKind::Dir {
             folder.held = true;
         } else {
-            folder.rows.push(Row {
-                name: file_name(&file.path),
-                path: file.path.clone(),
-                read: file.read,
-                write: file.write,
-                owner: item.owner.clone(),
-            });
+            if let Some(row) = folder.rows.iter_mut().find(|row| row.path == file.path) {
+                row.read |= file.read;
+                row.write |= file.write;
+                row.observation.0 = row.observation.0.max(item.observation.0);
+                row.observation.1 = row.observation.1.max(item.observation.1);
+                if let Some(owner) = &item.owner
+                    && row
+                        .owner
+                        .as_ref()
+                        .is_none_or(|owners| !owners.split(", ").any(|known| known == owner))
+                {
+                    row.owner = Some(
+                        row.owner
+                            .take()
+                            .map_or_else(|| owner.clone(), |owners| format!("{owners}, {owner}")),
+                    );
+                }
+            } else {
+                folder.rows.push(Row {
+                    name: file_name(&file.path),
+                    path: file.path.clone(),
+                    read: file.read,
+                    write: file.write,
+                    owner: item.owner.clone(),
+                    observation: item.observation,
+                });
+            }
         }
     }
     let needle = filter.trim().to_lowercase();

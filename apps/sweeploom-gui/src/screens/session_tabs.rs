@@ -1,11 +1,10 @@
-//! Tabs part of the session Inspector: open tab titles of a browser and the
-//! window titles of a browser or an app. Titles only: no page content, URLs,
+//! Window titles in the session Inspector. Titles only: no page content, URLs,
 //! cookies or history are read.
 
 use eframe::egui::{self, RichText};
 use sweeploom_core::{LiveSession, SessionKind};
 use sweeploom_session::{RoleKind, process_role};
-use sweeploom_tabs::{OpenTab, OpenWindow, Request, Titles};
+use sweeploom_tabs::{OpenWindow, Request, Titles};
 
 use super::session_lookup::ProcessIndex;
 use crate::app::SweepLoomApp;
@@ -30,17 +29,12 @@ pub(super) fn applies(app: &SweepLoomApp, session: &LiveSession) -> bool {
         .is_some_and(|role| matches!(role.kind, RoleKind::Browser | RoleKind::Main))
 }
 
-/// Tab name of the segment: tabs for a browser, windows for an app.
-pub(super) fn label(session: &LiveSession) -> &'static str {
-    if session.kind == SessionKind::Browser {
-        "Tabs"
-    } else {
-        "Windows"
-    }
+/// Name of the Inspector segment.
+pub(super) fn label(_session: &LiveSession) -> &'static str {
+    "Windows"
 }
 
-/// Processes to ask about: every member's windows, and the tab strips of the
-/// browser's own processes.
+/// Processes whose visible windows should be read.
 fn request(app: &SweepLoomApp, session: &LiveSession) -> Request {
     let mut request = Request::default();
     let Some(snapshot) = &app.snapshot else {
@@ -49,12 +43,8 @@ fn request(app: &SweepLoomApp, session: &LiveSession) -> Request {
     let index = ProcessIndex::new(&snapshot.processes);
     for process in session.processes.iter().filter_map(|key| index.get(*key)) {
         request.window_pids.push(process.pid);
-        if process_role(process).is_some_and(|role| role.kind == RoleKind::Browser) {
-            request.tab_pids.push(process.pid);
-        }
     }
     request.window_pids.sort_unstable();
-    request.tab_pids.sort_unstable();
     request
 }
 
@@ -69,21 +59,15 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSess
         // Titles are read from the desktop as it is now, and pids of a past moment may be reused.
         widgets::caption(
             ui,
-            "Window and tab titles are not recorded. Back to live to read them.",
+            "Window titles are not recorded. Back to live to read them.",
         );
         return;
     }
-    let browser = session.kind == SessionKind::Browser;
     let request = request(app, session);
     app.inspect.titles.want(ui.ctx(), request);
     ui.ctx().request_repaint_after(crate::open_titles::REFRESH);
-    let note = if browser {
-        "Titles only. No page content, URLs, cookies or history are read."
-    } else {
-        "Window titles only. This app's content is not read."
-    };
     widgets::row(ui, 20.0, |ui| {
-        widgets::caption(ui, note);
+        widgets::caption(ui, "Window titles only. This app's content is not read.");
     });
     ui.add_space(theme::SM);
     let Some(titles) = app.inspect.titles.latest() else {
@@ -94,17 +78,11 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSess
         .id_salt(("session-tabs", session.id.0))
         .auto_shrink([false, false])
         .max_height(ui.available_height())
-        .show(ui, |ui| {
-            body(ui, titles, browser, app.inspect.titles.loading())
-        });
+        .show(ui, |ui| body(ui, titles));
 }
 
-fn body(ui: &mut egui::Ui, titles: &Titles, browser: bool, loading: bool) {
+fn body(ui: &mut egui::Ui, titles: &Titles) {
     ui.spacing_mut().item_spacing.y = 2.0;
-    if browser {
-        tabs_section(ui, titles, loading);
-    }
-    ui.add_space(theme::SM);
     windows_section(ui, &titles.windows);
 }
 
@@ -112,75 +90,6 @@ fn heading(ui: &mut egui::Ui, text: String) {
     ui.add_space(theme::XS);
     ui.label(RichText::new(text).strong());
     ui.add_space(2.0);
-}
-
-fn tabs_section(ui: &mut egui::Ui, titles: &Titles, loading: bool) {
-    heading(ui, format!("Open tabs \u{b7} {}", titles.tabs.len()));
-    if titles.timed_out {
-        widgets::caption(
-            ui,
-            "The browser did not answer in time. Showing the last tabs. Its window titles are hidden until it answers.",
-        );
-    }
-    if titles.tabs.is_empty() && !loading {
-        let why = if titles.unreadable > 0 {
-            "No tab strip could be read. A busy browser, or one that hides its tab strip, does not answer."
-        } else {
-            "No tab strip found. Browser windows may be minimized to the tray, or all private."
-        };
-        widgets::caption(ui, why);
-        return;
-    }
-    let windows: Vec<usize> = {
-        let mut seen: Vec<usize> = Vec::new();
-        for tab in &titles.tabs {
-            if !seen.contains(&tab.window) {
-                seen.push(tab.window);
-            }
-        }
-        seen
-    };
-    for (number, window) in windows.iter().enumerate() {
-        let tabs: Vec<&OpenTab> = titles
-            .tabs
-            .iter()
-            .filter(|tab| tab.window == *window)
-            .collect();
-        if windows.len() > 1 {
-            let text = format!("Window {} \u{b7} {} tabs", number + 1, tabs.len());
-            ui.label(RichText::new(text).size(12.5).color(theme::muted(ui)));
-        }
-        for tab in tabs {
-            tab_row(ui, tab);
-        }
-    }
-    ui.add_space(theme::XS);
-    widgets::caption(
-        ui,
-        "Renderer processes are not matched to tabs: their command line does not name a site.",
-    );
-}
-
-fn tab_row(ui: &mut egui::Ui, tab: &OpenTab) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        let (dot, response) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
-        let color = if tab.active {
-            theme::accent()
-        } else {
-            theme::muted(ui).gamma_multiply(0.5)
-        };
-        ui.painter().circle_filled(dot.center(), 4.0, color);
-        if tab.active {
-            response.on_hover_text("Showing in its window");
-        }
-        let mut text = RichText::new(&tab.title);
-        if tab.active {
-            text = text.strong();
-        }
-        ui.add(egui::Label::new(text).truncate().selectable(false))
-            .on_hover_text(&tab.title);
-    });
 }
 
 fn windows_section(ui: &mut egui::Ui, windows: &[OpenWindow]) {
@@ -191,7 +100,7 @@ fn windows_section(ui: &mut egui::Ui, windows: &[OpenWindow]) {
     }
     for window in windows {
         let text = if window.private {
-            RichText::new("Private window (title and tabs hidden)").color(theme::muted(ui))
+            RichText::new("Private window (title hidden)").color(theme::muted(ui))
         } else {
             RichText::new(&window.title)
         };

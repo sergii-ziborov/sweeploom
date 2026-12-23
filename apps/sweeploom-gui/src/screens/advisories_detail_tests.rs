@@ -60,6 +60,16 @@ fn detail_text_contains_context_folders_dates_links_and_description() {
 }
 
 #[test]
+fn repeated_summary_and_consecutive_description_blocks_appear_once() {
+    let mut item = hit();
+    item.description =
+        "A vulnerability\n\nA vulnerability\n\nExploit details.\n\nExploit details.".to_owned();
+    let text = detail_text(&item);
+    assert_eq!(text.matches("A vulnerability").count(), 1, "{text}");
+    assert_eq!(text.matches("Exploit details.").count(), 1, "{text}");
+}
+
+#[test]
 fn unmaintained_notices_are_not_called_vulnerabilities() {
     let mut item = hit();
     item.kind = Kind::Unmaintained;

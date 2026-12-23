@@ -1,8 +1,9 @@
 //! Open-files batch job: one in flight, first run when the Disk tab shows,
 //! then every five seconds. Results stream in member by member.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::panic::AssertUnwindSafe;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -45,6 +46,11 @@ pub(crate) struct DiskJob {
     asked: Vec<ProcessKey>,
     /// Latest listing per member.
     pub cache: HashMap<ProcessKey, DiskEntry>,
+    /// Paths found by the batch currently in flight, deduplicated across members.
+    batch_paths: HashSet<PathBuf>,
+    /// `(batches seen, completed batches)` for every path ever observed.
+    observations: HashMap<PathBuf, (u32, u32)>,
+    refreshes: u32,
     /// Members done and total, while a job runs.
     pub progress: Option<(usize, usize)>,
     next_due: Option<Instant>,
@@ -74,6 +80,9 @@ impl DiskJob {
             rx: None,
             asked: Vec::new(),
             cache: HashMap::new(),
+            batch_paths: HashSet::new(),
+            observations: HashMap::new(),
+            refreshes: 0,
             progress: None,
             next_due: None,
             runner,
@@ -134,9 +143,25 @@ impl DiskJob {
         }
     }
 
+    /// How often this path was present in completed open-handle polls.
+    pub(super) fn observation(&self, path: &Path) -> (u32, u32) {
+        self.observations
+            .get(path)
+            .copied()
+            .unwrap_or((0, self.refreshes))
+    }
+
     fn accept(&mut self, key: ProcessKey, listing: Listing, now: Instant) {
         if let Some((done, _)) = &mut self.progress {
             *done += 1;
+        }
+        if let Listing::Files { items, .. } = &listing {
+            self.batch_paths.extend(
+                items
+                    .iter()
+                    .filter(|file| file.kind == sweeploom_procio::OpenKind::File)
+                    .map(|file| file.path.clone()),
+            );
         }
         let kept = listing == Listing::Gone
             && self
@@ -149,6 +174,16 @@ impl DiskJob {
     }
 
     fn finish(&mut self, now: Instant) {
+        self.refreshes = self.refreshes.saturating_add(1);
+        for (path, (seen, total)) in &mut self.observations {
+            *total = self.refreshes;
+            if self.batch_paths.contains(path) {
+                *seen = seen.saturating_add(1);
+            }
+        }
+        for path in self.batch_paths.drain() {
+            self.observations.entry(path).or_insert((1, self.refreshes));
+        }
         for key in self.asked.drain(..) {
             self.cache.entry(key).or_insert_with(|| DiskEntry {
                 listing: Listing::Unsupported("Open files could not be read."),

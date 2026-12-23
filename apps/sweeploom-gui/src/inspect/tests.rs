@@ -66,12 +66,38 @@ fn one_process(pid: u32) -> (ProcessSnapshot, SweepLoomApp) {
 }
 
 #[test]
+fn direct_flow_links_open_the_table_not_the_map() {
+    let mut inspect = Inspect::default();
+    let flow = crate::netview::FlowKey {
+        owner: key(1),
+        proto: sweeploom_core::NetProto::Tcp,
+        local: "127.0.0.1:10000".parse().unwrap(),
+        remote: Some("127.0.0.1:443".parse().unwrap()),
+    };
+    inspect.open_flow(key(1), flow, None);
+    assert_eq!(
+        inspect.open.as_ref().map(|open| open.net.view),
+        Some(crate::netview::ModalView::Flows)
+    );
+}
+
+#[test]
 fn open_replace_and_close() {
     let mut inspect = Inspect::default();
     assert!(!inspect.wants_live());
     inspect.open(Subject::Process(key(1)), InspectTab::Network, None);
     assert!(inspect.wants_live());
+    assert_eq!(
+        inspect.open.as_ref().map(|open| open.net.view),
+        Some(crate::netview::ModalView::Map),
+        "Network opens on the visual Sankey map"
+    );
     inspect.open_filtered(Subject::Process(key(1)), "port:80".to_owned(), None);
+    assert_eq!(
+        inspect.open.as_ref().map(|open| open.net.view),
+        Some(crate::netview::ModalView::Flows),
+        "a direct filter link opens the matching flow rows"
+    );
     assert_eq!(
         inspect.open.as_ref().map(|o| o.net.filter.as_str()),
         Some("port:80")

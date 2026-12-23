@@ -71,6 +71,9 @@ fn sync_board(app: &mut SweepLoomApp) {
             .unwrap_or(&[]),
         captured_at: app.snapshot.as_ref().map(|item| item.captured_at),
         sampled: app.snapshot.is_some(),
+        disk_secs: app.sample_period,
+        flows: &app.net.flows,
+        gpu: app.vitals.latest().and_then(|now| now.reading.gpu.as_ref()),
         versions: &app.node_versions,
         search: &app.session_search,
         show_all: app.show_all_apps,
@@ -97,7 +100,7 @@ fn cursor_keys(
         .enumerate()
         .filter_map(|(at, line)| match line {
             Line::Session { index, .. } => app.sessions.get(*index).map(|s| (at, s.id)),
-            Line::Group { .. } => None,
+            Line::Group(_) => None,
         })
         .collect();
     let last = rows.len().checked_sub(1)?;
@@ -163,14 +166,14 @@ fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let mut planned = std::mem::take(&mut app.planned_keys);
     let mut clicks = Clicks::default();
     let row_count = app.session_board.lines.len();
-    // Fixed columns add up to about 900 pt: below that they shrink and clip.
-    let narrow = ui.available_width() < 900.0;
+    // Resource columns need room for both directions; below that they shrink and clip.
+    let narrow = ui.available_width() < 1_200.0;
     let pick = |wide: f32, tight: f32| if narrow { tight } else { wide };
     widgets::fit::trailing(ui, 0.0, |ui, height| {
         // TableBuilder paints resize guides using the containing UI's bottom.
         // Keep both their paint and hit area inside the reserved table region.
         ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
-        let mut table = crate::widgets::table(ui, "sessions-workloads-v3")
+        let mut table = crate::widgets::table(ui, "sessions-workloads-v4")
             .striped(true)
             .resizable(true)
             .sense(egui::Sense::click())
@@ -182,6 +185,9 @@ fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             .column(Column::exact(pick(104.0, 76.0)).clip(true))
             .column(Column::exact(pick(132.0, 100.0)).clip(true))
             .column(Column::exact(pick(72.0, 52.0)).clip(true))
+            .column(Column::exact(pick(142.0, 112.0)).clip(true))
+            .column(Column::exact(pick(142.0, 112.0)).clip(true))
+            .column(Column::exact(pick(58.0, 46.0)).clip(true))
             .column(Column::exact(pick(168.0, 108.0)).clip(true))
             .column(
                 Column::initial(240.0)
@@ -202,6 +208,17 @@ fn draw_session_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                     header_cell_with_tip(ui, &mut sort, Col::Size, "Memory", MEMORY_TIP);
                 });
                 header.col(|ui| header_cell(ui, &mut sort, Col::Cpu, "CPU"));
+                header.col(|ui| {
+                    ui.strong("Disk ↓ ↑")
+                        .on_hover_text("Current read / write bytes per second");
+                });
+                header.col(|ui| {
+                    ui.strong("Network ↓ ↑")
+                        .on_hover_text("Current received / sent bytes per second");
+                });
+                header.col(|ui| {
+                    ui.strong("GPU").on_hover_text("Current GPU utilisation");
+                });
                 header.col(|ui| header_cell(ui, &mut sort, Col::Status, "Status"));
                 header.col(|ui| {
                     ui.strong("Project / cwd");

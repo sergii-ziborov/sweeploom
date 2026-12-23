@@ -49,6 +49,8 @@ pub struct SweepLoomApp {
     /// The last sample taken in the tray for the timeline alone (not Watch's).
     pub(crate) last_tray_sample: Option<Instant>,
     pub(crate) snapshot: Option<ProcessSnapshotSet>,
+    /// Elapsed time behind the current per-process disk deltas.
+    pub(crate) sample_period: Option<std::time::Duration>,
     pub(crate) sessions: Vec<LiveSession>,
     pub(crate) session_board: crate::screens::SessionBoard,
     pub(crate) node_versions: crate::node_versions::NodeVersions,

@@ -177,6 +177,9 @@ pub struct Analysis {
     pub fingerprint: String,
     /// Bitmaps per volume (`files` empty, `bins` set).
     pub bitmaps: Vec<(VolumeId, ClusterMap)>,
+    /// NVMe health read by the elevated helper, including USB bridge fallbacks.
+    #[serde(default)]
+    pub nvme: Option<NvmeHealth>,
     /// Reliability counters.
     pub counters: Option<Counters>,
     /// BitLocker state per volume.

@@ -161,16 +161,11 @@ fn browser_trees(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
 
 fn browser_tabs(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
     browser(app, crate::screens::BrowserPane::Tabs);
-    app.browser.tab_view = crate::screens::BrowserTabsView::OpenTabs;
     app.browser.titles.pin(super::titles::edge_titles());
-    app.browser.companion = Some(super::titles::edge_companion());
-    app.browser.companion_at = Some(std::time::Instant::now());
-    app.browser.companion_error = None;
 }
 
 fn browser_processes(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
     browser_tabs(app, ctx, picks);
-    app.browser.tab_view = crate::screens::BrowserTabsView::Processes;
 }
 
 fn browser_later(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {

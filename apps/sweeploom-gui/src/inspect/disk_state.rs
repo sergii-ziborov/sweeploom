@@ -67,6 +67,7 @@ pub(super) fn collect(
                 ready.items.extend(items.iter().map(|file| Item {
                     file: file.clone(),
                     owner: owner.clone(),
+                    observation: job.observation(&file.path),
                 }));
                 ready.truncated |= *truncated;
                 ready.timed_out |= *timed_out;

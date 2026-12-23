@@ -18,6 +18,7 @@ fn item(path: PathBuf, kind: OpenKind, read: bool, write: bool, owner: Option<&s
             write,
         },
         owner: owner.map(str::to_owned),
+        observation: (1, 1),
     }
 }
 

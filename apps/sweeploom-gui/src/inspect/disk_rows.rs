@@ -10,8 +10,9 @@ use crate::icons::{self, Glyph, TabGlyph};
 use crate::theme::{self, Tone};
 use crate::widgets;
 
-const ROW_HEIGHT: f32 = 28.0;
+const ROW_HEIGHT: f32 = 40.0;
 const ACCESS_TIP: &str = "Access the file was opened with; not live activity.";
+const OBSERVATION_TIP: &str = "Completed open-handle polls in which this path was present. This is not live I/O, a read count, or total file usage.";
 
 /// The scrolling list, `height` tall. Rows beyond the viewport are not drawn.
 pub(super) fn list(
@@ -130,11 +131,26 @@ fn file_row(ui: &mut egui::Ui, row: &Row, actions: &mut Vec<Action>) {
         rect,
         |ui| {
             ui.add_space(32.0);
-            ui.add(
-                egui::Label::new(RichText::new(&row.name).size(13.0))
-                    .truncate()
-                    .selectable(false),
-            );
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.add(
+                    egui::Label::new(RichText::new(&row.name).size(13.0))
+                        .truncate()
+                        .selectable(false),
+                );
+                let (seen, total) = row.observation;
+                let observed = if total == 0 {
+                    "waiting for the first completed refresh".to_owned()
+                } else {
+                    format!("seen {seen}/{total} refreshes")
+                };
+                ui.add(
+                    egui::Label::new(RichText::new(observed).size(10.5).color(theme::muted(ui)))
+                        .truncate()
+                        .selectable(false),
+                )
+                .on_hover_text(OBSERVATION_TIP);
+            });
         },
         |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -157,9 +173,10 @@ fn file_row(ui: &mut egui::Ui, row: &Row, actions: &mut Vec<Action>) {
             }
         },
     );
-    response
-        .clone()
-        .on_hover_text(crate::format::short_path(&row.path));
+    response.clone().on_hover_text(format!(
+        "{}\n{OBSERVATION_TIP}",
+        crate::format::short_path(&row.path)
+    ));
     response.context_menu(|ui| {
         if ui.button("Copy path").clicked() {
             actions.push(Action::Copy(crate::format::short_path(&row.path)));

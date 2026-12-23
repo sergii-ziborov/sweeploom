@@ -21,6 +21,7 @@ pub mod pipe;
 pub mod ps;
 pub mod ps_scripts;
 pub mod read;
+pub mod realtek;
 pub mod registry;
 pub mod runner;
 pub mod volumes;

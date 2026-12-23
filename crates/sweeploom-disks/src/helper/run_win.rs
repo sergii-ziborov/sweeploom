@@ -18,7 +18,7 @@ use crate::model_plan::{OpEvent, OpRequest, Phase};
 use crate::protocol::{self, Control, exit};
 use crate::win::pipe::{Lines, Pipe, image_of, same_image};
 use crate::win::ps::{self, PsLine};
-use crate::win::{bitmap, guard, host, ps_scripts, read};
+use crate::win::{bitmap, guard, health, host, ps_scripts, read};
 use crate::{clusters, fingerprint};
 
 const WAIT: Duration = Duration::from_secs(30);
@@ -246,6 +246,7 @@ pub(super) fn execute(
         },
     );
     if let Some(analysis) = analysis.as_mut() {
+        analysis.nvme = health::read(&disk.id).ok().and_then(|health| health.nvme);
         for volume in disk.partitions.iter().filter_map(|p| p.volume.as_ref()) {
             if let Ok(map) = bitmap::volume_bitmap(&volume.id, clusters::BINS) {
                 analysis.bitmaps.push((volume.id.clone(), map));

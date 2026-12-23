@@ -1,6 +1,6 @@
+use super::super::browser_state::BrowserPane;
 use super::*;
 use std::{path::PathBuf, time::Duration};
-use sweeploom_browser::{CompanionTabs, StoredCompanion, TabSnapshot};
 use sweeploom_core::{NetworkSnapshot, ProcessKey, ProcessSafetyClass};
 use sweeploom_tabs::{OpenTab, OpenWindow};
 
@@ -46,38 +46,36 @@ fn titles() -> Titles {
     }
 }
 
-fn companion(title: &str, url: &str) -> StoredCompanion {
-    StoredCompanion {
-        written_unix_ms: 1_000,
-        tabs: CompanionTabs {
-            tabs: vec![TabSnapshot {
-                tab_id: 7,
-                window_id: 3,
-                title: title.into(),
-                url: url.into(),
-                last_accessed_ms: None,
-                pinned: true,
-                audible: false,
-                discarded: false,
-                incognito: false,
-            }],
-            active_tab_id: Some(7),
-        },
-        instance_id: "edge".into(),
-        epoch: 1,
+#[test]
+fn browser_header_names_the_task_view_processes() {
+    let app = crate::app::for_tests();
+    let (tabs, _) = crate::screens::browser_top_tabs(&app);
+    let processes = tabs
+        .iter()
+        .find(|tab| tab.key == crate::top_tabs::TabKey::Browser(BrowserPane::Tabs))
+        .expect("process pane");
+    assert_eq!(processes.label, "Processes");
+    assert!(!tabs.iter().any(|tab| tab.label == "Tabs"));
+}
+
+#[test]
+fn process_screen_has_no_open_tabs_or_companion_ui() {
+    let sources = [
+        include_str!("browser_tabs.rs"),
+        include_str!("session_tabs.rs"),
+        include_str!("../top_tabs_help.rs"),
+        include_str!("overview_list.rs"),
+        include_str!("../edition.rs"),
+    ];
+    for source in sources {
+        assert!(!source.contains("Open tabs"));
+        assert!(!source.contains("companion"));
     }
+    assert!(!sources[0].contains("BrowserTabsView"));
 }
 
 #[test]
-fn tabs_open_on_real_pages_instead_of_the_process_table() {
-    assert_eq!(
-        crate::screens::BrowserUi::default().tab_view,
-        super::super::browser_state::BrowserTabsView::OpenTabs
-    );
-}
-
-#[test]
-fn only_main_browser_processes_are_asked_for_window_tab_titles() {
+fn process_screen_reads_window_titles_without_tab_strips() {
     let processes = [
         process(10, "msedge.exe", &["msedge.exe"]),
         process(11, "msedge.exe", &["msedge.exe", "--type=renderer"]),
@@ -85,7 +83,7 @@ fn only_main_browser_processes_are_asked_for_window_tab_titles() {
     ];
     let request = title_request(&processes);
     assert_eq!(request.window_pids, vec![10, 20]);
-    assert_eq!(request.tab_pids, vec![10, 20]);
+    assert!(request.tab_pids.is_empty());
 }
 
 #[test]
@@ -98,43 +96,25 @@ fn a_window_title_is_not_attributed_to_a_renderer() {
     let main = rows.iter().find(|row| row.pid == 10).unwrap();
     let renderer = rows.iter().find(|row| row.pid == 11).unwrap();
     assert_eq!(main.page, titles().windows[0].title);
-    assert_eq!(renderer.page, "No address exposed");
+    assert_eq!(renderer.page, "—");
     assert!(!renderer.linked);
 }
 
 #[test]
-fn a_fresh_companion_enriches_only_an_unambiguous_public_title() {
-    let snapshot = companion("Project documentation", "https://example.com/docs");
-    let found = companion_tab("Project documentation", Some(&snapshot), 2_000).unwrap();
-    assert_eq!(found.url, "https://example.com/docs");
-    assert!(found.pinned);
-    assert!(companion_tab("Different title", Some(&snapshot), 2_000).is_none());
-    assert!(
-        companion_tab(
-            "Project documentation",
-            Some(&snapshot),
-            2_000 + sweeploom_browser::FRESH_MS + 1
-        )
-        .is_none()
-    );
-}
-
-#[test]
-fn duplicate_companion_titles_never_guess_an_address() {
-    let mut snapshot = companion("Same title", "https://one.example");
-    let mut second = snapshot.tabs.tabs[0].clone();
-    second.tab_id = 8;
-    second.url = "https://two.example".into();
-    snapshot.tabs.tabs.push(second);
-    assert!(companion_tab("Same title", Some(&snapshot), 2_000).is_none());
-}
-
-#[test]
-fn private_companion_tabs_are_never_shown() {
-    let mut snapshot = companion("Private page", "https://private.example");
-    snapshot.tabs.tabs[0].incognito = true;
-    assert!(companion_tab("Private page", Some(&snapshot), 2_000).is_none());
-    assert!(public_companion_tabs(&snapshot, 2_000).is_empty());
+fn a_worker_uses_its_real_role_and_command_line_address() {
+    let processes = [process(
+        11,
+        "msedge.exe",
+        &[
+            "msedge.exe",
+            "--type=dedicated-worker",
+            "https://example.com/worker.js",
+        ],
+    )];
+    let rows = collect(&processes, None);
+    assert_eq!(rows[0].role, "Dedicated Worker");
+    assert_eq!(rows[0].page, "https://example.com/worker.js");
+    assert!(rows[0].linked);
 }
 
 #[test]
@@ -149,5 +129,7 @@ fn executable_paths_remain_valid_browser_evidence() {
     edge.exe = Some(PathBuf::from(
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     ));
-    assert_eq!(title_request(&[edge]).tab_pids, vec![10]);
+    let request = title_request(&[edge]);
+    assert_eq!(request.window_pids, vec![10]);
+    assert!(request.tab_pids.is_empty());
 }

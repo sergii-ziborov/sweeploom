@@ -42,6 +42,7 @@ fn exact_bounds_come_from_analyze_for_the_same_extent() {
         },
         fingerprint: String::new(),
         bitmaps: Vec::new(),
+        nvme: None,
         counters: None,
         bitlocker: Vec::new(),
         dirty: Vec::new(),

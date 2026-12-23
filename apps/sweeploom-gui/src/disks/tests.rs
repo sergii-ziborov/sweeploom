@@ -64,6 +64,36 @@ fn analysis_is_kept_only_while_the_layout_is_the_same() {
 }
 
 #[test]
+fn admin_analysis_restores_usb_nvme_health_and_survives_a_plain_refresh() {
+    let mut screen = DisksScreen::for_tests();
+    let disk = screen.data.snapshot().unwrap().disks[0].clone();
+    let current = sweeploom_disks::fingerprint::of_disk(&disk);
+    let expected = screen.data.health(&disk.id).unwrap().nvme.clone().unwrap();
+    {
+        let health = screen.data.health.get_mut(&disk.id).unwrap();
+        health.nvme = None;
+        health.temperature_c = None;
+        health.status = sweeploom_disks::HealthStatus::Unknown;
+    }
+    let mut analysis = sweeploom_disks::fake_data::analysis(&disk, &current);
+    analysis.nvme = Some(expected.clone());
+    screen.data.store_analysis(analysis);
+    let restored = screen.data.health(&disk.id).unwrap();
+    assert_eq!(restored.nvme.as_ref(), Some(&expected));
+    assert_eq!(restored.temperature_c, Some(41));
+    assert_eq!(restored.status, sweeploom_disks::HealthStatus::Healthy);
+
+    let mut plain = restored.clone();
+    plain.nvme = None;
+    plain.temperature_c = None;
+    plain.status = sweeploom_disks::HealthStatus::Unknown;
+    screen.data.store_health(plain);
+    let after_refresh = screen.data.health(&disk.id).unwrap();
+    assert_eq!(after_refresh.nvme.as_ref(), Some(&expected));
+    assert_eq!(after_refresh.temperature_c, Some(41));
+}
+
+#[test]
 fn drawing_every_tab_in_a_layout_app_starts_nothing() {
     let mut app = for_layout_tests();
     app.nav = Nav::Disks;

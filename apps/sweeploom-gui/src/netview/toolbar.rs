@@ -129,7 +129,7 @@ fn controls(
     for control in plan {
         match control {
             Control::Switcher => {
-                let options = [(ModalView::Flows, "Flows"), (ModalView::Map, "Map")];
+                let options = [(ModalView::Map, "Sankey"), (ModalView::Flows, "Flows")];
                 widgets::segmented(ui, &mut state.view, &options);
             }
             Control::Weight => {

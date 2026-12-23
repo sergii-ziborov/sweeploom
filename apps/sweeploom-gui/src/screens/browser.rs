@@ -9,26 +9,38 @@ use super::browser_state::BrowserPane;
 use super::browser_tabs;
 use super::browser_trees;
 
-/// Header tabs: process trees, tabs and the Later shelf.
+/// Header tabs: process trees, individual processes and the Later shelf.
 pub(crate) fn top_tabs(app: &SweepLoomApp) -> (Vec<TopTab>, TabKey) {
     let tab = |pane: BrowserPane, glyph: TabGlyph, label: &'static str, long: &'static str| {
         TopTab::plain(TabKey::Browser(pane), Glyph::Tab(glyph), label, long)
     };
     let mut trees = tab(BrowserPane::Trees, TabGlyph::Tree, "Trees", "Process trees");
-    let mut tabs = tab(BrowserPane::Tabs, TabGlyph::TabPair, "Tabs", "Tabs");
+    let mut processes = tab(
+        BrowserPane::Tabs,
+        TabGlyph::TabPair,
+        "Processes",
+        "Browser processes",
+    );
     let mut later = tab(BrowserPane::Later, TabGlyph::Bookmark, "Later", "Later");
-    tabs.badge = app
-        .browser
-        .titles
-        .latest()
-        .and_then(|titles| count_badge(titles.tabs.len()));
+    processes.badge = app.snapshot.as_ref().and_then(|snapshot| {
+        count_badge(
+            snapshot
+                .processes
+                .iter()
+                .filter(|process| sweeploom_core::browser_identity(process).is_some())
+                .count(),
+        )
+    });
     later.badge = count_badge(app.browser.later_count);
-    for tab in [&mut trees, &mut tabs, &mut later] {
+    for tab in [&mut trees, &mut processes, &mut later] {
         if let Some(badge) = &tab.badge {
             tab.tip = format!("{} · {}", tab.long, badge.text);
         }
     }
-    (vec![trees, tabs, later], TabKey::Browser(app.browser.pane))
+    (
+        vec![trees, processes, later],
+        TabKey::Browser(app.browser.pane),
+    )
 }
 
 fn count_badge(count: usize) -> Option<Badge> {

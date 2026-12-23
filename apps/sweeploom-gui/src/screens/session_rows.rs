@@ -30,6 +30,12 @@ pub struct SessionRow {
     pub rss: u64,
     /// CPU percent.
     pub cpu: f32,
+    /// Current disk read/write bytes per second, when the interval is known.
+    pub disk: Option<(f64, f64)>,
+    /// Current network receive/transmit bytes per second, when counters are available.
+    pub network: Option<(f64, f64)>,
+    /// Current GPU utilisation across session processes.
+    pub gpu: Option<f32>,
     /// Member process count.
     pub procs: usize,
     /// Activity label.
@@ -44,42 +50,52 @@ pub struct SessionRow {
     pub icon: Option<PathBuf>,
 }
 
+/// Several sessions that share a title.
+#[derive(Clone, Debug)]
+pub struct GroupRow {
+    /// Collapse key (the title).
+    pub key: String,
+    /// Title.
+    pub title: String,
+    /// Number of Node executable processes.
+    pub node_procs: usize,
+    /// Kind of the first member.
+    pub kind: SessionKind,
+    /// Sum RSS.
+    pub rss: u64,
+    /// Sum CPU.
+    pub cpu: f32,
+    /// Sum disk read/write bytes per second.
+    pub disk: Option<(f64, f64)>,
+    /// Sum network receive/transmit bytes per second.
+    pub network: Option<(f64, f64)>,
+    /// Sum GPU utilisation.
+    pub gpu: Option<f32>,
+    /// Sum process counts.
+    pub procs: usize,
+    /// Member count.
+    pub count: usize,
+    /// Worst activity label.
+    pub status: String,
+    /// Shared project, or em dash.
+    pub project: String,
+    /// Children currently shown.
+    pub expanded: bool,
+    /// Live-session indexes.
+    pub members: Vec<usize>,
+    /// Largest process in the heaviest launch.
+    pub hold: String,
+    /// Why the summed RSS is not unique RAM.
+    pub tip: String,
+    /// System icon source.
+    pub icon: Option<PathBuf>,
+}
+
 /// Flattened Sessions line.
 #[derive(Clone, Debug)]
 pub enum Line {
-    /// Several sessions that share a title.
-    Group {
-        /// Collapse key (the title).
-        key: String,
-        /// Title.
-        title: String,
-        /// Number of Node executable processes.
-        node_procs: usize,
-        /// Kind of the first member.
-        kind: SessionKind,
-        /// Sum RSS.
-        rss: u64,
-        /// Sum CPU.
-        cpu: f32,
-        /// Sum process counts.
-        procs: usize,
-        /// Member count.
-        count: usize,
-        /// Worst activity label.
-        status: String,
-        /// Shared project, or em dash.
-        project: String,
-        /// Children currently shown.
-        expanded: bool,
-        /// Live-session indexes.
-        members: Vec<usize>,
-        /// Largest process in the heaviest launch.
-        hold: String,
-        /// Why the summed RSS is not unique RAM.
-        tip: String,
-        /// System icon source.
-        icon: Option<PathBuf>,
-    },
+    /// A boxed group keeps every table line small now that resource rows carry rates.
+    Group(Box<GroupRow>),
     /// One session. `nested` when it sits under a group.
     Session {
         /// Live-session index.
@@ -156,13 +172,22 @@ fn roll_group(
     members: Vec<usize>,
 ) -> Line {
     let (hold, tip) = group_memory(indexes, rows);
-    Line::Group {
+    Line::Group(Box::new(GroupRow {
         key: key.to_owned(),
         title: rows[indexes[0]].title.clone(),
         node_procs: indexes.iter().map(|&i| rows[i].node_procs).sum(),
         kind: rows[indexes[0]].kind,
         rss: indexes.iter().map(|&i| rows[i].rss).sum(),
         cpu: indexes.iter().map(|&i| rows[i].cpu).sum(),
+        disk: super::session_resources::sum_rate(
+            &indexes.iter().map(|&i| rows[i].disk).collect::<Vec<_>>(),
+        ),
+        network: super::session_resources::sum_rate(
+            &indexes.iter().map(|&i| rows[i].network).collect::<Vec<_>>(),
+        ),
+        gpu: indexes
+            .iter()
+            .try_fold(0.0, |sum, &i| rows[i].gpu.map(|value| sum + value)),
         procs: indexes.iter().map(|&i| rows[i].procs).sum(),
         count: indexes.len(),
         status: worst_status(indexes.iter().map(|&i| rows[i].status.as_str())),
@@ -172,7 +197,7 @@ fn roll_group(
         hold,
         tip,
         icon: rows[indexes[0]].icon.clone(),
-    }
+    }))
 }
 
 fn group_memory(indexes: &[usize], rows: &[SessionRow]) -> (String, String) {

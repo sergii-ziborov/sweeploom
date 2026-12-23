@@ -107,7 +107,8 @@ fn memory_line_says_when_no_single_process_holds_the_sum() {
 
 fn title_of(line: &Line) -> &str {
     match line {
-        Line::Group { title, .. } | Line::Session { title, .. } => title,
+        Line::Group(group) => &group.title,
+        Line::Session { title, .. } => title,
     }
 }
 
@@ -140,12 +141,16 @@ fn scrolling_reuses_rows_until_the_sample_or_filter_changes() {
     ];
     let versions = NodeVersions::default();
     let expanded = HashSet::new();
+    let flows = crate::netview::FlowHistory::default();
     let mut board = SessionBoard::default();
     let mut view = BoardView {
         sessions: &sessions,
         processes: &processes,
         captured_at: Some(SystemTime::UNIX_EPOCH),
         sampled: true,
+        disk_secs: None,
+        flows: &flows,
+        gpu: None,
         versions: &versions,
         search: "",
         show_all: false,

@@ -13,6 +13,13 @@ use crate::watch::{SampleInfo, SampleKind};
 impl SweepLoomApp {
     /// Fold a full sample into every live view. Runs on the live state.
     pub(crate) fn install_snapshot(&mut self, mut snapshot: ProcessSnapshotSet) {
+        self.sample_period = self.snapshot.as_ref().and_then(|previous| {
+            snapshot
+                .captured_at
+                .duration_since(previous.captured_at)
+                .ok()
+                .filter(|elapsed| !elapsed.is_zero())
+        });
         self.history
             .record(&snapshot.processes, snapshot.captured_at);
         let roots = live::session_roots(self);

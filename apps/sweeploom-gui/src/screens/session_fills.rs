@@ -1,7 +1,7 @@
 //! Session table cell drawing.
 
 use super::session_plan;
-use super::session_rows::{Line, SessionRow};
+use super::session_rows::{GroupRow, Line, SessionRow};
 use crate::format::format_bytes;
 use eframe::egui::{self, RichText};
 use sweeploom_core::{LiveSession, SessionId};
@@ -25,10 +25,10 @@ pub(super) fn fill_line(
     clicks: &mut Clicks,
 ) {
     match lines.get(row.index()) {
-        Some(line @ Line::Group { key, .. }) => {
+        Some(line @ Line::Group(group)) => {
             fill_group(row, sessions, planned, line, &mut clicks.toggle);
             if row.response().clicked() {
-                clicks.toggle = Some(key.clone());
+                clicks.toggle = Some(group.key.clone());
             }
         }
         Some(line @ Line::Session { .. }) => {
@@ -52,12 +52,18 @@ fn fill_group(
     line: &Line,
     toggle: &mut Option<String>,
 ) {
-    let Line::Group {
+    let Line::Group(group) = line else {
+        return;
+    };
+    let GroupRow {
         key,
         title,
         kind,
         rss,
         cpu,
+        disk,
+        network,
+        gpu,
         procs,
         node_procs,
         count,
@@ -68,10 +74,7 @@ fn fill_group(
         hold,
         tip,
         icon,
-    } = line
-    else {
-        return;
-    };
+    } = group.as_ref();
     row.col(|ui| {
         session_plan::checkbox_group(ui, sessions, members, planned);
     });
@@ -96,6 +99,9 @@ fn fill_group(
     row.col(|ui| {
         cpu_label(ui, *cpu);
     });
+    row.col(|ui| rate_cell(ui, *disk, "Disk read / write"));
+    row.col(|ui| rate_cell(ui, *network, "Network received / sent"));
+    row.col(|ui| gpu_cell(ui, *gpu));
     row.col(|ui| {
         crate::widgets::status_pill(ui, status);
     });
@@ -156,6 +162,9 @@ fn fill_session(
     row.col(|ui| {
         cpu_label(ui, session.cpu_percent);
     });
+    row.col(|ui| rate_cell(ui, presentation.disk, "Disk read / write"));
+    row.col(|ui| rate_cell(ui, presentation.network, "Network received / sent"));
+    row.col(|ui| gpu_cell(ui, presentation.gpu));
     row.col(|ui| {
         status_cell(ui, &presentation.status, &presentation.status_detail);
     });
@@ -224,6 +233,26 @@ fn process_count(ui: &mut egui::Ui, total: usize, nodes: usize) {
                 .color(crate::theme::muted(ui)),
         );
     }
+}
+
+fn rate_cell(ui: &mut egui::Ui, rate: Option<(f64, f64)>, tip: &str) {
+    let text = rate.map_or_else(
+        || "—".to_owned(),
+        |(incoming, outgoing)| format!("↓ {}  ↑ {}", rate_label(incoming), rate_label(outgoing)),
+    );
+    ui.add(egui::Label::new(text).truncate().selectable(false))
+        .on_hover_text(format!(
+            "{tip}. Current bytes per second; — means unavailable or warming up."
+        ));
+}
+
+fn rate_label(bytes_per_second: f64) -> String {
+    format!("{}/s", format_bytes(bytes_per_second.max(0.0) as u64))
+}
+
+fn gpu_cell(ui: &mut egui::Ui, gpu: Option<f32>) {
+    ui.label(gpu.map_or_else(|| "—".to_owned(), |value| format!("{value:.0} %")))
+        .on_hover_text("GPU utilisation summed across session processes; — means unavailable.");
 }
 
 fn cpu_label(ui: &mut egui::Ui, cpu: f32) {

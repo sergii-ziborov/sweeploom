@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -141,6 +142,53 @@ fn a_dead_worker_leaves_a_readable_placeholder() {
         job.cache[&key(1)].listing,
         Listing::Unsupported(_)
     ));
+}
+
+#[test]
+fn observations_count_completed_refreshes_and_deduplicate_shared_paths() {
+    let runs = Arc::new(AtomicU32::new(0));
+    let worker_runs = Arc::clone(&runs);
+    let run = move |keys: Vec<ProcessKey>, _: Limits, tx: Sender<DiskMsg>| {
+        let run = worker_runs.fetch_add(1, Ordering::SeqCst);
+        for key in keys {
+            let names: &[&str] = match (run, key.pid) {
+                (0, 3) => &["a.bin", "b.bin"],
+                (_, 3) => &[],
+                _ => &["a.bin"],
+            };
+            let items = names
+                .iter()
+                .map(|name| OpenFile {
+                    path: (*name).into(),
+                    kind: OpenKind::File,
+                    read: true,
+                    write: false,
+                })
+                .collect();
+            let _ = tx.send(DiskMsg::Member(
+                key,
+                Listing::Files {
+                    items,
+                    truncated: false,
+                    timed_out: false,
+                    skipped: 0,
+                },
+            ));
+        }
+        let _ = tx.send(DiskMsg::Done);
+    };
+    let mut job = DiskJob::with_runner(Arc::new(run), false);
+    let now = Instant::now();
+    let members = [key(1), key(2), key(3)];
+    job.drive(now, &members, true, None);
+    settle(&mut job, now);
+    assert_eq!(job.observation(Path::new("a.bin")), (1, 1));
+    assert_eq!(job.observation(Path::new("b.bin")), (1, 1));
+    job.refresh();
+    job.drive(now + Duration::from_secs(5), &members, true, None);
+    settle(&mut job, now + Duration::from_secs(5));
+    assert_eq!(job.observation(Path::new("a.bin")), (2, 2));
+    assert_eq!(job.observation(Path::new("b.bin")), (1, 2));
 }
 
 #[test]

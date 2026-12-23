@@ -30,6 +30,35 @@ pub(super) fn detail_content_size(size: Vec2) -> Vec2 {
     (size - egui::vec2(2.0 * theme::LG, 2.0 * theme::LG)).max(egui::vec2(32.0, 32.0))
 }
 
+fn clean_description(hit: &Hit) -> String {
+    let summary = hit.summary.trim();
+    let mut blocks: Vec<&str> = Vec::new();
+    for block in hit.description.split("\n\n").map(str::trim) {
+        if block.is_empty()
+            || blocks.last().is_some_and(|previous| *previous == block)
+            || blocks.is_empty() && is_repeated_summary(block, summary)
+        {
+            continue;
+        }
+        blocks.push(block);
+    }
+    blocks.join("\n\n")
+}
+
+fn is_repeated_summary(block: &str, summary: &str) -> bool {
+    if summary.is_empty() {
+        return false;
+    }
+    if block == summary {
+        return true;
+    }
+    let mut lines = block.lines();
+    let heading = lines.next().unwrap_or_default().trim();
+    let heading = heading.trim_start_matches('#').trim();
+    heading.eq_ignore_ascii_case("summary")
+        && lines.collect::<Vec<_>>().join("\n").trim() == summary
+}
+
 #[cfg(test)]
 pub(super) fn detail_text(hit: &Hit) -> String {
     let kind = match hit.kind {
@@ -57,7 +86,7 @@ pub(super) fn detail_text(hit: &Hit) -> String {
         hit.source,
         fix_label(hit),
     );
-    text.push_str(&format!("\n{}\n", hit.description));
+    text.push_str(&format!("\n{}\n", clean_description(hit)));
     text.push_str(&format!("Aliases: {}\n", hit.aliases.join(", ")));
     text.push_str(&format!(
         "Published: {}\nModified: {}\n",
@@ -185,11 +214,14 @@ fn body(ui: &mut egui::Ui, hit: &Hit) {
             theme::tone(ui, theme::Tone::Caution),
             "Advisory details could not be retrieved.",
         );
-    } else if !hit.description.is_empty() {
-        ui.add_space(theme::MD);
-        ui.separator();
-        ui.add_space(theme::SM);
-        markdown::show(ui, &hit.description);
+    } else {
+        let description = clean_description(hit);
+        if !description.is_empty() {
+            ui.add_space(theme::MD);
+            ui.separator();
+            ui.add_space(theme::SM);
+            markdown::show(ui, &description);
+        }
     }
     metadata(ui, hit);
     if !hit.used_in.is_empty() {

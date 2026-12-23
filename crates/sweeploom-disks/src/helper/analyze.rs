@@ -15,6 +15,7 @@ pub fn empty(disk: &DiskId, fingerprint: &str) -> Analysis {
         disk: disk.clone(),
         fingerprint: fingerprint.to_owned(),
         bitmaps: Vec::new(),
+        nvme: None,
         counters: None,
         bitlocker: Vec::new(),
         dirty: Vec::new(),

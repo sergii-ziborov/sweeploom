@@ -92,7 +92,7 @@ impl Data {
                 self.error = None;
                 for disk in &snapshot.disks {
                     if let Ok(health) = self.backend.health(&disk.id) {
-                        self.health.insert(disk.id.clone(), health);
+                        self.store_health(health);
                     }
                 }
                 self.accept(snapshot);
@@ -155,6 +155,56 @@ impl Data {
     /// Health of one disk, once read.
     pub(crate) fn health(&self, disk: &DiskId) -> Option<&DiskHealth> {
         self.health.get(disk)
+    }
+
+    /// Keep a fresh read, filling only gaps from the current admin analysis.
+    pub(super) fn store_health(&mut self, health: DiskHealth) {
+        let id = health.disk.clone();
+        self.health.insert(id.clone(), health);
+        if let Some(analysis) = self.analysis(&id).cloned() {
+            self.apply_analysis_health(&analysis, true);
+        }
+    }
+
+    fn apply_analysis_health(&mut self, analysis: &Analysis, only_missing: bool) {
+        let Some(previous) = self.health.get(&analysis.disk).cloned() else {
+            return;
+        };
+        let nvme = if only_missing {
+            previous.nvme.clone().or_else(|| analysis.nvme.clone())
+        } else {
+            analysis.nvme.clone().or(previous.nvme.clone())
+        };
+        let counters = if only_missing {
+            previous
+                .counters
+                .clone()
+                .or_else(|| analysis.counters.clone())
+        } else {
+            analysis.counters.clone().or(previous.counters.clone())
+        };
+        let temperature = sweeploom_disks::win::health::Temperature {
+            current: previous.temperature_c,
+            warning: previous.temperature_warn_c,
+            critical: previous.temperature_crit_c,
+        };
+        let mut merged = sweeploom_disks::win::health::compose(
+            &analysis.disk,
+            Some(temperature),
+            nvme,
+            previous.optimize,
+            previous.trim_enabled_os,
+        );
+        merged.counters = counters;
+        let (status, reasons) = sweeploom_disks::win::health::assess(
+            merged.nvme.as_ref(),
+            merged.temperature_c,
+            merged.temperature_warn_c,
+            merged.counters.as_ref(),
+        );
+        merged.status = status;
+        merged.reasons = reasons;
+        self.health.insert(analysis.disk.clone(), merged);
     }
 
     /// Placements merged with admin bins for one volume.
@@ -245,6 +295,7 @@ impl Data {
         self.analyses
             .retain(|old| old.disk.unique != analysis.disk.unique);
         jobs::merge_analysis(&mut self.maps, &analysis);
+        self.apply_analysis_health(&analysis, false);
         self.analyses.push(analysis);
     }
 

@@ -46,6 +46,7 @@ mod session_observe;
 mod session_plan;
 mod session_pressure;
 mod session_raw;
+mod session_resources;
 mod session_roles;
 mod session_rows;
 mod session_tabs;
@@ -90,7 +91,7 @@ pub use vault_work::VaultScreen;
 #[allow(unused_imports)]
 pub(crate) use {
     browser::{pick_tab as browser_pick_tab, top_tabs as browser_top_tabs},
-    browser_state::{BrowserPane, BrowserTabsView},
+    browser_state::BrowserPane,
     history::{pick_tab as history_pick_tab, top_tabs as history_top_tabs},
     network_tabs::{pick_tab as network_pick_tab, top_tabs as network_top_tabs},
     session_actions::apply_stop,

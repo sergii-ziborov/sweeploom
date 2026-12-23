@@ -239,9 +239,9 @@ impl Data {
                 SnapMsg::Snapshot(Err(error)) => {
                     self.error = Some(format!("Could not read disks: {error}"));
                 }
-                SnapMsg::Health(id, health) => {
+                SnapMsg::Health(_, health) => {
                     if let Ok(health) = *health {
-                        self.health.insert(id, health);
+                        self.store_health(health);
                     }
                 }
                 SnapMsg::Finished => finished = true,

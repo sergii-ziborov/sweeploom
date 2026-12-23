@@ -123,7 +123,7 @@ pub(super) fn exchange(app: &mut SweepLoomApp, ctx: &egui::Context) {
     let open = vitals.open.as_ref().map(|open| open.vital);
     let mut shared = handle.lock();
     shared.wants.detail = open.is_some();
-    shared.wants.gpu = open == Some(Vital::Gpu) || app.nav == Nav::Overview;
+    shared.wants.gpu = open == Some(Vital::Gpu) || matches!(app.nav, Nav::Overview | Nav::Sessions);
     shared.wants.pids.clone_from(&vitals.pids);
     if shared.version != vitals.seen {
         vitals.seen = shared.version;

@@ -141,7 +141,11 @@ fn a_listing_shows_folders_chips_and_the_mapped_modules_note() {
     let ready = Ready {
         items: items
             .into_iter()
-            .map(|file| super::disk_tree::Item { file, owner: None })
+            .map(|file| super::disk_tree::Item {
+                file,
+                owner: None,
+                observation: (1, 1),
+            })
             .collect(),
         ..Ready::default()
     };
@@ -157,6 +161,31 @@ fn a_listing_shows_folders_chips_and_the_mapped_modules_note() {
 }
 
 #[test]
+fn file_rows_show_how_often_the_path_was_observed_open() {
+    let ready = Ready {
+        items: vec![super::disk_tree::Item {
+            file: sweeploom_procio::OpenFile {
+                path: "work/a.txt".into(),
+                kind: sweeploom_procio::OpenKind::File,
+                read: true,
+                write: false,
+            },
+            owner: None,
+            observation: (1, 2),
+        }],
+        ..Ready::default()
+    };
+    let expanded = HashSet::from([std::path::PathBuf::from("work")]);
+    let home = Path::new("home");
+    let text = render(|ui| {
+        let v = view(Files::Ready(ready.clone()), ready_io(), &expanded, home);
+        super::disk::draw(ui, &v, crate::widgets::fit::Tier::Roomy, &mut Vec::new());
+    });
+    assert!(text.contains("seen 1/2 refreshes"), "{text}");
+    assert!(!text.contains("1/2 reads"), "{text}");
+}
+
+#[test]
 fn partial_and_truncated_listings_carry_a_caveat() {
     let items = vec![super::disk_tree::Item {
         file: sweeploom_procio::OpenFile {
@@ -166,6 +195,7 @@ fn partial_and_truncated_listings_carry_a_caveat() {
             write: false,
         },
         owner: Some("node · 18244".to_owned()),
+        observation: (1, 1),
     }];
     let ready = Ready {
         items,

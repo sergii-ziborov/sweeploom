@@ -47,10 +47,6 @@ pub const FULL_ONLY: &[(&str, &str)] = &[
         "needs xcrun simctl and CoreSimulator",
     ),
     (
-        "Browser companion and tab discard",
-        "installs a native-messaging host into your browsers",
-    ),
-    (
         "Ollama models and Rust toolchain uninstall",
         "need the ollama and rustup tools",
     ),

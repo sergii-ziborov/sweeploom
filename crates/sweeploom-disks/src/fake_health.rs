@@ -96,6 +96,7 @@ pub fn analysis(disk: &Disk, fingerprint: &str) -> Analysis {
         disk: disk.id.clone(),
         fingerprint: fingerprint.to_owned(),
         bitmaps,
+        nvme: health(&disk.id).and_then(|h| h.nvme),
         counters: health(&disk.id).and_then(|h| h.counters),
         bitlocker: disk
             .partitions

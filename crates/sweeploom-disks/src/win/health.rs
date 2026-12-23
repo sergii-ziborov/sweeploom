@@ -184,9 +184,28 @@ pub fn read(disk: &DiskId) -> Result<DiskHealth, DiskError> {
     let temperature = ask(&query(prop::TEMPERATURE), 128)
         .and_then(|bytes| parse_temperature(&bytes))
         .ok();
-    let nvme = ask(&nvme_query(), 560)
+    let mut nvme = ask(&nvme_query(), 560)
         .and_then(|bytes| nvme_log_from_reply(&bytes))
         .ok();
+    if nvme.is_none() {
+        let model = ask(&query(prop::DEVICE), 512)
+            .and_then(|bytes| super::device::parse_descriptor(&bytes))
+            .map(|descriptor| super::device::model_of(&descriptor))
+            .unwrap_or_default();
+        if super::realtek::supports_model(&model) {
+            use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
+            use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+            let pass_through = Handle::open_with(
+                &path_of(disk.number),
+                GENERIC_READ | GENERIC_WRITE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                0,
+            );
+            nvme = pass_through
+                .and_then(|handle| super::realtek::read_health(&handle))
+                .ok();
+        }
+    }
     let optimize = super::volumes::list_with_extents()
         .unwrap_or_default()
         .into_iter()

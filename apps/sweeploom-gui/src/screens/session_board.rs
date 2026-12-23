@@ -21,6 +21,8 @@ struct RowsKey {
     show_all: bool,
     versions: u64,
     sampled: bool,
+    flows: u64,
+    gpu: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -39,6 +41,12 @@ pub(super) struct BoardView<'a> {
     pub captured_at: Option<SystemTime>,
     /// True once a process sample exists.
     pub sampled: bool,
+    /// Elapsed interval for disk deltas.
+    pub disk_secs: Option<std::time::Duration>,
+    /// Per-flow network history.
+    pub flows: &'a crate::netview::FlowHistory,
+    /// Latest per-process GPU counters.
+    pub gpu: Option<&'a sweeploom_hostperf::GpuNow>,
     /// Queried Node versions.
     pub versions: &'a NodeVersions,
     /// Toolbar filter.
@@ -74,6 +82,7 @@ impl SessionBoard {
     /// Sort and expanded groups reuse the same rows.
     pub(super) fn ensure(&mut self, view: &BoardView<'_>) {
         let search = search_key(view.search);
+        let gpu = gpu_fp(view.gpu);
         // Scroll frames keep the same sample. Skip hashing every session.
         let unchanged = self.rows_key.as_ref().is_some_and(|key| {
             key.captured == view.captured_at
@@ -81,6 +90,8 @@ impl SessionBoard {
                 && key.show_all == view.show_all
                 && key.versions == view.versions.revision()
                 && key.sampled == view.sampled
+                && key.flows == u64::from(view.flows.epoch)
+                && key.gpu == gpu
         });
         if !unchanged {
             let rows_key = RowsKey {
@@ -91,6 +102,8 @@ impl SessionBoard {
                 show_all: view.show_all,
                 versions: view.versions.revision(),
                 sampled: view.sampled,
+                flows: u64::from(view.flows.epoch),
+                gpu,
             };
             if self.rows_key.as_ref() != Some(&rows_key) {
                 self.rebuild_rows(view, &rows_key);
@@ -133,7 +146,12 @@ impl SessionBoard {
             .enumerate()
             .filter(|(_, session)| key.show_all || session_label::is_spotlight(session, &index))
             .map(|(index_in_list, session)| {
-                session_label::row(index_in_list, session, &index, view.versions, now)
+                let mut row =
+                    session_label::row(index_in_list, session, &index, view.versions, now);
+                row.disk = super::session_resources::disk_rate(session, view.disk_secs);
+                row.network = super::session_resources::network_rate(session, view.flows);
+                row.gpu = super::session_resources::gpu_rate(session, view.gpu);
+                row
             })
             .filter(|row| {
                 query.is_empty()
@@ -200,6 +218,17 @@ fn session_fp(sessions: &[LiveSession]) -> u64 {
         }
         if let Some(project) = &session.project {
             hash = mix(hash, hash_of(&project.0));
+        }
+    }
+    hash
+}
+
+fn gpu_fp(gpu: Option<&sweeploom_hostperf::GpuNow>) -> u64 {
+    let mut hash = u64::from(gpu.is_some());
+    if let Some(gpu) = gpu {
+        for process in &gpu.per_pid {
+            hash = mix(hash, u64::from(process.pid));
+            hash = mix(hash, u64::from(process.total_pct.to_bits()));
         }
     }
     hash
