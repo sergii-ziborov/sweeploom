@@ -33,7 +33,6 @@ mod status_paused;
 mod tabs;
 #[path = "chrome_window.rs"]
 pub(crate) mod window;
-pub(crate) use tabs::badges_hidden;
 #[cfg(debug_assertions)]
 pub(crate) use tabs::{overflow_popup_id, overflowing};
 
@@ -79,6 +78,11 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
     }
     if pill_clicked {
         crate::rewind::resume(app);
+    }
+    match status::take_scan_act(ctx) {
+        Some(status::ScanAct::Open) => app.go(crate::nav::Dest::Explorer),
+        Some(status::ScanAct::Stop) => app.stop_scan(),
+        None => {}
     }
     egui::SidePanel::left("nav")
         .resizable(false)

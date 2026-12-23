@@ -1,39 +1,36 @@
 //! Disk map for a finished Explorer scan.
 //!
-//! Two rings. Click a folder to open it. Free space is drawn only when the
-//! scan root is that volume and the scanned bytes fit in what macOS reports.
+//! Rings of folders around the scan root. Click a folder to open it, the middle to go up. Free
+//! space is drawn only when the scan root is that volume and the scanned bytes fit in what the
+//! volume reports.
 
 use std::path::{Path, PathBuf};
 
 use eframe::egui;
 use sweeploom_storage::DirectoryNode;
 
-use super::disk_map_geom::{self as geom};
-use super::disk_map_paint;
+use super::disk_map_layout::{Opts, breadcrumbs, caption, find, layout, root_label};
+use super::disk_map_paint::{self, Frame, Picked};
 use crate::format::format_bytes;
 
-/// Volume totals from macOS, in bytes. `available` is what the OS still calls free.
+/// Volume totals reported by the OS, in bytes. `available` is what the OS still calls free.
 #[derive(Clone, Copy)]
 pub struct Volume {
     pub total: u64,
     pub available: u64,
 }
 
-/// List / Map switch. True when the map is showing.
-pub fn toggle(ui: &mut egui::Ui) -> bool {
-    let id = egui::Id::new("sweeploom-disk-map");
-    let mut on = ui.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
-    ui.horizontal(|ui| {
-        crate::widgets::segmented(ui, &mut on, &[(false, "List"), (true, "Map")]);
+/// True while the Explorer shows the map instead of the list.
+pub fn is_on(ui: &egui::Ui) -> bool {
+    ui.data(|data| {
+        data.get_temp::<bool>(egui::Id::new("sweeploom-disk-map"))
+            .unwrap_or(false)
+    })
+}
 
-        ui.label(
-            egui::RichText::new("Map uses the last scan. It does not walk the disk again.")
-                .size(12.0)
-                .color(crate::theme::muted(ui)),
-        );
-    });
-    ui.data_mut(|data| data.insert_temp(id, on));
-    on
+/// Remember the List | Map switch.
+pub fn set_on(ui: &egui::Ui, on: bool) {
+    ui.data_mut(|data| data.insert_temp(egui::Id::new("sweeploom-disk-map"), on));
 }
 
 /// Volume whose mount is exactly `root`.
@@ -76,35 +73,53 @@ pub fn show(ui: &mut egui::Ui, root: &DirectoryNode, volume: Option<Volume>) {
     let mut zoom: Option<PathBuf> = ui.data(|data| data.get_temp(zoom_id));
     if zoom
         .as_deref()
-        .is_some_and(|path| geom::find(root, path).is_none())
+        .is_some_and(|path| find(root, path).is_none())
     {
         zoom = None;
     }
-    let node = zoom
-        .as_deref()
-        .and_then(|path| geom::find(root, path))
-        .unwrap_or(root);
-    if node.path != root.path && crumb(ui, &node.path) {
-        zoom = None;
+    let min_sweep = std::f32::consts::TAU / 360.0;
+    let trail = breadcrumbs(root, zoom.as_deref(), min_sweep);
+    if let Some(index) = crumbs(ui, &trail) {
+        zoom = trail[index].1.clone();
     }
     let node = zoom
         .as_deref()
-        .and_then(|path| geom::find(root, path))
+        .and_then(|path| find(root, path))
         .unwrap_or(root);
-    let built = geom::build(node, volume.map(|item| (item.total, item.available)));
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(
             ui.available_width(),
-            // The last block of the page: take what is left (spec S.3).
-            ui.available_height().max(200.0),
+            // The last block of the page takes what is left, minus the caption and the note below.
+            (ui.available_height() - 64.0).max(200.0),
         ),
         egui::Sense::click(),
     );
-    let center = rect.center();
     let radius = rect.width().min(rect.height()) * 0.46;
-    let hit = disk_map_paint::draw(ui, &response, center, radius, node, &built, volume);
-    if let Some(path) = hit.as_ref().and_then(|item| item.open.clone()) {
-        zoom = Some(path);
+    let whole = node.path == root.path;
+    let opts = Opts::for_radius(
+        radius,
+        volume.filter(|_| whole).map(|v| (v.total, v.available)),
+    );
+    let laid = layout(node, &opts);
+    let frame = Frame {
+        centre: rect.center(),
+        radius,
+        rings: opts.rings,
+    };
+    let hover = response
+        .hover_pos()
+        .and_then(|pos| disk_map_paint::pick(&laid, frame, pos));
+    disk_map_paint::draw(ui, frame, &laid, hover);
+    if response.clicked() {
+        match hover {
+            Some(Picked::Arc(index)) => {
+                if let Some(path) = laid.arcs[index].path.clone() {
+                    zoom = Some(path);
+                }
+            }
+            Some(Picked::Centre) if trail.len() > 1 => zoom = trail[trail.len() - 2].1.clone(),
+            _ => {}
+        }
     }
     match &zoom {
         Some(path) => ui.data_mut(|data| data.insert_temp(zoom_id, path.clone())),
@@ -112,54 +127,57 @@ pub fn show(ui: &mut egui::Ui, root: &DirectoryNode, volume: Option<Volume>) {
             ui.data_mut(|data| data.remove::<PathBuf>(zoom_id));
         }
     }
-    let caption = hit
-        .as_ref()
-        .map(|item| item.caption.clone())
-        .unwrap_or_else(|| {
-            format!(
-                "{} · {}",
-                geom::label(&node.path),
-                format_bytes(node.disk_bytes())
-            )
-        });
+    let base = volume
+        .filter(|_| whole && laid.mixed)
+        .map_or(laid.centre_bytes, |v| v.total);
+    let base_label = root_label(&laid.centre);
+    let caption = match hover {
+        Some(Picked::Arc(index)) => caption(&laid.arcs[index], base, &base_label),
+        _ => format!(
+            "{} · {}",
+            laid.centre_label,
+            format_bytes(laid.centre_bytes)
+        ),
+    };
     ui.label(caption);
-    volume_note(ui, volume, built.mixed);
+    volume_note(ui, volume.filter(|_| whole), laid.mixed);
 }
 
-fn crumb(ui: &mut egui::Ui, path: &Path) -> bool {
-    let mut up = false;
-    ui.horizontal(|ui| {
-        if ui.button("All").clicked() {
-            up = true;
+/// Breadcrumb links. The index of the segment clicked, if any.
+fn crumbs(ui: &mut egui::Ui, trail: &[(String, Option<PathBuf>)]) -> Option<usize> {
+    let mut picked = None;
+    ui.horizontal_wrapped(|ui| {
+        for (index, (name, _)) in trail.iter().enumerate() {
+            if index > 0 {
+                ui.label(egui::RichText::new("›").color(crate::theme::muted(ui)));
+            }
+            if index + 1 == trail.len() {
+                ui.label(egui::RichText::new(name).strong());
+            } else if ui.link(name).clicked() {
+                picked = Some(index);
+            }
         }
-        ui.label(crate::format::short_path(path));
     });
-    up
+    picked
 }
 
 fn volume_note(ui: &mut egui::Ui, volume: Option<Volume>, mixed: bool) {
     let Some(volume) = volume else {
         return;
     };
-    let line = format!(
-        "macOS reports {} free of {}.",
+    let mut line = format!(
+        "The volume reports {} free of {}.",
         format_bytes(volume.available),
         format_bytes(volume.total)
     );
+    if !mixed {
+        line.push_str(" Free space is left out because it does not fit the scan.");
+    }
     ui.label(
         egui::RichText::new(line)
             .size(12.0)
             .color(crate::theme::muted(ui)),
     );
-    if !mixed {
-        ui.label(
-            egui::RichText::new(
-                "The ring is this folder. Free space stays in that sentence because it does not fit the scan.",
-            )
-            .size(12.0)
-            .color(crate::theme::muted(ui)),
-        );
-    }
 }
 
 fn listed(volumes: &[(PathBuf, u64, u64)]) -> Vec<&(PathBuf, u64, u64)> {
@@ -171,10 +189,18 @@ fn listed(volumes: &[(PathBuf, u64, u64)]) -> Vec<&(PathBuf, u64, u64)> {
     rows
 }
 
+/// macOS lists the sealed system volumes next to the data volume; only the data one is a choice.
+#[cfg(target_os = "macos")]
 fn system_volume(mount: &Path) -> bool {
     mount.starts_with("/System/Volumes") && mount != Path::new("/System/Volumes/Data")
 }
 
+#[cfg(not(target_os = "macos"))]
+fn system_volume(_mount: &Path) -> bool {
+    false
+}
+
+#[cfg(target_os = "macos")]
 fn volume_rank(mount: &Path) -> u8 {
     if mount == Path::new("/System/Volumes/Data") {
         0
@@ -185,11 +211,18 @@ fn volume_rank(mount: &Path) -> u8 {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
+fn volume_rank(_mount: &Path) -> u8 {
+    0
+}
+
 fn volume_name(mount: &Path) -> String {
     if mount == Path::new("/System/Volumes/Data") {
         "This Mac".to_owned()
     } else if mount == Path::new("/") {
         "System".to_owned()
+    } else if let Some(drive) = drive_name(mount) {
+        drive
     } else {
         mount
             .file_name()
@@ -197,4 +230,11 @@ fn volume_name(mount: &Path) -> String {
             .unwrap_or("Volume")
             .to_owned()
     }
+}
+
+/// `C:` for `C:\`.
+fn drive_name(mount: &Path) -> Option<String> {
+    let text = crate::format::short_path(mount);
+    let trimmed = text.trim_end_matches(['/', '\\']);
+    (trimmed.len() == 2 && trimmed.ends_with(':')).then(|| trimmed.to_owned())
 }

@@ -5,8 +5,7 @@ use std::borrow::Cow;
 use crate::app::SweepLoomApp;
 use crate::nav::Nav;
 
-const CLEANUP: &str = "Reclaim disk by source. Project output covers generated builds, dependencies and temp files across your projects; the other sources list native tool storage. Every cleanup shows its exact targets before confirmation.";
-const EXPLORER: &str = "Folder inspector. Symlinks are not followed. Scan runs in the background. Use the arrow to expand, checkbox to select, or right-click for actions. Double-click to scan a folder. Size shows allocated disk blocks.";
+const CLEANUP: &str = "Explorer shows the last scan you ran. Nothing scans in the background: press Scan or Rescan to walk again. Filters choose what the table shows. Size is allocated disk blocks. Symlinks are not followed. Every cleanup shows its exact targets before confirmation.";
 const SESSIONS: &str = "Logical sessions sit on the OS process tree. Click a row for members. A forgotten shell under Claude can be stopped without ending the agent.";
 const NETWORK: &str = "Processes lists who talks to whom; select a row for its sockets. Flows is one row per connection, colored like Wireshark. Map shows where connections go in the last 5 minutes. Ports lists every open port with its owner, how far it can be reached and what you can do about it.";
 const BROWSER: &str = "Process trees group a browser. Tabs is one process per row: the address when the OS has it, sockets, and close.";
@@ -45,7 +44,6 @@ pub(super) fn help(app: &SweepLoomApp) -> Cow<'static, str> {
         return Cow::Owned(format!("{base} {DISKS_ACTIVITY}"));
     }
     Cow::Borrowed(match app.nav {
-        Nav::Cleanup | Nav::Projects if app.native_cleanup.shows_explorer() => EXPLORER,
         Nav::Cleanup | Nav::Projects => CLEANUP,
         Nav::Sessions => SESSIONS,
         Nav::Network => NETWORK,

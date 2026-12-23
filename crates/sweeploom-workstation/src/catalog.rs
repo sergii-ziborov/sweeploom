@@ -73,6 +73,10 @@ macro_rules! data {
     };
 }
 
+#[path = "catalog_host.rs"]
+mod host;
+pub use host::{WINDOWS, for_host};
+
 /// Every catalog location, in display order.
 pub const RULES: &[Rule] = &[
     cache!(

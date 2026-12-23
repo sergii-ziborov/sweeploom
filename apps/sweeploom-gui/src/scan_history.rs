@@ -224,3 +224,6 @@ mod facts_tests;
 #[cfg(test)]
 #[path = "scan_history_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "scan_history_trend_tests.rs"]
+mod trend_tests;

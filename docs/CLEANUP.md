@@ -2,19 +2,51 @@
 
 [README](../README.md) · [All docs](../README.md#documentation)
 
-Cleanup discovers existing locations and streams full metadata measurements in
-the background. Sizes use allocated blocks, not sparse-file capacities. Missing
-or unreadable measurements remain unknown or partial; they do not become exact
-zeroes. Completed measurements are recorded in Scan history.
+Cleanup is one screen, the Explorer. It shows the last scan you ran and nothing
+else: **nothing scans in the background**. A disk walk starts only from Scan,
+Rescan, "Scan this folder" in a row's menu, Disks › Scan, and Choose folder in
+the App Store edition. Scan has a Stop button, and a stopped walk leaves the last
+scan on screen. The header pill says "Scanning · 1.2M items" while a walk runs
+and opens a menu with the progress, Open Explorer and Stop scan.
 
-Each Cleanup tab retains its listing, selection, filter, sorting and scroll
-position while the app is open. Scans continue and record completed measurements
-while another tab or screen is visible, or the app is hidden to the tray. Revisiting
-a tab does not restart its scan. Refresh updates only that tab, keeping previous
-results visible until the new inventory arrives. Cleanup makes affected listings
-stale without discarding their view state; file listings refresh when revisited.
+Sizes use allocated blocks, not sparse-file capacities. Missing or unreadable
+measurements remain unknown or partial; they do not become exact zeroes. A
+folder the walk could not list is marked partial together with the folders
+above it, so every folder that was read in full still gets a Change value. The
+quiet line "N folders could not be read" lists them.
 
-| Section | Sources and granularity | Action |
+## Filters
+
+A row of chips over the table chooses what it shows. The first seven are
+predicates over the saved scan and cost no I/O; each chip carries the size of its
+matches, with a lower bound ("≥ 29.3 GB") when a catalog folder was not split
+out in the scan. Only the outermost match counts, so nothing is counted twice.
+
+| Chip | What it shows |
+| --- | --- |
+| All | The whole tree |
+| Build output | target, node_modules, dist… inside a discovered project (Safety column) |
+| Projects | Discovered project folders |
+| Packages | npm, pip, Cargo, Gradle, NuGet, Go… caches from the catalog |
+| Caches | Other cache folders, outside projects and Packages |
+| AI models | Hugging Face, LM Studio, Whisper… model folders; Ollama's list by button |
+| Archives | Backups, logs, toolchains, Downloads, the Trash, zip / iso / disk images |
+| Docker, Xcode | Their disk folders from the scan; their objects from the tool's CLI |
+
+Docker and Xcode read their CLI once, when the chip is first picked, and again
+only by their Refresh button. Ollama's models are listed by "List Ollama
+models". The Kind column names what the scan knows (Project · Git, Build
+output, Package cache · npm, Cache, Contains 12 projects) and stays empty for
+folders it does not know. Change compares finished scans of the same kind and is
+hidden when there is no earlier scan to compare.
+
+Clean generated… on a selection checks the projects under it first (off the UI
+thread), then asks for confirmation; package caches the scan measured join it.
+Move to the Recycle Bin and every confirmation keep their safety checks.
+
+## Native sources
+
+| Source | Sources and granularity | Action |
 | --- | --- | --- |
 | Docker | Individual images, stopped containers, unused volumes and old build cache | Native Docker operations; in-use objects are protected |
 | iOS Simulator | Individual devices and removable runtimes | Native simctl delete/erase, with running-device checks |

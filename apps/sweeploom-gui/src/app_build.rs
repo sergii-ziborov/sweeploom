@@ -13,7 +13,7 @@ use crate::live;
 use crate::nav::Nav;
 use crate::prefs::Prefs;
 use crate::scan_history::{SavedScan, ScanHistory};
-use crate::screens::{AiGroup, BrowserUi, ProjectGroup};
+use crate::screens::{AiGroup, BrowserUi};
 
 /// Everything loaded before the first frame.
 pub(super) struct Boot {
@@ -47,17 +47,12 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         session_search: String::new(),
         show_all_apps: false,
         sorts: Default::default(),
-        project_group: ProjectGroup::Parent,
-        collapsed_project_groups: HashSet::new(),
-        project_cards: Vec::new(),
-        project_card_stamp: u64::MAX,
         project_sizes: Default::default(),
         ai_group: AiGroup::Tool,
         collapsed_ai_groups: HashSet::new(),
         expanded_history: HashSet::new(),
         expanded_sessions: HashSet::new(),
         selected_explorer: HashSet::new(),
-        selected_projects: HashSet::new(),
         disk_actions: Default::default(),
         native_cleanup: Default::default(),
         expanded_explorer: HashSet::new(),
@@ -103,7 +98,6 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         vitals: crate::vitals::Vitals::new(),
         gate: crate::metrics_gate::Gate::new(),
         scanning: false,
-        review_started: false,
         scan_entries: 0,
         scan_bytes: 0,
         scan_hint: String::new(),
@@ -120,7 +114,7 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         start_hidden: b.start_hidden,
         scan_rx: None,
         rebuild_rx: None,
-        review_after_scan: false,
+        scan_stop: None,
         apply_rx: None,
         ai_rx: None,
         advisory: Default::default(),
@@ -195,14 +189,13 @@ pub(crate) fn for_tests() -> SweepLoomApp {
 
 /// `for_tests` with every job state set so that drawing any screen never
 /// spawns a thread or touches the disk: the AI listing is done and empty, the
-/// review counts as started, the vault does not read its session or watch its
+/// vault does not read its session or watch its
 /// folder, and every native Cleanup pane has finished listing.
 #[cfg(test)]
 pub(crate) fn for_layout_tests() -> SweepLoomApp {
     let mut app = for_tests();
     app.ai_offers = Some(Vec::new());
     app.ai_listing = false;
-    app.review_started = true;
     app.native_cleanup.settle();
     app
 }
@@ -215,7 +208,7 @@ mod tests {
     fn layout_tests_start_with_every_job_idle() {
         let app = for_layout_tests();
         assert!(app.ai_offers.as_ref().is_some_and(Vec::is_empty));
-        assert!(!app.ai_listing && app.review_started);
+        assert!(!app.ai_listing);
         assert!(!app.vault.watch && !app.vault.busy());
         assert!(app.scan_rx.is_none() && app.live_rx.is_none() && app.advisory.rx.is_none());
     }

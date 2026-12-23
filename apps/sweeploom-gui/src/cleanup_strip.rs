@@ -21,7 +21,10 @@ pub(super) fn draw(app: &SweepLoomApp, ui: &mut egui::Ui) {
             ui.horizontal(|ui| {
                 let Some(listing) = &state.listing else {
                     ui.spinner();
-                    widgets::caption(ui, format!("Discovering {label} storage…"));
+                    widgets::caption(
+                        ui,
+                        format!("Reading {}…", super::reading(app.native_cleanup.pane)),
+                    );
                     return;
                 };
                 let total: u64 = (listing.items.iter())

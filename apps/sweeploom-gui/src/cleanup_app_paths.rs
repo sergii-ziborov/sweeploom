@@ -8,7 +8,7 @@ pub(super) fn app_caches(home: &Path, items: &mut Vec<Item>, seen: &mut HashSet<
                 let path = entry.path();
                 let name = entry.file_name().to_string_lossy().into_owned();
                 if name.starts_with('.')
-                    || RULES.iter().any(|rule| {
+                    || for_host().any(|rule| {
                         let known = home.join(rule.path);
                         path.starts_with(&known) || known.starts_with(&path)
                     })

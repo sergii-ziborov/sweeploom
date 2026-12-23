@@ -35,6 +35,8 @@ pub(super) struct Fake {
     pub ports: bool,
     /// A made-up ten minutes of history for the rewind timeline.
     pub rewind: bool,
+    /// A made-up saved Explorer scan of a drive, with projects and unreadable folders.
+    pub explorer: bool,
     /// The fake host with a stopped GPU, a nearly full iGPU and an old driver (also sets itals).
     pub gpu_problems: bool,
 }
@@ -60,6 +62,7 @@ impl Fake {
             inspector: has("inspector"),
             ports: has("ports"),
             rewind: has("rewind"),
+            explorer: has("explorer"),
             gpu_problems: has("gpu-problems"),
         }
     }

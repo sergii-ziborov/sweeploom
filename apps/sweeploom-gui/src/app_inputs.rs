@@ -1,5 +1,5 @@
 //! Small groups of app state that used to be loose fields of `SweepLoomApp`: one sort per
-//! table, and the three "free this much" inputs. Grouping them keeps `build` under the
+//! table, and the two "free this much" inputs. Grouping them keeps `build` under the
 //! function budget.
 
 use crate::sort::Sort;
@@ -9,10 +9,6 @@ use crate::sort::Sort;
 pub(crate) struct Sorts {
     /// Sessions.
     pub session: Sort,
-    /// Project output.
-    pub review: Sort,
-    /// Projects.
-    pub project: Sort,
     /// AI stores.
     pub ai: Sort,
     /// Folder explorer.
@@ -28,8 +24,6 @@ impl Default for Sorts {
         let size = Sort::size_desc();
         Self {
             session: size,
-            review: size,
-            project: size,
             ai: size,
             explorer: size,
             process: size,
@@ -38,11 +32,9 @@ impl Default for Sorts {
     }
 }
 
-/// The text boxes of the "free this much" planners (typed text, parsed when applied).
+/// The text boxes of the memory and CPU planners (typed text, parsed when applied).
 #[derive(Clone, Debug)]
 pub(crate) struct Targets {
-    /// Disk to free, in GB.
-    pub free_gb: String,
     /// Memory to free, in GB.
     pub free_ram_gb: String,
     /// CPU to give back, in percent.
@@ -52,7 +44,6 @@ pub(crate) struct Targets {
 impl Default for Targets {
     fn default() -> Self {
         Self {
-            free_gb: "1".to_owned(),
             free_ram_gb: "2".to_owned(),
             reduce_cpu: "10".to_owned(),
         }
@@ -70,12 +61,8 @@ mod tests {
         assert_eq!(sorts.history, Sort::size_desc());
         let targets = Targets::default();
         assert_eq!(
-            (
-                targets.free_gb.as_str(),
-                targets.free_ram_gb.as_str(),
-                targets.reduce_cpu.as_str()
-            ),
-            ("1", "2", "10")
+            (targets.free_ram_gb.as_str(), targets.reduce_cpu.as_str()),
+            ("2", "10")
         );
     }
 }

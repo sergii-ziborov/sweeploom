@@ -21,7 +21,16 @@ mod bar;
 pub fn ui_ai(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     bar::toolbar(app, ui);
     if app.ai_offers.is_none() && !app.ai_listing {
-        app.run_ai_listing();
+        widgets::card(ui, |ui| {
+            ui.label(
+                "AI stores are measured when you ask. Nothing walks the disk in the background.",
+            );
+            ui.add_space(theme::SM);
+            if widgets::primary_button(ui, "Measure AI stores").clicked() {
+                app.run_ai_listing();
+            }
+        });
+        return;
     }
     if app.ai_listing {
         widgets::card(ui, |ui| {

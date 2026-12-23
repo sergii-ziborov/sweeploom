@@ -22,7 +22,7 @@ use crate::live;
 use crate::nav::Nav;
 use crate::prefs::Prefs;
 use crate::scan_job::{RebuildMsg, ScanMsg};
-use crate::screens::{AiGroup, BrowserUi, ProjectCard, ProjectGroup};
+use crate::screens::{AiGroup, BrowserUi};
 use crate::theme;
 use crate::tray::{self, TrayIconHandle};
 
@@ -58,17 +58,12 @@ pub struct SweepLoomApp {
     pub(crate) show_all_apps: bool,
     /// Sort of every table with a clickable header.
     pub(crate) sorts: crate::app_inputs::Sorts,
-    pub(crate) project_group: ProjectGroup,
-    pub(crate) collapsed_project_groups: HashSet<String>,
-    pub(crate) project_cards: Vec<ProjectCard>,
-    pub(crate) project_card_stamp: u64,
     pub(crate) project_sizes: crate::project_sizes::ProjectSizes,
     pub(crate) ai_group: AiGroup,
     pub(crate) collapsed_ai_groups: HashSet<String>,
     pub(crate) expanded_history: HashSet<String>,
     pub(crate) expanded_sessions: HashSet<String>,
     pub(crate) selected_explorer: HashSet<PathBuf>,
-    pub(crate) selected_projects: HashSet<PathBuf>,
     pub(crate) native_cleanup: crate::native_cleanup::NativeCleanup,
     pub(crate) disk_actions: crate::disk_actions::DiskActions,
     pub(crate) expanded_explorer: HashSet<String>,
@@ -110,8 +105,6 @@ pub struct SweepLoomApp {
     /// One cadence table for both metric recorders.
     pub(crate) gate: crate::metrics_gate::Gate,
     pub(crate) scanning: bool,
-    /// True after the first review walk. Launch stays idle until Cleanup.
-    pub(crate) review_started: bool,
     pub(crate) scan_entries: u64,
     pub(crate) scan_bytes: u64,
     pub(crate) scan_hint: String,
@@ -126,7 +119,8 @@ pub struct SweepLoomApp {
     start_hidden: bool,
     pub(crate) scan_rx: Option<Receiver<ScanMsg>>,
     pub(crate) rebuild_rx: Option<Receiver<RebuildMsg>>,
-    pub(crate) review_after_scan: bool,
+    /// Set while a walk runs: raising it stops the walk.
+    pub(crate) scan_stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub(crate) apply_rx: Option<Receiver<(String, Receipt)>>,
     pub(crate) ai_rx: Option<Receiver<Result<Vec<AiOffer>, String>>>,
     pub(crate) advisory: crate::screens::AdvisoryState,
@@ -254,16 +248,10 @@ impl eframe::App for SweepLoomApp {
             self.native_cleanup.show_projects();
             self.nav = Nav::Cleanup;
         }
-        if self.nav == Nav::Cleanup && !self.review_started {
-            self.rebuild_review();
-        }
-        if self.native_cleanup.shows_projects() && self.nav == Nav::Cleanup {
-            crate::screens::refresh_cards(self);
-        }
+        // Nothing walks the disk on its own: the cached sizes are only drained and flushed.
         let batch = self.prefs.power.measure_batch();
-        let paths = self.measure_paths();
         self.project_sizes
-            .poll(&paths, batch, ctx, &mut self.scan_history);
+            .poll(&[], batch, ctx, &mut self.scan_history);
         chrome::draw(ctx, self);
         self.disk_dialog(ctx);
         self.native_dialog(ctx);

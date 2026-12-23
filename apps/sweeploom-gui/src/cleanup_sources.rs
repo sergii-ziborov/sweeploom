@@ -10,7 +10,7 @@ use sweeploom_storage::DiskUsage;
 
 #[path = "cleanup_catalog.rs"]
 mod catalog;
-use catalog::{Policy, RULES};
+use catalog::{Policy, for_host};
 #[path = "cleanup_access.rs"]
 mod access;
 #[path = "cleanup_app_paths.rs"]
@@ -20,7 +20,7 @@ use app_paths::{app_caches, downloads};
 pub(super) fn discover(home: &Path, pane: Pane) -> Listing {
     let mut listing = Listing::default();
     let mut seen = HashSet::new();
-    for rule in RULES.iter().filter(|rule| catalog::pane(rule) == pane) {
+    for rule in for_host().filter(|rule| catalog::pane(rule) == pane) {
         descend(
             home,
             &home.join(rule.path),

@@ -22,10 +22,13 @@ pub(super) fn take_rebuild(app: &mut SweepLoomApp, row_budget: usize) -> bool {
         };
         let outcome = match message {
             RebuildMsg::Projects(projects) => {
-                app.scan_history.remember_projects(&projects);
-                app.project_roots = projects;
-                app.action_message =
-                    Some("Projects found. Sizing cleanup candidates in the background…".into());
+                // A check for one Clean click knows only its own projects.
+                if !app.native_cleanup.checking() {
+                    app.scan_history.remember_projects(&projects);
+                    app.project_roots = projects;
+                    app.action_message =
+                        Some("Projects found. Sizing cleanup candidates in the background…".into());
+                }
                 used += 1;
                 continue;
             }
@@ -38,22 +41,27 @@ pub(super) fn take_rebuild(app: &mut SweepLoomApp, row_budget: usize) -> bool {
             RebuildMsg::Finished(outcome) => outcome,
         };
         app.rebuild_rx = None;
-        app.scanning = app.scan_rx.is_some();
-        app.project_sizes.forget_facts();
+        let checking = app.native_cleanup.checking();
         match outcome {
             Ok((projects, rows)) => {
                 let rows = with_disk_bytes(app.inventory.as_ref(), rows);
                 let n = rows.len();
                 app.scan_history.record_review(&rows);
-                app.project_roots = projects;
-                replace_rows(&mut app.review, rows);
-                app.action_message = Some(format!("{n} candidates"));
+                if checking {
+                    merge_rows(&mut app.review, rows);
+                } else {
+                    app.project_roots = projects;
+                    replace_rows(&mut app.review, rows);
+                    app.action_message = Some(format!("{n} candidates"));
+                }
             }
-            Err(error) => app.action_message = Some(error),
+            Err(error) => {
+                app.native_cleanup.take_check();
+                app.action_message = Some(error);
+            }
         }
-        if app.review_after_scan && app.scan_rx.is_none() {
-            app.review_after_scan = false;
-            app.rebuild_review();
+        if let Some(paths) = app.native_cleanup.take_check() {
+            app.finish_clean(&paths);
         }
         return false;
     }
@@ -117,7 +125,7 @@ fn renumber(review: &mut [ReviewRow]) {
     }
 }
 
-/// A finished walk adds its projects to Projects; it never replaces discovery.
+/// A finished walk replaces the tree on screen. It starts no review.
 pub(super) fn apply_tree(app: &mut SweepLoomApp, report: InventoryReport) {
     let at = crate::scan_history::now_ms();
     app.inventory_at = Some(at);
@@ -131,7 +139,6 @@ pub(super) fn apply_tree(app: &mut SweepLoomApp, report: InventoryReport) {
         .filter(|path| !known.contains(path) && is_discoverable_below(&report.root, path))
         .cloned()
         .collect();
-    app.review_after_scan |= !added.is_empty();
     app.project_roots.extend(added);
     for row in &mut app.review {
         if row.candidate.path.starts_with(&report.root) {
@@ -146,12 +153,13 @@ pub(super) fn apply_tree(app: &mut SweepLoomApp, report: InventoryReport) {
         .is_some_and(|item| item.root == report.root);
     if !same_root {
         app.expanded_explorer.clear();
+        app.selected_explorer.clear();
     }
     app.inventory = Some(report);
     app.action_message = Some("Folders ready.".to_owned());
 }
 
-/// Stream the root preview, unless a finished tree of the same root is on screen.
+/// Stream the root preview, unless a finished tree is on screen.
 pub(super) fn apply_tick(app: &mut SweepLoomApp, tick: ScanTick) {
     app.scan_entries = tick.entries;
     app.scan_bytes = tick.allocated_bytes.unwrap_or(tick.logical_bytes);
@@ -159,12 +167,8 @@ pub(super) fn apply_tick(app: &mut SweepLoomApp, tick: ScanTick) {
     let Some(tree) = tick.root else {
         return;
     };
-    let keep = app.inventory_at.is_some()
-        && app
-            .inventory
-            .as_ref()
-            .is_some_and(|report| report.root == tree.path);
-    if keep {
+    // A scan on screen stays until the new one is done; only a first walk streams a preview.
+    if app.inventory_at.is_some() && app.inventory.is_some() {
         return;
     }
     app.inventory = Some(InventoryReport {
@@ -179,6 +183,8 @@ pub(super) fn apply_tick(app: &mut SweepLoomApp, tick: ScanTick) {
         project_facts: Vec::new(),
         projects_truncated: false,
         walked: Vec::new(),
+        git_roots: Vec::new(),
+        unread: Vec::new(),
     });
 }
 
@@ -193,7 +199,27 @@ pub(super) fn take_apply_job(app: &mut SweepLoomApp) {
     app.last_receipt = Some(receipt);
     app.last_cleanup_summary = Some(summary.clone());
     app.action_message = Some(summary);
-    app.rebuild_review();
+    // The confirmed paths are checked one by one: no walk, no review rebuild.
+    let cleaned = std::mem::take(&mut app.native_cleanup.cleaned);
+    forget_cleaned(app, &cleaned);
+}
+
+/// Drop what a cleanup removed from the tree and the review, keeping only paths that are gone.
+fn forget_cleaned(app: &mut SweepLoomApp, cleaned: &[PathBuf]) {
+    let gone: Vec<PathBuf> = cleaned
+        .iter()
+        .filter(|path| std::fs::symlink_metadata(path).is_err())
+        .cloned()
+        .collect();
+    if gone.is_empty() {
+        return;
+    }
+    if let Some(report) = &mut app.inventory {
+        crate::disk_actions::remove_nodes(&mut report.tree, &gone);
+    }
+    app.review
+        .retain(|row| !gone.iter().any(|path| row.candidate.path.starts_with(path)));
+    app.selected_explorer.clear();
 }
 
 pub(super) fn take_ai(app: &mut SweepLoomApp) {

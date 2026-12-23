@@ -1,7 +1,6 @@
 //! Background/foreground transitions, live sampling and deep-link routing.
 
 use std::panic::AssertUnwindSafe;
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, ViewportCommand};
@@ -205,24 +204,6 @@ impl SweepLoomApp {
         } else {
             self.prefs.power.repaint_interval()
         }
-    }
-
-    /// Folders to measure this frame.
-    ///
-    /// On Projects, largest generated output goes first. Elsewhere only High
-    /// keeps walking, and only the discovered roots.
-    pub(crate) fn measure_paths(&self) -> Vec<PathBuf> {
-        let on_projects =
-            self.native_cleanup.shows_projects() && self.nav == crate::nav::Nav::Cleanup;
-        if self.prefs.power.measures_on_projects_only() && !on_projects {
-            return Vec::new();
-        }
-        if on_projects && !self.project_cards.is_empty() {
-            let mut cards: Vec<_> = self.project_cards.iter().collect();
-            cards.sort_by_key(|card| std::cmp::Reverse(card.artifact_bytes));
-            return cards.into_iter().map(|card| card.path.clone()).collect();
-        }
-        self.project_roots.clone()
     }
 
     pub(crate) fn refresh_now(&mut self) {

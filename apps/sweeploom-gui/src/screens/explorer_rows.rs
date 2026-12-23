@@ -1,11 +1,14 @@
 //! Explorer tree rows. Collapse does not walk the disk.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use sweeploom_storage::{DirectoryNode, PathCategory};
 
 use crate::sort::{Col, Sort};
+
+/// Most rows one table shows.
+pub(super) const ROW_CAP: usize = 256;
 
 /// One visible folder row after expand/collapse.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,6 +19,8 @@ pub struct Line {
     pub path: PathBuf,
     /// File name.
     pub name: String,
+    /// Where the folder is, for a filtered list where the name alone is ambiguous.
+    pub parent: String,
     /// Logical bytes.
     pub bytes: u64,
     /// Logical size, for sparse-file details.
@@ -32,73 +37,110 @@ pub struct Line {
     pub expanded: bool,
 }
 
+/// The rows, and whether more than [`ROW_CAP`] existed.
+pub(crate) struct Lines {
+    pub rows: Vec<Line>,
+    pub truncated: bool,
+}
+
+/// Change of a folder's size between its last two comparable scans, 0 when unknown.
+pub(super) type Delta<'a> = &'a dyn Fn(&Path) -> i128;
+
 /// Flatten the inspector tree. Only expanded folders reveal children.
+#[cfg(test)]
 #[must_use]
 pub fn visible_lines(root: &DirectoryNode, sort: Sort, expanded: &HashSet<String>) -> Vec<Line> {
-    let mut out = Vec::new();
-    collect(root, 0, sort, expanded, &mut out);
+    tree_lines(root, sort, expanded, &|_| 0).rows
+}
+
+/// The tree's rows, ordered by `delta` when the sort is by Change.
+pub(super) fn tree_lines(
+    root: &DirectoryNode,
+    sort: Sort,
+    expanded: &HashSet<String>,
+    delta: Delta<'_>,
+) -> Lines {
+    let mut out = Lines {
+        rows: Vec::new(),
+        truncated: false,
+    };
+    collect(root, 0, (sort, delta), expanded, &mut out);
     out
 }
 
-pub(crate) fn path_key(path: &std::path::Path) -> String {
+pub(crate) fn path_key(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-fn collect(
+/// `nodes` in the order of `sort`.
+pub(super) fn sorted<'a>(
+    mut nodes: Vec<&'a DirectoryNode>,
+    sort: Sort,
+    delta: Delta<'_>,
+) -> Vec<&'a DirectoryNode> {
+    let name = |node: &DirectoryNode| {
+        node.path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_lowercase())
+    };
+    nodes.sort_by(|left, right| match sort.col {
+        Col::Name => name(left).cmp(&name(right)),
+        Col::Status => left.category.label().cmp(right.category.label()),
+        Col::Procs => left.files.cmp(&right.files),
+        Col::Change => delta(&left.path).cmp(&delta(&right.path)),
+        _ => left.disk_bytes().cmp(&right.disk_bytes()),
+    });
+    if sort.desc {
+        nodes.reverse();
+    }
+    nodes
+}
+
+/// The row of `node`, open when it has children and its key is in `expanded`.
+pub(super) fn line_of(node: &DirectoryNode, depth: usize, expanded: &HashSet<String>) -> Line {
+    let has_children = !node.children.is_empty();
+    Line {
+        depth,
+        path: node.path.clone(),
+        name: row_name(&node.path),
+        parent: String::new(),
+        bytes: node.disk_bytes(),
+        logical_bytes: node.logical_bytes,
+        is_file: node.is_file,
+        files: node.files,
+        category: node.category,
+        has_children,
+        expanded: has_children && expanded.contains(&path_key(&node.path)),
+    }
+}
+
+/// Add `node`'s children (and the open ones below them) as rows.
+pub(super) fn collect(
     node: &DirectoryNode,
     depth: usize,
-    sort: Sort,
+    order: (Sort, Delta<'_>),
     expanded: &HashSet<String>,
-    out: &mut Vec<Line>,
+    out: &mut Lines,
 ) {
     if depth > 12 {
         return;
     }
-    let mut children: Vec<&DirectoryNode> = node.children.iter().collect();
-    children.sort_by(|left, right| match sort.col {
-        Col::Name => left
-            .path
-            .file_name()
-            .map(|name| name.to_string_lossy().to_lowercase())
-            .cmp(
-                &right
-                    .path
-                    .file_name()
-                    .map(|name| name.to_string_lossy().to_lowercase()),
-            ),
-        Col::Status => left.category.label().cmp(right.category.label()),
-        Col::Procs => left.files.cmp(&right.files),
-        _ => left.disk_bytes().cmp(&right.disk_bytes()),
-    });
-    if sort.desc {
-        children.reverse();
-    }
+    let children = sorted(node.children.iter().collect(), order.0, order.1);
     for child in children {
-        if out.len() >= 256 {
+        if out.rows.len() >= ROW_CAP {
+            out.truncated = true;
             return;
         }
-        let has_children = !child.children.is_empty();
-        let key = path_key(&child.path);
-        let is_open = has_children && expanded.contains(&key);
-        out.push(Line {
-            depth,
-            path: child.path.clone(),
-            name: row_name(&child.path),
-            bytes: child.disk_bytes(),
-            logical_bytes: child.logical_bytes,
-            is_file: child.is_file,
-            files: child.files,
-            category: child.category,
-            has_children,
-            expanded: is_open,
-        });
-        if is_open {
-            collect(child, depth + 1, sort, expanded, out);
+        let line = line_of(child, depth, expanded);
+        let open = line.expanded;
+        out.rows.push(line);
+        if open {
+            collect(child, depth + 1, order, expanded, out);
         }
     }
 }
 
-fn row_name(path: &std::path::Path) -> String {
+fn row_name(path: &Path) -> String {
     super::simulator::folder_label(path).unwrap_or_else(|| {
         path.file_name()
             .and_then(|name| name.to_str())
@@ -108,110 +150,5 @@ fn row_name(path: &std::path::Path) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn node(name: &str, bytes: u64, children: Vec<DirectoryNode>) -> DirectoryNode {
-        DirectoryNode {
-            path: PathBuf::from(name),
-            logical_bytes: bytes,
-            allocated_bytes: None,
-            files: 1,
-            directories: children.len() as u64,
-            newest_mtime: None,
-            newest_source_mtime: None,
-            newest_generated_mtime: None,
-            category: PathCategory::Unknown,
-            children,
-            is_file: false,
-            incomplete: false,
-        }
-    }
-
-    fn names(lines: &[Line]) -> Vec<&str> {
-        lines.iter().map(|line| line.name.as_str()).collect()
-    }
-
-    #[test]
-    fn closed_folders_hide_nested_children() {
-        let tree = node(
-            "root",
-            9,
-            vec![node(
-                "cache",
-                8,
-                vec![node("huggingface", 7, vec![node("hub", 6, vec![])])],
-            )],
-        );
-        let closed = visible_lines(&tree, Sort::size_desc(), &HashSet::new());
-        assert_eq!(names(&closed), ["cache"]);
-        let mut open = HashSet::new();
-        open.insert(path_key(std::path::Path::new("cache")));
-        let nested = visible_lines(&tree, Sort::size_desc(), &open);
-        assert_eq!(names(&nested), ["cache", "huggingface"]);
-    }
-    #[test]
-    fn explorer_sorts_disk_size_files_and_names_in_both_directions() {
-        let mut a = node("Alpha", 10000, vec![]);
-        a.allocated_bytes = Some(10);
-        a.files = 100;
-        let mut z = node("Zulu", 100, vec![]);
-        z.allocated_bytes = Some(100);
-        z.files = 2;
-        let root = node("root", 10100, vec![a, z]);
-        assert_eq!(
-            names(&visible_lines(&root, Sort::size_desc(), &HashSet::new())),
-            ["Zulu", "Alpha"]
-        );
-        assert_eq!(
-            names(&visible_lines(
-                &root,
-                Sort {
-                    col: Col::Procs,
-                    desc: true
-                },
-                &HashSet::new()
-            )),
-            ["Alpha", "Zulu"]
-        );
-        assert_eq!(
-            names(&visible_lines(
-                &root,
-                Sort {
-                    col: Col::Name,
-                    desc: true
-                },
-                &HashSet::new()
-            )),
-            ["Zulu", "Alpha"]
-        );
-    }
-
-    #[test]
-    fn simulator_udid_row_uses_the_device_plist_name() {
-        let root =
-            std::env::temp_dir().join(format!("sweeploom-explorer-sim-{}", std::process::id()));
-        let dir = root
-            .join("CoreSimulator")
-            .join("Devices")
-            .join("F5EDECC1-9AA3-40BC-9A04-04F8D637236C");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
-            dir.join("device.plist"),
-            "<dict><key>name</key><string>Shots Duo</string><key>runtime</key><string>com.apple.CoreSimulator.SimRuntime.iOS-27-1</string></dict>",
-        )
-        .unwrap();
-        let mut device = node("ignored", 10, vec![]);
-        device.path = dir;
-        let mut devices = node("Devices", 10, vec![device]);
-        devices.path = root.join("CoreSimulator").join("Devices");
-        let lines = visible_lines(&devices, Sort::size_desc(), &HashSet::new());
-        assert_eq!(names(&lines), ["Shots Duo · iOS 27.1"]);
-        assert!(
-            lines[0]
-                .path
-                .ends_with("F5EDECC1-9AA3-40BC-9A04-04F8D637236C")
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-}
+#[path = "explorer_rows_tests.rs"]
+mod tests;

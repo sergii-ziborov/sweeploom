@@ -1,9 +1,7 @@
 use super::*;
-use crate::native_cleanup::Pane;
 use crate::nav::Dest;
 
-const TABBED: [Nav; 9] = [
-    Nav::Cleanup,
+const TABBED: [Nav; 8] = [
     Nav::Disks,
     Nav::Vault,
     Nav::History,
@@ -43,37 +41,35 @@ fn pick_round_trips_on_every_screen() {
 }
 
 #[test]
-fn cleanup_ends_with_explorer_and_store_drops_docker_and_xcode() {
+fn cleanup_is_one_screen_without_header_tabs() {
     let mut app = crate::app::for_tests();
+    for nav in [Nav::Cleanup, Nav::Projects] {
+        app.nav = nav;
+        let header = declare(&app);
+        assert!(header.tabs.is_empty() && header.selected.is_none());
+    }
     app.nav = Nav::Cleanup;
-    let header = declare(&app);
-    let last = header.tabs.last().expect("tabs");
-    assert_eq!(last.key, TabKey::Cleanup(CleanupTab::Explorer));
-    let has = |pane| {
-        header
-            .tabs
-            .iter()
-            .any(|tab| tab.key == TabKey::Cleanup(CleanupTab::Source(pane)))
-    };
-    assert_eq!(has(Pane::Docker), !crate::edition::STORE);
-    assert_eq!(has(Pane::Ios), !crate::edition::STORE);
-    assert!(has(Pane::Caches));
+    assert_eq!(declare(&app).title, "Cleanup");
+    assert!(
+        declare(&app)
+            .help
+            .starts_with("Explorer shows the last scan")
+    );
 }
 
 #[test]
-fn explorer_is_a_cleanup_tab_and_deep_links_land_on_it() {
+fn deep_links_land_on_the_matching_explorer_chip() {
+    use crate::native_cleanup::Filter;
     let mut app = crate::app::for_tests();
     app.go(Dest::Explorer);
     assert_eq!(app.nav, Nav::Cleanup);
-    assert_eq!(
-        declare(&app).selected,
-        Some(TabKey::Cleanup(CleanupTab::Explorer))
-    );
-    assert!(declare(&app).help.starts_with("Folder inspector"));
-    app.native_cleanup.apply_shot(0);
-    assert!(!app.native_cleanup.shows_explorer());
-    app.native_cleanup.apply_shot(8);
-    assert!(app.native_cleanup.shows_explorer());
+    assert_eq!(app.native_cleanup.filter(), Filter::All);
+    app.go(Dest::ProjectOutput);
+    assert_eq!(app.native_cleanup.filter(), Filter::BuildOutput);
+    app.go(Dest::Projects);
+    assert_eq!(app.native_cleanup.filter(), Filter::Projects);
+    app.native_cleanup.set_filter(Filter::Caches);
+    assert_eq!(app.native_cleanup.filter(), Filter::Caches);
 }
 
 #[test]

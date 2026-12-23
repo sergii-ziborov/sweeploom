@@ -62,9 +62,9 @@ fn restart_restores_explorer_trees_project_sizes_and_growth() {
             .0,
         250
     );
-    let cached = crate::project_sizes::ProjectSizes::restore(&loaded);
-    assert_eq!(cached.get(&project).unwrap().as_ref().unwrap().bytes, 350);
-    assert!(cached.is_cached(&project));
+    // The newest size is young enough that a restore does not ask for a new measurement.
+    let restored = crate::project_sizes::ProjectSizes::restore(&loaded);
+    assert!(restored.is_idle());
     fs::remove_dir_all(root).unwrap();
 }
 

@@ -15,19 +15,6 @@ mod help;
 #[path = "top_tabs_tests.rs"]
 mod tests;
 
-/// Cleanup sub-tabs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum CleanupTab {
-    /// Generated project output.
-    Output,
-    /// Project folders.
-    Projects,
-    /// One native source.
-    Source(crate::native_cleanup::Pane),
-    /// Folder explorer.
-    Explorer,
-}
-
 /// Sessions sub-views.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum SessionsView {
@@ -86,8 +73,6 @@ pub(crate) enum VaultView {
 /// Identity of one header tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum TabKey {
-    /// Cleanup tab.
-    Cleanup(CleanupTab),
     /// History tab.
     History(crate::screens::HistoryView),
     /// Sessions tab.
@@ -110,7 +95,6 @@ impl TabKey {
     /// The sidebar screen a tab belongs to.
     pub(crate) const fn nav(self) -> Nav {
         match self {
-            Self::Cleanup(_) => Nav::Cleanup,
             Self::History(_) => Nav::History,
             Self::Sessions(_) => Nav::Sessions,
             Self::Network(_) => Nav::Network,
@@ -199,10 +183,8 @@ pub(crate) struct Header {
 /// Called by chrome before the header is painted. Pure and cheap: no I/O.
 pub(crate) fn declare(app: &SweepLoomApp) -> Header {
     let (tabs, selected) = match app.nav {
-        Nav::Cleanup | Nav::Projects => {
-            let (tabs, key) = crate::native_cleanup::top_tabs(app);
-            (tabs, Some(key))
-        }
+        // Cleanup is one screen: its Explorer filters are chips on the page, not header tabs.
+        Nav::Cleanup | Nav::Projects => (Vec::new(), None),
         Nav::History if crate::edition::STORE => (Vec::new(), None),
         Nav::History => {
             let (tabs, key) = crate::screens::history_top_tabs(app);
@@ -252,7 +234,6 @@ pub(crate) fn declare(app: &SweepLoomApp) -> Header {
 /// Route a tab click to the screen that owns the state.
 pub(crate) fn pick(app: &mut SweepLoomApp, key: TabKey) {
     match key {
-        TabKey::Cleanup(tab) => crate::native_cleanup::pick_tab(app, tab),
         TabKey::History(view) => crate::screens::history_pick_tab(app, view),
         TabKey::Sessions(view) => crate::screens::sessions_pick_tab(app, view),
         TabKey::Network(view) => crate::screens::network_pick_tab(app, view),

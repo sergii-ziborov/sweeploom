@@ -93,24 +93,14 @@ impl PowerMode {
         }
     }
 
-    /// Low and Balanced walk project folders only on the Projects screen.
-    #[must_use]
-    pub const fn measures_on_projects_only(self) -> bool {
-        !matches!(self, Self::High)
-    }
-
     /// One line under the Settings control.
     #[must_use]
     pub const fn summary(self) -> &'static str {
         match self {
-            Self::Low => {
-                "Samples every 8 seconds. Project folders are measured one at a time, and only while Projects is open."
-            }
-            Self::Balanced => {
-                "Samples every 3 seconds. Project folders are measured one at a time, and only while Projects is open."
-            }
+            Self::Low => "Samples every 8 seconds. Folders are only measured when you ask.",
+            Self::Balanced => "Samples every 3 seconds. Folders are only measured when you ask.",
             Self::High => {
-                "Samples every second and redraws quickly. Project folders are measured in batches on any screen."
+                "Samples every second and redraws quickly. Folders are still only measured when you ask."
             }
         }
     }

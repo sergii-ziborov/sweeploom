@@ -51,6 +51,8 @@ mod review_extra;
 mod rewind;
 mod scan_history;
 mod scan_job;
+#[cfg(test)]
+mod scan_trigger_tests;
 mod screens;
 mod sort;
 mod theme;

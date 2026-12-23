@@ -161,7 +161,7 @@ fn refresh_keeps_old_results_and_view_state_then_reconciles_selection_by_id() {
 }
 
 #[test]
-fn cleanup_invalidation_retains_results_and_does_not_interrupt_other_scans() {
+fn a_finished_listing_is_never_read_again_unless_asked() {
     let mut cleanup = NativeCleanup::default();
     let mut history = history("invalidate");
     let cache = worker(&mut cleanup, Pane::Caches);
@@ -172,23 +172,16 @@ fn cleanup_invalidation_retains_results_and_does_not_interrupt_other_scans() {
     cleanup.poll_listings(&mut history);
     cleanup.pane = Pane::Caches;
     cleanup.active_mut().filter = "cache".into();
-    cleanup.invalidate_files();
     assert!(cleanup.active().rx.is_some());
     assert!(!cleanup.active().needs_scan());
     assert!(!cleanup.panes[&Pane::Docker].needs_scan());
     cache.send(ListingMsg::Done).unwrap();
     cleanup.poll_listings(&mut history);
-    assert!(cleanup.active().needs_scan());
+    assert!(!cleanup.active().needs_scan());
     assert_eq!(cleanup.active().filter, "cache");
     assert_eq!(
         cleanup.active().listing.as_ref().unwrap().items[0].bytes,
         Some(10)
-    );
-    cleanup.invalidate(Pane::Docker);
-    assert!(cleanup.panes[&Pane::Docker].needs_scan());
-    assert_eq!(
-        cleanup.panes[&Pane::Docker].listing.as_ref().unwrap().items[0].bytes,
-        Some(20)
     );
 }
 
@@ -224,7 +217,6 @@ fn rescan_keeps_previous_sizes_on_screen_but_records_only_fresh_ones() {
     cleanup.poll_listings(&mut history);
     cleanup.pane = Pane::Caches;
     cleanup.active_mut().listing.as_mut().unwrap().items[0].selected = true;
-    cleanup.invalidate(Pane::Caches);
     let second = worker(&mut cleanup, Pane::Caches);
     initial(&second, "/cache", None);
     // A verdict-only update must not blank the carried size either.

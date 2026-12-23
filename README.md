@@ -33,11 +33,11 @@ and no telemetry.
     <td align="center" width="50%"><img src="docs/screenshots/sessions.png" alt="Sessions screen: coding agents, terminals, and MCP helpers grouped into logical sessions" width="420"><br><sub><b>Sessions</b></sub></td>
   </tr>
   <tr>
-    <td align="center" width="50%"><img src="docs/screenshots/projects.png" alt="Projects screen: project heat, Git state, and build artifact sizes" width="420"><br><sub><b>Projects</b></sub></td>
-    <td align="center" width="50%"><img src="docs/screenshots/cleanup-ios.png" alt="Cleanup screen, iOS &amp; Xcode tab: simulators, runtimes and caches with Keep / Review / Suggested verdicts" width="420"><br><sub><b>Cleanup · iOS &amp; Xcode</b></sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/cleanup-explorer.png" alt="Cleanup screen: the Explorer of a saved scan, with filter chips for build output, packages, caches and models" width="420"><br><sub><b>Cleanup · Explorer</b></sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/cleanup-explorer-build.png" alt="Cleanup screen, Build output filter: generated folders with their safety before apply" width="420"><br><sub><b>Cleanup · Build output</b></sub></td>
   </tr>
   <tr>
-    <td align="center" width="50%"><img src="docs/screenshots/review.png" alt="Cleanup screen, Project output tab: generated build output and dependencies before apply" width="420"><br><sub><b>Cleanup · Project output</b></sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/cleanup-explorer-map.png" alt="Cleanup screen, Map: a sunburst of the saved scan with the volume's free space" width="420"><br><sub><b>Cleanup · Map</b></sub></td>
     <td align="center" width="50%"><img src="docs/screenshots/ai.png" alt="AI screen: Claude and Codex stores with always-on token estimates" width="420"><br><sub><b>AI</b></sub></td>
   </tr>
 </table>
@@ -179,7 +179,7 @@ Tired of typing passwords? Quick fill types a vault login into the window in fro
 
 ## Safety model
 
-Generated cleanup — CLI, MCP, and the app's Cleanup → Project output — is always
+Generated cleanup — CLI, MCP, and the app's Cleanup → Explorer → Build output — is always
 **plan → revalidate → execute → receipt**:
 
 1. **Plan** — build candidates from metadata, without reading file

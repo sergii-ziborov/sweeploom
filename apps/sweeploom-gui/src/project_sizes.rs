@@ -1,56 +1,27 @@
-//! Full project sizes are measured separately from Explorer and cleanup offers.
+//! Folder sizes measured in the background, one batch at a time, for the paths a caller names.
 //!
-//! A refresh never blanks the table: the last measurement stays visible
-//! (marked saved) until a fresh one replaces it.
+//! The window names none: nothing measures on its own. The poll still drains a worker that
+//! was started, records what it measured in the scan history and keeps recent sizes from being
+//! measured again.
 
-use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::collections::HashSet;
+use std::path::PathBuf;
 
 use crossbeam_channel::{Receiver, TryRecvError};
-use sweeploom_dev::{DevKind, classify_project, read_manifest, workspace_root};
 use sweeploom_storage::{DiskUsage, directory_disk_usage};
 
 type Measured = (PathBuf, Result<DiskUsage, String>);
 
-/// Saved sizes younger than this are not re-walked on launch; Refresh still does.
+/// Saved sizes younger than this are not measured again.
 const RECENT_MS: u64 = 12 * 60 * 60 * 1000;
-
-/// Marker facts for one project row, read once per Review rebuild.
-#[derive(Clone)]
-pub(crate) struct ProjectFacts {
-    pub kinds: Vec<DevKind>,
-    /// Cargo unit label; workspace members note the shared target.
-    pub cargo: Option<String>,
-}
-
-impl ProjectFacts {
-    fn read(path: &Path) -> Self {
-        let cargo = read_manifest(path).map(|manifest| {
-            let units = manifest.units_label();
-            if workspace_root(path) != path {
-                format!("{units} · shared target")
-            } else {
-                units
-            }
-        });
-        Self {
-            kinds: classify_project(path),
-            cargo,
-        }
-    }
-}
 
 #[derive(Default)]
 pub(crate) struct ProjectSizes {
-    values: HashMap<PathBuf, Result<DiskUsage, String>>,
-    /// Measured since the last refresh. Everything else is a saved value.
+    /// Measured since launch.
     fresh: HashSet<PathBuf>,
-    /// Saved values recent enough to skip until the next explicit refresh.
+    /// Saved sizes recent enough to skip.
     recent: HashSet<PathBuf>,
     worker: Option<Receiver<Measured>>,
-    discard_worker: bool,
-    revision: u64,
-    facts: HashMap<PathBuf, ProjectFacts>,
 }
 
 impl ProjectSizes {
@@ -62,48 +33,20 @@ impl ProjectSizes {
             .iter()
             .filter(|series| series.source == crate::scan_history::Source::Projects)
         {
-            let latest = series.latest();
-            if now.saturating_sub(latest.at) < RECENT_MS {
+            if now.saturating_sub(series.latest().at) < RECENT_MS {
                 sizes.recent.insert(series.path.clone());
             }
-            sizes.values.insert(series.path.clone(), Ok(latest.usage));
         }
         sizes
     }
 
-    pub(crate) fn is_cached(&self, path: &Path) -> bool {
-        self.values.contains_key(path) && !self.fresh.contains(path)
+    /// No measurement is running.
+    #[cfg(test)]
+    pub(crate) fn is_idle(&self) -> bool {
+        self.worker.is_none()
     }
 
-    pub(crate) fn get(&self, path: &Path) -> Option<&Result<DiskUsage, String>> {
-        self.values.get(path)
-    }
-
-    pub(crate) fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    /// Re-measure everything in the background, keeping current values on screen.
-    pub(crate) fn invalidate(&mut self) {
-        self.fresh.clear();
-        self.recent.clear();
-        self.discard_worker = self.worker.is_some();
-        self.revision = self.revision.wrapping_add(1);
-    }
-
-    pub(crate) fn facts(&mut self, path: &Path) -> ProjectFacts {
-        self.facts
-            .entry(path.to_path_buf())
-            .or_insert_with(|| ProjectFacts::read(path))
-            .clone()
-    }
-
-    /// Manifests may have changed; read kinds and Cargo units again on demand.
-    pub(crate) fn forget_facts(&mut self) {
-        self.facts.clear();
-        self.revision = self.revision.wrapping_add(1);
-    }
-
+    /// Fold what the worker measured, then start a batch of `paths` not measured yet.
     pub(crate) fn poll(
         &mut self,
         paths: &[PathBuf],
@@ -114,7 +57,7 @@ impl ProjectSizes {
         if let Some(rx) = &self.worker {
             loop {
                 match rx.try_recv() {
-                    Ok((path, usage)) if !self.discard_worker => {
+                    Ok((path, usage)) => {
                         if let Ok(usage) = &usage {
                             history.record_batch(
                                 crate::scan_history::Source::Projects,
@@ -122,17 +65,13 @@ impl ProjectSizes {
                                 crate::scan_history::now_ms(),
                             );
                         }
-                        self.fresh.insert(path.clone());
-                        self.values.insert(path, usage);
-                        self.revision = self.revision.wrapping_add(1);
+                        self.fresh.insert(path);
                     }
-                    Ok(_) => {}
                     Err(TryRecvError::Empty) => return,
                     Err(TryRecvError::Disconnected) => break,
                 }
             }
             self.worker = None;
-            self.discard_worker = false;
         }
         let paths: Vec<_> = paths
             .iter()
@@ -180,7 +119,7 @@ mod tests {
     }
 
     #[test]
-    fn refresh_discards_in_flight_measurements_before_cleanup() {
+    fn polling_no_paths_drains_a_finished_worker_and_records_its_sizes() {
         let path = PathBuf::from("/project");
         let (tx, rx) = crossbeam_channel::unbounded();
         let mut sizes = ProjectSizes {
@@ -188,39 +127,27 @@ mod tests {
             ..Default::default()
         };
         let usage = DiskUsage {
-            bytes: 9000,
+            bytes: 4096,
+            complete: true,
             ..Default::default()
         };
         tx.send((path.clone(), Ok(usage))).unwrap();
         drop(tx);
-        sizes.invalidate();
-        let mut history = history("inflight");
+        let mut history = history("drain");
         sizes.poll(&[], 8, &eframe::egui::Context::default(), &mut history);
-        assert!(sizes.get(&path).is_none());
-        assert!(sizes.worker.is_none());
-        assert!(!sizes.discard_worker);
+        assert!(sizes.is_idle(), "the worker is done and none was started");
+        let series = history
+            .get(crate::scan_history::Source::Projects, &path)
+            .expect("the measurement was recorded");
+        assert_eq!(series.latest().usage.bytes, 4096);
+        assert!(sizes.fresh.contains(&path));
     }
 
     #[test]
-    fn refresh_keeps_measured_sizes_visible_until_remeasured() {
-        let path = PathBuf::from("/kept-project");
-        let (tx, rx) = crossbeam_channel::unbounded();
-        let mut sizes = ProjectSizes {
-            worker: Some(rx),
-            ..Default::default()
-        };
-        let usage = DiskUsage {
-            bytes: 4096,
-            ..Default::default()
-        };
-        tx.send((path.clone(), Ok(usage))).unwrap();
-        drop(tx);
-        let mut history = history("kept");
-        let ctx = eframe::egui::Context::default();
-        sizes.poll(&[], 8, &ctx, &mut history);
-        assert!(!sizes.is_cached(&path));
-        sizes.invalidate();
-        assert_eq!(sizes.get(&path).unwrap().as_ref().unwrap().bytes, 4096);
-        assert!(sizes.is_cached(&path), "shown as saved while re-measuring");
+    fn no_path_means_no_walk() {
+        let mut sizes = ProjectSizes::default();
+        let mut history = history("none");
+        sizes.poll(&[], 8, &eframe::egui::Context::default(), &mut history);
+        assert!(sizes.is_idle());
     }
 }

@@ -160,18 +160,14 @@ impl SweepLoomApp {
         if removed.is_empty() {
             return;
         }
-        self.project_sizes.invalidate();
         self.review.retain(|row| {
             !removed
                 .iter()
                 .any(|path| row.candidate.path.starts_with(path))
         });
-        self.project_cards
-            .retain(|card| !removed.iter().any(|path| card.path.starts_with(path)));
         self.project_roots
             .retain(|root| !removed.iter().any(|path| root.starts_with(path)));
         self.selected_explorer.clear();
-        self.selected_projects.clear();
         if let Some(report) = &mut self.inventory {
             super::fs::remove_nodes(&mut report.tree, removed);
         }

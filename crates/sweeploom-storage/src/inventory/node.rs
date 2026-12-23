@@ -191,6 +191,12 @@ pub struct InventoryReport {
     /// The root and, when it is incomplete, the subtrees inside it read without an error.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub walked: Vec<WalkedSubtree>,
+    /// Project folders that hold a `.git` entry, path order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub git_roots: Vec<PathBuf>,
+    /// Folders the walk could not list (outermost only, at most 200).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread: Vec<PathBuf>,
 }
 
 impl InventoryReport {

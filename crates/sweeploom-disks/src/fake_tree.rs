@@ -198,6 +198,8 @@ pub fn report(letter: char) -> Option<InventoryReport> {
         project_facts: Vec::new(),
         projects_truncated: false,
         walked: Vec::new(),
+        git_roots: Vec::new(),
+        unread: Vec::new(),
     })
 }
 

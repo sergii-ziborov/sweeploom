@@ -10,9 +10,18 @@ mod browser_tabs;
 mod browser_tree_detail;
 mod browser_trees;
 mod disk_map;
-mod disk_map_geom;
+mod disk_map_layout;
 mod disk_map_paint;
+mod explorer_actions;
+mod explorer_cells;
+mod explorer_chips;
+mod explorer_cols;
+pub(crate) mod explorer_filter;
+mod explorer_flat;
 mod explorer_rows;
+mod explorer_summary;
+mod explorer_table;
+mod explorer_toolbar;
 mod history;
 mod history_board;
 mod history_rows;
@@ -20,8 +29,6 @@ mod network;
 mod network_tabs;
 mod overview;
 mod project_facts;
-mod project_rows;
-mod projects;
 mod review;
 mod session_actions;
 mod session_board;
@@ -61,15 +68,15 @@ pub use ai::ui_ai;
 pub use ai_rows::AiGroup;
 pub use browser::ui_browser;
 pub use browser_state::BrowserUi;
+#[cfg(debug_assertions)]
+pub(crate) use explorer_rows::path_key;
+#[cfg(test)]
+pub(crate) use explorer_table::{apply_toggle, lines as explorer_lines_for_tests, toggle_for};
 pub use history::{HistoryView, ui_history};
 pub(crate) use history_board::HistoryBoard;
 pub use network::ui_network;
 pub use overview::ui_overview;
-pub use project_rows::ProjectGroup;
-pub(crate) use project_rows::{ProjectCard, refresh_cards};
-pub use projects::ui_projects;
 pub(crate) use review::review_bytes;
-pub use review::ui_review;
 pub(crate) use session_board::SessionBoard;
 pub use sessions::ui_sessions;
 pub use settings::ui_settings;
@@ -98,8 +105,6 @@ pub(crate) use {
 mod history_board_tests;
 #[cfg(test)]
 mod history_rows_tests;
-#[cfg(test)]
-mod project_rows_tests;
 #[cfg(test)]
 mod session_board_tests;
 #[cfg(test)]

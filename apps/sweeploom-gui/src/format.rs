@@ -2,8 +2,6 @@
 
 use std::path::Path;
 
-use sweeploom_core::SafetyAssessment;
-
 #[path = "format_unit.rs"]
 mod unit;
 pub use unit::{UNIT, format_bytes, format_bytes_bound};
@@ -27,22 +25,44 @@ pub fn plain_text(raw: &str) -> String {
     raw.strip_prefix(r"\\?\").unwrap_or(raw).to_owned()
 }
 
+/// `1,204`: digits in groups of three.
+#[must_use]
+pub fn thousands(value: u64) -> String {
+    let digits = value.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+/// The running line of a walk: `C:\ · 1,234,567 items · 120.4 GB so far · folder`.
+#[must_use]
+pub fn scan_progress(root: &str, entries: u64, bytes: u64, hint: &str) -> String {
+    let mut line = format!(
+        "{} · {} items · {} so far",
+        plain_text(root.trim()),
+        thousands(entries),
+        format_bytes(bytes)
+    );
+    let folder = Path::new(hint)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(hint);
+    if !folder.is_empty() {
+        line.push_str(" · ");
+        line.push_str(folder);
+    }
+    line
+}
+
 /// Title before the first ` · ` separator.
 #[must_use]
 pub fn row_caption(title: &str) -> String {
     title.split(" · ").next().unwrap_or(title).to_owned()
-}
-
-/// Keep the filename visible when several candidates share a category.
-#[must_use]
-pub fn candidate_caption(title: &str, path: &Path) -> String {
-    let caption = row_caption(title);
-    match path.file_name() {
-        Some(name) if name.to_string_lossy() != caption => {
-            format!("{caption} · {}", name.to_string_lossy())
-        }
-        _ => caption,
-    }
 }
 
 /// True when `text` is a global scan/rebuild status that should not occupy a page.
@@ -53,6 +73,9 @@ pub fn is_scan_chatter(text: &str) -> bool {
         || text.contains("Folders ready")
         || text.starts_with("Scanning ")
         || text.starts_with("Rebuilding review in the background")
+        || text.starts_with("Checking ")
+        || text.starts_with("Scan stopped")
+        || text.starts_with("Stopping the scan")
         || text.starts_with("Projects found")
         || text.starts_with("Sizing AI stores")
         || text.ends_with("AI store(s) sized")
@@ -161,43 +184,9 @@ pub fn tilde(path: &Path, home: &Path) -> String {
     )
 }
 
-/// Human safety cell. Avoids Debug truncation.
-#[must_use]
-pub fn safety_text(assessment: &SafetyAssessment) -> String {
-    if assessment.is_blocked() {
-        let reason = assessment
-            .blockers
-            .iter()
-            .map(|item| item.label())
-            .collect::<Vec<_>>()
-            .join(", ");
-        if reason.is_empty() {
-            "Blocked".to_owned()
-        } else {
-            format!("Blocked · {reason}")
-        }
-    } else {
-        assessment.level.label().to_owned()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn downloads_keep_distinct_filenames() {
-        let first = Path::new("/Users/example/Downloads/Browser.dmg");
-        let second = Path::new("/Users/example/Downloads/Editor.zip");
-        assert_eq!(
-            candidate_caption(&format!("Downloads · {}", first.display()), first),
-            "Downloads · Browser.dmg"
-        );
-        assert_eq!(
-            candidate_caption(&format!("Downloads · {}", second.display()), second),
-            "Downloads · Editor.zip"
-        );
-    }
 
     #[test]
     fn relative_time_and_home_paths_stay_short() {
@@ -232,6 +221,21 @@ mod tests {
         assert!(cpu_hover(750.5, 16).contains("7.5 of 16 cores"));
         assert!(!cpu_is_hot(9.3, 16));
         assert!(cpu_is_hot(750.5, 16));
+    }
+
+    #[test]
+    fn thousands_groups_digits_and_the_scan_line_names_the_folder() {
+        assert_eq!(thousands(0), "0");
+        assert_eq!(thousands(999), "999");
+        assert_eq!(thousands(1_204), "1,204");
+        assert_eq!(thousands(12_345_678), "12,345,678");
+        assert_eq!(
+            scan_progress("C:\\", 1_234_567, 120_400_000_000, "Temp"),
+            format!(
+                "C:\\ · 1,234,567 items · {} so far · Temp",
+                format_bytes(120_400_000_000)
+            )
+        );
     }
 
     #[test]

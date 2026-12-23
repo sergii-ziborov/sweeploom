@@ -16,7 +16,7 @@ fn explorer_walk_finishes_without_waiting_for_review_or_ai_stores() {
     fs::write(root.join("child/file"), b"scan").unwrap();
     fs::write(root.join("child/package.json"), b"{}").unwrap();
     fs::write(root.join("child/package-lock.json"), b"{}").unwrap();
-    let rx = spawn(root.clone());
+    let rx = spawn(root.clone(), Arc::new(AtomicBool::new(false)));
     let mut tree_seen = false;
     let mut facts_seen = false;
     loop {
@@ -73,6 +73,7 @@ fn review_thread_streams_projects_then_rows_then_finishes() {
     fs::write(project.join("package.json"), "{}").unwrap();
     fs::write(project.join("node_modules").join("dep.js"), vec![1_u8; 64]).unwrap();
     let rx = spawn_review(
+        true,
         Some(root.clone()),
         Vec::new(),
         None,

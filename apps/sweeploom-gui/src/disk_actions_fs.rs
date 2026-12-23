@@ -1,7 +1,7 @@
 //! Filesystem helpers for disk actions: tree pruning and Finder reveal.
 use std::path::{Path, PathBuf};
 
-pub(super) fn remove_nodes(node: &mut sweeploom_storage::DirectoryNode, removed: &[PathBuf]) {
+pub(crate) fn remove_nodes(node: &mut sweeploom_storage::DirectoryNode, removed: &[PathBuf]) {
     let mut logical = 0;
     let mut allocated = 0;
     let mut files = 0;

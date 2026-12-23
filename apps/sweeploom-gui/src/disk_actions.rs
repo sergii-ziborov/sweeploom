@@ -14,6 +14,7 @@ pub(crate) use assessment::assessment_panel;
 mod assessment_tests;
 #[path = "disk_actions_fs.rs"]
 mod fs;
+pub(crate) use fs::remove_nodes;
 use fs::{reveal, trash};
 #[path = "disk_delete.rs"]
 mod delete;
@@ -70,32 +71,48 @@ pub(crate) fn menu(
     action: &mut Option<PathAction>,
     trash: bool,
 ) {
-    response.context_menu(|ui| {
-        if ui.button(crate::platform::reveal_label()).clicked() {
-            *action = Some(PathAction::Finder(path.into()));
+    response.context_menu(|ui| menu_items(ui, path, action, trash));
+}
+
+/// The items of [`menu`], for a caller that adds its own to the same menu.
+pub(crate) fn menu_items(
+    ui: &mut egui::Ui,
+    path: &Path,
+    action: &mut Option<PathAction>,
+    trash: bool,
+) {
+    if ui.button(crate::platform::reveal_label()).clicked() {
+        *action = Some(PathAction::Finder(path.into()));
+        ui.close();
+    }
+    if ui.button("Clean generated files…").clicked() {
+        *action = Some(PathAction::Clean(path.into()));
+        ui.close();
+    }
+    if trash && ui.button(crate::platform::move_to_trash_label()).clicked() {
+        *action = Some(PathAction::Trash(path.into()));
+        ui.close();
+    }
+    if trash {
+        ui.separator();
+        if ui.button("Permanently delete…").clicked() {
+            *action = Some(PathAction::Delete(path.into()));
             ui.close();
         }
-        if ui.button("Clean generated files…").clicked() {
-            *action = Some(PathAction::Clean(path.into()));
-            ui.close();
-        }
-        if trash && ui.button(crate::platform::move_to_trash_label()).clicked() {
-            *action = Some(PathAction::Trash(path.into()));
-            ui.close();
-        }
-        if trash {
-            ui.separator();
-            if ui.button("Permanently delete…").clicked() {
-                *action = Some(PathAction::Delete(path.into()));
-                ui.close();
-            }
-        }
-    });
+    }
 }
 
 impl DiskActions {
     pub(crate) fn busy(&self) -> bool {
         self.pending.is_some() || self.trash_rx.is_some() || self.delete.busy()
+    }
+
+    /// Test hook: a platform-trash move that already finished with these results.
+    #[cfg(test)]
+    pub(crate) fn finish_trash_for_tests(&mut self, removed: Vec<PathBuf>, errors: Vec<String>) {
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        tx.send((removed, errors)).unwrap();
+        self.trash_rx = Some(rx);
     }
 
     /// A confirmation dialog is open.
@@ -250,6 +267,8 @@ impl SweepLoomApp {
             };
             match pending {
                 Pending::Clean(items) => {
+                    self.native_cleanup.cleaned =
+                        items.iter().map(|item| item.path.clone()).collect();
                     self.action_message = Some("Revalidating generated cleanup…".into());
                     self.apply_rx = Some(crate::scan_job::spawn_apply(items, processes));
                 }

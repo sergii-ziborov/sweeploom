@@ -6,7 +6,8 @@ impl SweepLoomApp {
     pub(super) fn refresh_native(&mut self) {
         self.refresh_native_pane(self.native_cleanup.pane);
     }
-    fn refresh_native_pane(&mut self, pane: Pane) {
+    /// Read one source's CLI or folders. Called once when it is picked, then by its Refresh button.
+    pub(super) fn refresh_native_pane(&mut self, pane: Pane) {
         let state = self
             .native_cleanup
             .panes
@@ -35,11 +36,6 @@ impl SweepLoomApp {
         });
     }
     pub(crate) fn poll_native(&mut self) {
-        let file_busy = self.apply_rx.is_some() || self.disk_actions.busy();
-        if self.native_cleanup.file_busy && !file_busy {
-            self.native_cleanup.invalidate_files();
-        }
-        self.native_cleanup.file_busy = file_busy;
         self.native_cleanup.poll_listings(&mut self.scan_history);
         if let Some((pane, rx)) = &self.native_cleanup.applying
             && let Ok(result) = rx.try_recv()
@@ -47,7 +43,7 @@ impl SweepLoomApp {
             let pane = *pane;
             self.native_cleanup.applying = None;
             self.action_message = Some(result);
-            self.native_cleanup.invalidate(pane);
+            // The CLI read after this apply is caused by the user's own action.
             self.refresh_native_pane(pane);
         }
     }

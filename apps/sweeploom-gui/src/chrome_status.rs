@@ -35,32 +35,39 @@ fn live_status(ui: &mut egui::Ui, app: &SweepLoomApp) {
     let dark = ui.visuals().dark_mode;
     let (text, color, busy) = if app.apply_rx.is_some() {
         (
-            "Cleaning up",
+            "Cleaning up".to_owned(),
             paint::status_color(dark, [133, 86, 15], [240, 196, 110]),
             true,
         )
-    } else if app.scanning {
+    } else if app.scan_rx.is_some() {
         (
-            "Scanning",
+            scan_label(app.scan_entries),
             paint::status_color(dark, [29, 107, 71], [120, 220, 160]),
             true,
         )
     } else if app.observation_gap() {
         (
-            "Observation gap",
+            "Observation gap".to_owned(),
             paint::status_color(dark, [166, 61, 39], [250, 150, 120]),
             false,
         )
     } else {
         (
-            "Live",
+            "Live".to_owned(),
             paint::status_color(dark, [29, 107, 71], [120, 220, 160]),
             false,
         )
     };
-    let galley =
-        ui.painter()
-            .layout_no_wrap(text.to_owned(), egui::FontId::proportional(12.5), color);
+    let font = egui::FontId::proportional(12.5);
+    let room = pill_max(ui, false) - 34.0;
+    let mut galley = ui
+        .painter()
+        .layout_no_wrap(text.clone(), font.clone(), color);
+    if galley.size().x > room {
+        // The strip budgets one width for every live status: a long count drops its noun.
+        let short = text.trim_end_matches(" items").to_owned();
+        galley = ui.painter().layout_no_wrap(short, font, color);
+    }
     let size = egui::vec2(galley.size().x + 34.0, 26.0);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter = ui.painter();
@@ -92,9 +99,72 @@ fn live_status(ui: &mut egui::Ui, app: &SweepLoomApp) {
         app.prefs.theme.label(),
         app.prefs.power.label()
     );
-    response.on_hover_text(tip);
+    if app.scan_rx.is_some() && app.apply_rx.is_none() {
+        scan_menu(&response.on_hover_text(tip), app);
+    } else {
+        response.on_hover_text(tip);
+    }
     if busy {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(80));
     }
+}
+
+/// "Scanning · 1.2M items".
+fn scan_label(entries: u64) -> String {
+    format!("Scanning · {} items", compact(entries))
+}
+
+/// 999, 12.3K, 1.2M.
+fn compact(count: u64) -> String {
+    match count {
+        0..1_000 => count.to_string(),
+        1_000..1_000_000 => format!("{:.1}K", count as f64 / 1_000.0),
+        _ => format!("{:.1}M", count as f64 / 1_000_000.0),
+    }
+}
+
+/// What the scan pill's menu asked for. The header is drawn from a shared reference, so the
+/// answer waits in egui's memory until [`take_scan_act`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ScanAct {
+    /// Show the Explorer.
+    Open,
+    /// Stop the walk.
+    Stop,
+}
+
+fn scan_act_id() -> egui::Id {
+    egui::Id::new("scan-pill-act")
+}
+
+/// The pill's menu: progress, Open Explorer, Stop scan.
+fn scan_menu(response: &egui::Response, app: &SweepLoomApp) {
+    let progress = crate::format::scan_progress(
+        &app.scan_root,
+        app.scan_entries,
+        app.scan_bytes,
+        &app.scan_hint,
+    );
+    egui::Popup::menu(response).show(|ui| {
+        ui.label(progress);
+        ui.separator();
+        if ui.button("Open Explorer").clicked() {
+            set_scan_act(ui.ctx(), ScanAct::Open);
+            ui.close();
+        }
+        if ui.button("Stop scan").clicked() {
+            set_scan_act(ui.ctx(), ScanAct::Stop);
+            ui.close();
+        }
+    });
+}
+
+fn set_scan_act(ctx: &egui::Context, act: ScanAct) {
+    ctx.data_mut(|data| data.insert_temp(scan_act_id(), Some(act)));
+}
+
+/// The menu choice made since the last call, once.
+pub(super) fn take_scan_act(ctx: &egui::Context) -> Option<ScanAct> {
+    ctx.data_mut(|data| data.remove_temp::<Option<ScanAct>>(scan_act_id()).flatten())
 }

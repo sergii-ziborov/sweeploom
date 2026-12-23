@@ -5,7 +5,7 @@ use sweeploom_core::{
     DeletionStrategy, RebuildAssessment, SafetyAssessment, UserPolicy,
 };
 
-use super::assessment::assess;
+use super::assessment::{assess, assess_path};
 
 struct Fixture {
     home: PathBuf,
@@ -47,6 +47,21 @@ impl Fixture {
             ..self.candidate("fixture.bin", DeletionStrategy::InspectOnly)
         }
     }
+}
+
+#[test]
+fn an_explorer_file_has_manual_actions_without_a_cleanup_candidate() {
+    let fixture = Fixture::new("explorer-file");
+    let path = fixture.home.join("ordinary.bin");
+    std::fs::write(&path, b"content").unwrap();
+
+    let assessment = assess_path(&path, &fixture.home);
+
+    assert!(!assessment.clean.available);
+    assert!(assessment.trash.available);
+    assert!(assessment.delete.available);
+    assert!(assessment.trash.reason.contains(crate::platform::trash_name()));
+    std::fs::remove_dir_all(&fixture.home).unwrap();
 }
 
 #[test]
