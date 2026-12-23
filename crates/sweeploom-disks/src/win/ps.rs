@@ -18,8 +18,8 @@ use crate::DiskError;
 pub enum PsLine {
     /// An `@@` JSON object.
     Event(Value),
-    /// A percent from a verbose progress line, with the line.
-    Progress(f32, String),
+    /// A percent from a verbose progress line, with the line. `None` is a liveness update.
+    Progress(Option<f32>, String),
     /// Any other output.
     Log(String),
 }
@@ -57,9 +57,21 @@ pub fn classify(line: &str) -> PsLine {
         return PsLine::Event(value);
     }
     match percent_of(line) {
-        Some(pct) => PsLine::Progress(pct, line.trim().to_owned()),
+        Some(pct) => PsLine::Progress(Some(pct), line.trim().to_owned()),
         None => PsLine::Log(line.trim().to_owned()),
     }
+}
+
+/// How long Windows may be silent before the dialog says it is still waiting.
+const WAITING_INTERVAL: Duration = Duration::from_secs(15);
+/// Liveness text: it does not claim progress Windows did not report.
+const WAITING_TEXT: &str = "Windows is still working; no new progress has been reported.";
+
+/// A waiting update after 15 seconds of silence, without inventing a percentage.
+#[must_use]
+pub fn waiting_status(elapsed: Duration) -> Option<PsLine> {
+    (elapsed >= WAITING_INTERVAL)
+        .then(|| PsLine::Progress(None, WAITING_TEXT.to_owned()))
 }
 
 /// The first 400 characters of an error text.
@@ -112,7 +124,7 @@ mod imp {
     };
     use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
-    use super::{PsLine, classify, short};
+    use super::{PsLine, classify, short, waiting_status};
     use crate::DiskError;
 
     /// A job object that kills its processes when closed.
@@ -221,6 +233,7 @@ mod imp {
             true,
         );
         let deadline = Instant::now() + timeout;
+        let mut last_output = Instant::now();
         let mut errors = String::new();
         let stop = |job: &Option<Job>, child: &mut Child| {
             if let Some(job) = job {
@@ -239,6 +252,10 @@ mod imp {
                 stop(&job, &mut child);
                 return Err(DiskError::Timeout);
             }
+            if let Some(waiting) = waiting_status(last_output.elapsed()) {
+                on_line(waiting);
+                last_output = Instant::now();
+            }
             let next = crossbeam_channel::select! {
                 recv(out) -> m => m.map_err(|_| 0),
                 recv(err) -> m => m.map_err(|_| 1),
@@ -246,11 +263,15 @@ mod imp {
             };
             match next {
                 Ok((true, line)) => {
+                    last_output = Instant::now();
                     errors.push_str(&line);
                     errors.push('\n');
                     on_line(PsLine::Log(line));
                 }
-                Ok((false, line)) => on_line(classify(&line)),
+                Ok((false, line)) => {
+                    last_output = Instant::now();
+                    on_line(classify(&line));
+                }
                 Err(0) => open.0 = false,
                 Err(1) => open.1 = false,
                 Err(_) => {}

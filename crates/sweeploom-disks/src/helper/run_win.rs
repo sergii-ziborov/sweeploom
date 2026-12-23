@@ -52,27 +52,42 @@ impl Drop for Mutex {
     }
 }
 
-/// Read control lines in the background: the first goes to the channel, a `cancel` sets
-/// the flag.
-fn controls(pipe: Arc<Pipe>, cancel: Arc<AtomicBool>) -> Receiver<Control> {
-    let (tx, rx) = unbounded();
-    std::thread::spawn(move || {
-        let mut lines = Lines::default();
-        let mut buffer = vec![0u8; 4096];
-        while let Ok(count @ 1..) = pipe.read(&mut buffer) {
-            let Ok(complete) = lines.feed(&buffer[..count]) else {
-                return;
-            };
-            for line in complete {
-                match protocol::parse_control(&line) {
-                    Ok(Control::Cancel) => cancel.store(true, Ordering::Relaxed),
-                    Ok(control) => {
-                        let _ = tx.send(control);
-                    }
-                    Err(_) => {}
-                }
+/// Read control lines until EOF. Losing the GUI cancels only an operation that is safe to stop.
+fn read_controls(
+    read: &mut dyn FnMut(&mut [u8]) -> Result<usize, crate::DiskError>,
+    cancel: &AtomicBool,
+    cancel_on_eof: bool,
+    on_control: &mut dyn FnMut(Control),
+) {
+    let mut lines = Lines::default();
+    let mut buffer = vec![0u8; 4096];
+    while let Ok(count @ 1..) = read(&mut buffer) {
+        let Ok(complete) = lines.feed(&buffer[..count]) else {
+            break;
+        };
+        for line in complete {
+            match protocol::parse_control(&line) {
+                Ok(Control::Cancel) => cancel.store(true, Ordering::Relaxed),
+                Ok(control) => on_control(control),
+                Err(_) => {}
             }
         }
+    }
+    if cancel_on_eof {
+        cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Read control lines in the background: the first goes to the channel, a `cancel` sets
+/// the flag.
+fn controls(pipe: Arc<Pipe>, cancel: Arc<AtomicBool>, cancel_on_eof: bool) -> Receiver<Control> {
+    let (tx, rx) = unbounded();
+    std::thread::spawn(move || {
+        let mut read = |buffer: &mut [u8]| pipe.read(buffer);
+        let mut on_control = |control| {
+            let _ = tx.send(control);
+        };
+        read_controls(&mut read, &cancel, cancel_on_eof, &mut on_control);
     });
     rx
 }
@@ -92,7 +107,11 @@ pub(super) fn serve(request: &OpRequest) -> i32 {
         return exit::PIPE;
     }
     let cancel = Arc::new(AtomicBool::new(false));
-    let control = controls(Arc::clone(&pipe), Arc::clone(&cancel));
+    let control = controls(
+        Arc::clone(&pipe),
+        Arc::clone(&cancel),
+        crate::plan::cancellable(&request.op),
+    );
     match control.recv_timeout(WAIT) {
         Ok(Control::Go(id)) if id == request.id => {}
         _ => return exit::PIPE,
@@ -212,10 +231,7 @@ pub(super) fn execute(
                     |t| t.as_str().unwrap_or_default().to_owned(),
                 ))),
             },
-            PsLine::Progress(pct, text) => emit(OpEvent::Progress {
-                pct: Some(pct),
-                text,
-            }),
+            PsLine::Progress(pct, text) => emit(OpEvent::Progress { pct, text }),
             PsLine::Log(text) if !text.is_empty() => emit(OpEvent::Log(text)),
             PsLine::Log(_) => {}
         },
@@ -246,5 +262,33 @@ pub(super) fn execute(
         text,
         analysis: analysis.filter(|_| ok),
         fingerprint_after,
+    }
+}
+
+
+#[cfg(test)]
+mod disconnect_tests {
+    use super::*;
+
+    fn eof(cancel_on_eof: bool) -> bool {
+        let cancel = AtomicBool::new(false);
+        let mut read = |_buffer: &mut [u8]| Ok(0);
+        read_controls(
+            &mut read,
+            &cancel,
+            cancel_on_eof,
+            &mut |_control| {},
+        );
+        cancel.load(Ordering::Relaxed)
+    }
+
+    #[test]
+    fn a_closed_control_channel_cancels_a_read_only_scan() {
+        assert!(eof(true));
+    }
+
+    #[test]
+    fn a_closed_control_channel_does_not_interrupt_a_non_cancellable_operation() {
+        assert!(!eof(false));
     }
 }
