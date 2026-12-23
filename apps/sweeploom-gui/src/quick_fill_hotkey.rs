@@ -185,7 +185,7 @@ pub use native::{Hotkey, poll};
 /// Placeholder when the OS has no hotkey backend.
 #[cfg(not(any(windows, target_os = "macos")))]
 #[derive(Default)]
-pub struct Hotkey;
+pub struct Hotkey {}
 
 #[cfg(not(any(windows, target_os = "macos")))]
 impl Hotkey {

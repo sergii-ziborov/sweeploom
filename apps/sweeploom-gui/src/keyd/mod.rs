@@ -47,11 +47,11 @@ pub(crate) fn start() {
     if let Some(banner) = gate::refusal(&root, known.as_deref(), profile.as_deref(), debug) {
         eprintln!("sweeploom keyd: {banner}");
         hub().set_warning(banner);
-        return;
-    }
-    #[cfg(windows)]
-    if let Err(text) = control::serve(hub(), &PASS) {
-        eprintln!("sweeploom keyd: {text}");
-        hub().set_warning(text);
+    } else {
+        #[cfg(windows)]
+        if let Err(text) = control::serve(hub(), &PASS) {
+            eprintln!("sweeploom keyd: {text}");
+            hub().set_warning(text);
+        }
     }
 }

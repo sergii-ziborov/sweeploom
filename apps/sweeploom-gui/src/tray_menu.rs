@@ -28,6 +28,7 @@ pub(crate) struct MenuShape {
 }
 
 /// One line of the menu.
+#[cfg(any(windows, target_os = "macos", test))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Entry {
     /// A disabled status line.
@@ -50,6 +51,7 @@ pub(crate) enum Entry {
     },
 }
 
+#[cfg(any(windows, target_os = "macos", test))]
 fn item(id: &str, label: &str) -> Entry {
     Entry::Item {
         id: id.to_owned(),
@@ -57,6 +59,7 @@ fn item(id: &str, label: &str) -> Entry {
     }
 }
 
+#[cfg(any(windows, target_os = "macos", test))]
 fn header(shape: &MenuShape) -> String {
     let watch = if shape.live { "Live" } else { "Idle" };
     let vault = match shape.vault {
@@ -67,6 +70,7 @@ fn header(shape: &MenuShape) -> String {
     format!("SweepLoom — {watch} · {vault}")
 }
 
+#[cfg(any(windows, target_os = "macos", test))]
 fn sync_entries(shape: &MenuShape) -> Vec<Entry> {
     match shape.drives.as_slice() {
         [] => Vec::new(),
@@ -86,6 +90,7 @@ fn sync_entries(shape: &MenuShape) -> Vec<Entry> {
 }
 
 /// The menu for `shape`, in order.
+#[cfg(any(windows, target_os = "macos", test))]
 pub(crate) fn plan(shape: &MenuShape) -> Vec<Entry> {
     let mut out = vec![Entry::Header(header(shape)), Entry::Sep];
     out.push(if shape.hidden {
