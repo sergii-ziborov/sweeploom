@@ -9,6 +9,7 @@ use std::time::SystemTime;
 
 use crate::clock::days_from_civil;
 use crate::fs::StdFs;
+use crate::names::is_vault_lock;
 use crate::plan::plan_with;
 use crate::report::{Outcome, RunHooks, RunReport, VaultCheck};
 use crate::run::run_with;
@@ -98,6 +99,7 @@ pub(crate) fn copies(f: &Fx) -> Vec<(String, Vec<u8>)> {
     let mut out: Vec<_> = fs::read_dir(vault_dir(f))
         .map(|d| {
             d.map(|e| e.unwrap())
+                .filter(|e| !is_vault_lock(&e.file_name().to_string_lossy()))
                 .map(|e| {
                     (
                         e.file_name().to_string_lossy().into_owned(),

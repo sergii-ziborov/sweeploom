@@ -172,15 +172,10 @@ pub fn file_identity(path: &Path) -> Option<sweeploom_core::FileIdentity> {
 }
 
 #[cfg(windows)]
-fn native_identity(path: &Path, meta: &std::fs::Metadata) -> Option<(u64, u64)> {
-    use std::os::windows::fs::MetadataExt;
-    // `volume_serial_number` / `file_index` are still unstable. Creation time
-    // plus a path fingerprint identifies the same directory object for plan/apply.
-    let created = meta.creation_time();
-    if created == 0 {
-        return None;
-    }
-    Some((path_fingerprint(path), created))
+fn native_identity(path: &Path, _meta: &std::fs::Metadata) -> Option<(u64, u64)> {
+    let handle = same_file::Handle::from_path(path).ok()?;
+    let info = winapi_util::file::information(handle.as_file()).ok()?;
+    Some((info.volume_serial_number(), info.file_index()))
 }
 
 #[cfg(unix)]
@@ -192,14 +187,6 @@ fn native_identity(_path: &Path, meta: &std::fs::Metadata) -> Option<(u64, u64)>
 #[cfg(not(any(windows, unix)))]
 fn native_identity(_path: &Path, _meta: &std::fs::Metadata) -> Option<(u64, u64)> {
     None
-}
-
-#[cfg(windows)]
-fn path_fingerprint(path: &Path) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    path.hash(&mut hasher);
-    hasher.finish()
 }
 
 /// Network capability reported to the UI. Missing data is not "zero activity".

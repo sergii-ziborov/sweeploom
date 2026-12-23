@@ -17,3 +17,7 @@ workspace = true
 sweeploom-core = { workspace = true }
 etcetera = { workspace = true }
 thiserror = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+same-file = "1.0.6"
+winapi-util = "0.1.11"

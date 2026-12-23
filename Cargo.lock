@@ -3955,8 +3955,10 @@ name = "sweeploom-platform"
 version = "0.1.0"
 dependencies = [
  "etcetera",
+ "same-file",
  "sweeploom-core",
  "thiserror 2.0.21",
+ "winapi-util",
 ]
 
 [[package]]

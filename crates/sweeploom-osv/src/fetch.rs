@@ -199,11 +199,16 @@ fn send(
 }
 
 fn take_post(posts: &AtomicUsize, max: usize) -> bool {
-    posts
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
-            (used < max).then_some(used + 1)
-        })
-        .is_ok()
+    let mut used = posts.load(Ordering::Relaxed);
+    loop {
+        if used >= max {
+            return false;
+        }
+        match posts.compare_exchange_weak(used, used + 1, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return true,
+            Err(current) => used = current,
+        }
+    }
 }
 
 /// Wait `delay`, but wake early when the run is stopped.
