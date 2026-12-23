@@ -15,7 +15,7 @@ mod assessment_tests;
 #[path = "disk_actions_fs.rs"]
 mod fs;
 pub(crate) use fs::remove_nodes;
-use fs::{reveal, trash};
+use fs::trash;
 #[path = "disk_delete.rs"]
 mod delete;
 #[cfg(test)]
@@ -25,6 +25,8 @@ mod delete_tests;
 mod delete_ui;
 #[path = "disk_dialog.rs"]
 mod dialog;
+#[path = "disk_path_actions.rs"]
+mod path_actions;
 #[path = "disk_pending.rs"]
 mod pending;
 #[path = "disk_sizes.rs"]
@@ -136,52 +138,6 @@ impl DiskActions {
 }
 
 impl SweepLoomApp {
-    pub(crate) fn clean_candidates_for(&self, paths: &[PathBuf]) -> Vec<Candidate> {
-        let ai = self
-            .ai_offers
-            .iter()
-            .flatten()
-            .flat_map(|offer| offer.entries.iter().map(|entry| &entry.candidate));
-        selection::top_level(
-            self.review
-                .iter()
-                .map(|row| &row.candidate)
-                .chain(ai)
-                .filter(|candidate| {
-                    can_clean(candidate) && selection::under(&candidate.path, paths)
-                })
-                .cloned()
-                .collect(),
-        )
-    }
-
-    pub(crate) fn path_action(&mut self, action: PathAction) {
-        match action {
-            PathAction::Finder(path) => self.reveal_paths(&[path]),
-            PathAction::Clean(path) => {
-                let found = self.clean_candidates_for(std::slice::from_ref(&path));
-                if found.is_empty() {
-                    self.action_message = Some(self.nothing_to_clean(&[path]));
-                } else {
-                    self.request_clean(found);
-                }
-            }
-            PathAction::Trash(path) => self.request_trash(&[path]),
-            PathAction::Delete(path) => self.request_delete(&[path]),
-        }
-    }
-
-    pub(crate) fn reveal_paths(&mut self, paths: &[PathBuf]) {
-        self.action_message = Some(match reveal(paths) {
-            Ok(()) => format!(
-                "Showing {} item(s) in {}.",
-                paths.len(),
-                crate::platform::file_manager()
-            ),
-            Err(error) => format!("Could not open file manager: {error}"),
-        });
-    }
-
     pub(crate) fn request_clean(&mut self, candidates: Vec<Candidate>) {
         if self.apply_rx.is_some() || self.disk_actions.busy() {
             self.action_message = Some("A cleanup is already running.".into());

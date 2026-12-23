@@ -99,7 +99,7 @@ impl Pending {
                 (
                     Dialog {
                         title: "Permanently delete selected items?".to_owned(),
-                        explainer: "Deletes the selected files and folders without the Recycle Bin. This cannot be undone. Standard uses one walk; Fast uses up to four workers.".to_owned(),
+                        explainer: permanent_explainer(crate::platform::trash_name()),
                         glyph: TabGlyph::Alert,
                         confirm: "Permanently delete".to_owned(),
                         notes: notes.clone(),
@@ -146,6 +146,12 @@ impl Pending {
     }
 }
 
+fn permanent_explainer(bin: &str) -> String {
+    format!(
+        "Deletes the selected files and folders without the {bin}. This cannot be undone. Standard uses one walk; Fast uses up to four workers."
+    )
+}
+
 /// One sentence per project and Git caution, so the user reads what a dirty
 /// worktree means before confirming. Output is regenerable; source is not touched.
 fn clean_notes(items: &[Candidate]) -> Vec<String> {
@@ -177,6 +183,13 @@ fn clean_notes(items: &[Candidate]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn permanent_confirmation_uses_the_platform_bin_name() {
+        let explainer = permanent_explainer("Trash");
+        assert!(explainer.contains("without the Trash"));
+        assert!(!explainer.contains("Recycle Bin"));
+    }
 
     #[test]
     fn a_trash_confirmation_names_the_bin_and_lists_each_item_with_its_size() {

@@ -130,7 +130,12 @@ pub(crate) fn assessment_panel(app: &SweepLoomApp, ui: &mut egui::Ui, paths: &[P
     ui.add_space(theme::XS);
 }
 
-fn summary_line(ui: &mut egui::Ui, rows: &[Row], label: &str, pick: fn(&Assessment) -> &ActionAvailability) {
+fn summary_line(
+    ui: &mut egui::Ui,
+    rows: &[Row],
+    label: &str,
+    pick: fn(&Assessment) -> &ActionAvailability,
+) {
     let mut count = 0;
     let mut bytes = 0;
     for (_, candidate, assessment) in rows {
@@ -141,11 +146,18 @@ fn summary_line(ui: &mut egui::Ui, rows: &[Row], label: &str, pick: fn(&Assessme
                 .map_or(0, |item| item.allocated_bytes.unwrap_or(item.logical_bytes));
         }
     }
-    let detail = (bytes > 0).then(|| format!(", {}", format_bytes(bytes))).unwrap_or_default();
+    let detail = (bytes > 0)
+        .then(|| format!(", {}", format_bytes(bytes)))
+        .unwrap_or_default();
     widgets::caption(ui, format!("{label}: {count} item(s){detail}"));
 }
 
-fn row_panel(ui: &mut egui::Ui, path: &Path, candidate: Option<&Candidate>, assessment: &Assessment) {
+fn row_panel(
+    ui: &mut egui::Ui,
+    path: &Path,
+    candidate: Option<&Candidate>,
+    assessment: &Assessment,
+) {
     let name = path.file_name().map_or_else(
         || path.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
@@ -158,7 +170,13 @@ fn row_panel(ui: &mut egui::Ui, path: &Path, candidate: Option<&Candidate>, asse
             action_line(ui, crate::platform::trash_name(), &assessment.trash);
             action_line(ui, "Permanently delete", &assessment.delete);
             if let Some(candidate) = candidate {
-                widgets::caption(ui, format!("{} of generated content", format_bytes(candidate.logical_bytes)));
+                widgets::caption(
+                    ui,
+                    format!(
+                        "{} of generated content",
+                        format_bytes(candidate.logical_bytes)
+                    ),
+                );
             }
         });
 }

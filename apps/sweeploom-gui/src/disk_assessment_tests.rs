@@ -60,7 +60,12 @@ fn an_explorer_file_has_manual_actions_without_a_cleanup_candidate() {
     assert!(!assessment.clean.available);
     assert!(assessment.trash.available);
     assert!(assessment.delete.available);
-    assert!(assessment.trash.reason.contains(crate::platform::trash_name()));
+    assert!(
+        assessment
+            .trash
+            .reason
+            .contains(crate::platform::trash_name())
+    );
     std::fs::remove_dir_all(&fixture.home).unwrap();
 }
 
