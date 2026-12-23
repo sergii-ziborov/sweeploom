@@ -34,6 +34,48 @@ impl Drop for Scratch {
     }
 }
 
+fn locations(scratch: &Scratch, cache: bool) -> sweeploom_platform::UserLocations {
+    sweeploom_platform::UserLocations {
+        home: scratch.0.clone(),
+        downloads: None,
+        temp: scratch.0.join("tmp"),
+        cache: cache.then(|| scratch.0.join("cache")),
+        app_config: scratch.0.join("config"),
+        app_data: scratch.0.join("data"),
+    }
+}
+
+#[test]
+fn the_osv_cache_uses_the_platform_cache_or_app_data() {
+    let scratch = Scratch::new("cache-path");
+    assert_eq!(
+        cache_path(&locations(&scratch, true)),
+        scratch.0.join("cache/sweeploom/osv.json")
+    );
+    assert_eq!(
+        cache_path(&locations(&scratch, false)),
+        scratch.0.join("data/osv.json")
+    );
+}
+
+#[test]
+fn a_cache_save_failure_is_a_report_note_not_a_failed_check() {
+    let scratch = Scratch::new("cache-save");
+    let folder = scratch.project("empty", &["notes.txt"]);
+    let mut locations = locations(&scratch, false);
+    locations.app_data = folder.join("not-a-directory");
+    fs::write(&locations.app_data, "file").unwrap();
+
+    let report = run(&folder, &locations).unwrap();
+
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|note| note.contains("Could not save the OSV cache"))
+    );
+}
+
 #[test]
 fn a_folder_of_repos_expands_to_the_projects_inside() {
     let scratch = Scratch::new("expand");

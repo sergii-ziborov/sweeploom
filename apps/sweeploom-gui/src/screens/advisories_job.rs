@@ -4,7 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-use sweeploom_osv::Report;
+use sweeploom_osv::{OsvCache, Report};
+use sweeploom_platform::UserLocations;
 use sweeploom_storage::{DiscoverLimits, discover_projects_with, is_project_marker_name};
 
 /// Project folders one check may read.
@@ -14,9 +15,17 @@ const SHOWN: usize = 8;
 
 /// Check the chosen folder, or every project inside it when it is not a
 /// project itself.
-pub(super) fn run(folder: &Path) -> Result<Report, String> {
+pub(super) fn run(folder: &Path, locations: &UserLocations) -> Result<Report, String> {
     let roots = project_roots(folder, &discover);
-    let mut report = sweeploom_osv::check_projects(&roots)?;
+    let path = cache_path(locations);
+    let mut cache = OsvCache::load(&path);
+    let mut report = sweeploom_osv::check_projects_cached(&roots, &mut cache)?;
+    if let Err(error) = cache.save(&path) {
+        report
+            .notes
+            .push(format!("Could not save the OSV cache: {error}"));
+        report.partial = true;
+    }
     if roots.len() > 1 {
         report.notes.insert(
             0,
@@ -28,6 +37,13 @@ pub(super) fn run(folder: &Path) -> Result<Report, String> {
         );
     }
     Ok(report)
+}
+
+pub(super) fn cache_path(locations: &UserLocations) -> PathBuf {
+    locations.cache.as_ref().map_or_else(
+        || locations.app_data.join("osv.json"),
+        |cache| cache.join("sweeploom/osv.json"),
+    )
 }
 
 fn discover(folder: &Path) -> Vec<PathBuf> {

@@ -10,10 +10,16 @@ use sweeploom_osv::Report;
 use crate::app::SweepLoomApp;
 use crate::widgets;
 
+#[path = "advisories_detail.rs"]
+mod detail;
+#[path = "advisories_explorer.rs"]
+mod explorer;
 #[path = "advisories_job.rs"]
 mod job;
 #[path = "advisories_report.rs"]
 mod report;
+#[path = "advisories_rows.rs"]
+mod result_rows;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Scope {
@@ -33,6 +39,7 @@ pub struct AdvisoryState {
     discovery: Option<Receiver<Vec<PathBuf>>>,
     found_projects: Option<Vec<PathBuf>>,
     report: Option<Report>,
+    explorer: explorer::ExplorerState,
     error: Option<String>,
     /// Present while a check runs.
     pub rx: Option<Receiver<Result<Report, String>>>,
@@ -55,10 +62,12 @@ pub fn ui_advisories(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         );
     }
     ui.heading("Dependency advisories");
-    widgets::caption(
-        ui,
-        "OSV checks exact package versions. Project paths, names and files stay local.",
-    );
+    if widgets::fit::page_tier(ui.ctx()) != widgets::fit::Tier::Tight {
+        widgets::caption(
+            ui,
+            "OSV checks exact package versions. Project paths, names and files stay local.",
+        );
+    }
     let busy = state.rx.is_some() || state.picker.is_some();
     ui.add_enabled_ui(!busy, |ui| {
         if widgets::segmented(
@@ -76,7 +85,7 @@ pub fn ui_advisories(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         }
         let ready = state.scope == Scope::Installed || !state.folder.trim().is_empty();
         if widgets::button(ui, "Scan with OSV", ready).clicked() {
-            state.start(&app.locations.home);
+            state.start(&app.locations);
         }
     });
     if state.rx.is_some() {
@@ -89,7 +98,12 @@ pub fn ui_advisories(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         ui.colored_label(ui.visuals().error_fg_color, error);
     }
     if let Some(report) = &state.report {
-        report::show(ui, report, Path::new(state.folder.trim()));
+        report::show(
+            ui,
+            report,
+            Path::new(state.folder.trim()),
+            &mut state.explorer,
+        );
     } else if state.scope == Scope::Project && !busy && state.error.is_none() {
         widgets::caption(
             ui,
@@ -183,16 +197,17 @@ impl AdvisoryState {
         self.reset_result();
     }
 
-    fn start(&mut self, home: &Path) {
+    fn start(&mut self, locations: &sweeploom_platform::UserLocations) {
         self.reset_result();
-        let home = home.to_owned();
+        let locations = locations.clone();
+        let home = locations.home.clone();
         let project = (self.scope == Scope::Project).then(|| PathBuf::from(self.folder.trim()));
         let (tx, rx) = bounded(1);
         let started = std::thread::Builder::new()
             .name("sweeploom-osv".into())
             .spawn(move || {
                 let result = if let Some(folder) = project {
-                    job::run(&folder)
+                    job::run(&folder, &locations)
                 } else {
                     sweeploom_osv::check(&home)
                 };
