@@ -106,6 +106,7 @@ fn is_cloud(_md: &fs::Metadata) -> bool {
 }
 
 /// True when the attribute bits mark a file whose data is not on this PC.
+#[cfg(any(windows, test))]
 pub(crate) fn cloud_bits(attrs: u32) -> bool {
     const OFFLINE: u32 = 0x0000_1000;
     const RECALL_ON_OPEN: u32 = 0x0004_0000;

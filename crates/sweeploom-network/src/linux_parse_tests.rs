@@ -19,7 +19,9 @@ fn v6_four_words_decode_to_the_address() {
     let ip: Ipv6Addr = "2001:db8::1".parse().unwrap();
     let o = ip.octets();
     let field: String = o
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|chunk| hex_word([chunk[0], chunk[1], chunk[2], chunk[3]]))
         .collect::<String>()
         + ":01BB";

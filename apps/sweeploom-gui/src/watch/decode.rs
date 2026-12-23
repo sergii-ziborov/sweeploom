@@ -94,7 +94,9 @@ pub(crate) fn utf16le_base64(value: &str) -> Option<Decoded> {
     }
     let bytes = base64(usable)?;
     let units: Vec<u16> = bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect();
     partial |= bytes.len() % 2 == 1;

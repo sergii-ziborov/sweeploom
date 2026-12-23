@@ -138,7 +138,9 @@ pub fn power_plan() -> Option<String> {
         LocalFree(scheme.cast());
     }
     let units: Vec<u16> = buffer
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect();
     let name = wide_buf(&units);

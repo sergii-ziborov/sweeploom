@@ -157,8 +157,13 @@ impl Chunk {
         };
         let mut head = Head::default();
         let mut out = Vec::with_capacity(upto.saturating_sub(from) + 1);
-        for index in 0..=upto.min(self.len().saturating_sub(1)) {
-            let mut r = Reader::at(&bytes, self.off[index] as usize);
+        for (index, &offset) in self
+            .off
+            .iter()
+            .enumerate()
+            .take(upto.min(self.len().saturating_sub(1)) + 1)
+        {
+            let mut r = Reader::at(&bytes, offset as usize);
             decode_head(&mut r, &mut head);
             if r.bad {
                 break;
