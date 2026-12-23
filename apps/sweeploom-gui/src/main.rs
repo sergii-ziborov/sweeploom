@@ -16,6 +16,8 @@ mod disk_history;
 mod disks;
 mod drives;
 mod edition;
+#[cfg(test)]
+mod explorer_review_tests;
 mod file_icon;
 mod folder_access;
 mod folder_access_ui;

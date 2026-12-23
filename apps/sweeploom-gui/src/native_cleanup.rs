@@ -166,6 +166,8 @@ enum ListingMsg {
 pub(crate) struct NativeCleanup {
     /// Which Explorer chip is on.
     filter: Filter,
+    /// The chip the Explorer selection was made under.
+    selection_filter: Filter,
     /// The tool the native table code reads: follows `filter`.
     pane: Pane,
     panes: BTreeMap<Pane, state::PaneState>,
@@ -175,6 +177,8 @@ pub(crate) struct NativeCleanup {
     index: Option<(pick::IndexKey, crate::screens::explorer_filter::FilterIndex)>,
     /// The selection a Clean generated… click is checking projects for.
     check: Option<Vec<PathBuf>>,
+    /// A Clean click over many projects, waiting for the user to say the walk is fine.
+    broad: Option<(Vec<PathBuf>, usize)>,
     /// Paths of the generated cleanup the user confirmed, until its result is folded in.
     pub(crate) cleaned: Vec<PathBuf>,
 }
@@ -182,6 +186,7 @@ impl Default for NativeCleanup {
     fn default() -> Self {
         Self {
             filter: Filter::All,
+            selection_filter: Filter::All,
             pane: Pane::visible()[0],
             panes: Pane::ALL
                 .into_iter()
@@ -191,6 +196,7 @@ impl Default for NativeCleanup {
             applying: None,
             index: None,
             check: None,
+            broad: None,
             cleaned: Vec::new(),
         }
     }
@@ -224,6 +230,15 @@ impl NativeCleanup {
     /// The chip that is on.
     pub(crate) fn filter(&self) -> Filter {
         self.filter
+    }
+
+    /// True once after the chip changed. The Explorer selection belongs to the chip it was
+    /// made under: a row ticked under All must not be acted on from Build output, where the
+    /// table does not show it.
+    pub(crate) fn filter_moved(&mut self) -> bool {
+        let moved = self.selection_filter != self.filter;
+        self.selection_filter = self.filter;
+        moved
     }
 
     /// The native cleanup confirmation is open.

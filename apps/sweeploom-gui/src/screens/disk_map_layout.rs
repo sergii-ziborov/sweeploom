@@ -121,6 +121,11 @@ pub(crate) fn layout(node: &DirectoryNode, opts: &Opts) -> Layout {
     out
 }
 
+/// True when the map of `node` shares its first ring with Free space for this `volume`.
+pub(crate) fn is_mixed(node: &DirectoryNode, volume: Option<(u64, u64)>) -> bool {
+    volume_end(node.disk_bytes(), volume, 0.0).1
+}
+
 struct Cx<'a> {
     opts: &'a Opts,
     arcs: Vec<Arc>,

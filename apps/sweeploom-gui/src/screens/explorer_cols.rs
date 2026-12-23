@@ -6,27 +6,41 @@ use super::explorer_rows::{self, Lines};
 use crate::app::SweepLoomApp;
 use crate::scan_history::Source;
 
-/// Table width below which Files, then Change, and last Kind are left out.
+/// Table width below which Files, then Change are left out, and Kind turns narrow.
 const DROP_FILES: f32 = 880.0;
 const DROP_CHANGE: f32 = 780.0;
-const DROP_KIND: f32 = 700.0;
+const NARROW_KIND: f32 = 700.0;
 
 /// Which optional columns fit.
 #[derive(Clone, Copy)]
 pub(super) struct Cols {
     pub change: bool,
-    pub kind: bool,
+    /// Kind is always there; it gets narrow when the table does.
+    pub kind_width: f32,
     pub safety: bool,
     pub files: bool,
 }
 
-pub(super) fn columns(app: &SweepLoomApp, filter: Filter, width: f32) -> Cols {
+/// `checked`: some row in view has a Safety verdict. Until one does, the column would say
+/// "Not checked" on every row, so it is left out.
+pub(super) fn columns(app: &SweepLoomApp, filter: Filter, width: f32, checked: bool) -> Cols {
     Cols {
         change: width >= DROP_CHANGE && comparable(app),
-        kind: width >= DROP_KIND,
-        safety: filter == Filter::BuildOutput,
+        kind_width: if width >= NARROW_KIND { 170.0 } else { 112.0 },
+        safety: filter == Filter::BuildOutput && checked,
         files: width >= DROP_FILES,
     }
+}
+
+/// True when the review holds a verdict for at least one of these rows.
+pub(crate) fn any_checked(app: &SweepLoomApp, rows: &[super::explorer_rows::Line]) -> bool {
+    let reviewed: std::collections::HashSet<&std::path::Path> = app
+        .review
+        .iter()
+        .map(|row| row.candidate.path.as_path())
+        .collect();
+    rows.iter()
+        .any(|line| reviewed.contains(line.path.as_path()))
 }
 
 /// Some earlier scan of the shown root can be compared with this one.
@@ -53,22 +67,33 @@ pub(crate) fn lines(app: &SweepLoomApp, filter: Filter) -> Lines {
     let Some(report) = &app.inventory else {
         return empty;
     };
+    // The Change sort reads the same point the cell shows: the one of the scan on screen.
     let delta = |path: &std::path::Path| {
         app.scan_history
             .get(Source::Explorer, path)
-            .and_then(|series| series.delta())
+            .and_then(|series| series.delta_at(app.inventory_at))
             .map_or(0, |(change, _)| change)
+    };
+    let index = app.native_cleanup.index();
+    let kind = |node: &sweeploom_storage::DirectoryNode| {
+        index.map_or_else(String::new, |index| {
+            super::explorer_filter::kind_label(node, &index.ctx(report))
+        })
+    };
+    let keys = explorer_rows::Keys {
+        delta: &delta,
+        kind: &kind,
     };
     let (sort, open) = (app.sorts.explorer, &app.expanded_explorer);
     if filter == Filter::All {
-        return explorer_rows::tree_lines(&report.tree, sort, open, &delta);
+        return explorer_rows::tree_lines(&report.tree, sort, open, keys);
     }
     match app
         .native_cleanup
         .index()
         .and_then(|index| index.matches.get(&filter))
     {
-        Some(matches) => filtered_lines(report, matches, sort, open, &delta),
+        Some(matches) => filtered_lines(report, matches, sort, open, keys),
         None => empty,
     }
 }

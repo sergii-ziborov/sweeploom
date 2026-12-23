@@ -135,3 +135,37 @@ fn umbrella_cache_folders_keep_their_tool_folders_as_rows() {
     let modules = child(child(&report.tree, "app"), "node_modules");
     assert!(modules.children.is_empty(), "node_modules stays flat");
 }
+
+#[test]
+fn a_counting_scan_builds_no_preview_and_reports_the_same_tree() {
+    let root = temp_root("counting");
+    write(&root.join("a"), "one.bin", 100);
+    write(&root.join("b").join("c"), "two.bin", 50);
+    let stop = AtomicBool::new(false);
+    let mut previews = 0;
+    let counted = super::scan_inventory_counting(&root, InventoryLimits::gui(), &stop, |tick| {
+        previews += usize::from(tick.root.is_some());
+    })
+    .unwrap();
+    let full = scan_inventory(&root, InventoryLimits::gui()).unwrap();
+    fs::remove_dir_all(&root).ok();
+    assert_eq!(previews, 0, "no tick carries a preview tree");
+    assert_eq!(counted.tree, full.tree);
+    assert_eq!(counted.tree.logical_bytes, 150);
+}
+
+#[test]
+fn queue_totals_match_the_preview_totals() {
+    let root = temp_root("totals");
+    write(&root.join("a"), "one.bin", 100);
+    write(&root.join("b"), "two.bin", 50);
+    let shared = super::scan_shared::Shared::new(InventoryLimits::gui());
+    let queue = super::scan_queue::Queue::new(&root, &shared);
+    queue.work();
+    let preview = queue.preview();
+    assert_eq!(
+        queue.totals(),
+        (preview.logical_bytes, preview.allocated_bytes)
+    );
+    fs::remove_dir_all(&root).ok();
+}

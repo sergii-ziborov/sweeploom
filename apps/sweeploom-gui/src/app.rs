@@ -229,6 +229,14 @@ impl eframe::App for SweepLoomApp {
             return;
         }
         apply_theme(ctx, self.prefs.theme, self.prefs.ui_scale);
+        self.run_frame(ctx);
+    }
+}
+
+impl SweepLoomApp {
+    /// Everything one visible frame does after the theme is set. Nothing in it starts a disk
+    /// walk: it draws, and drains the jobs the user started. A test runs it frame after frame.
+    pub(crate) fn run_frame(&mut self, ctx: &egui::Context) {
         self.refresh_live(ctx);
         crate::disks::tick(self, ctx);
         crate::app_metrics::tick(self, ctx);

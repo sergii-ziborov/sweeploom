@@ -218,3 +218,6 @@ fn a_double_click_opens_a_folder_and_starts_no_walk() {
     assert!(!app.expanded_explorer.contains(&key));
     assert_idle(&app);
 }
+
+#[path = "scan_frame_tests.rs"]
+mod frame_tests;

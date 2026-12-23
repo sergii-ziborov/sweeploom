@@ -25,6 +25,14 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 pub(super) fn native(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     // "In use" is always judged against live processes (D1).
     let processes = crate::rewind::live_processes(app);
+    widgets::caption(
+        ui,
+        format!(
+            "{} objects from the tool itself. The rows above are folders from the scan; this table has its own selection.",
+            app.native_cleanup.pane.label()
+        ),
+    );
+    ui.add_space(theme::XS);
     summary(app, ui);
     let refresh = toolbar::draw(app, ui, processes.as_deref());
     if refresh {
@@ -130,7 +138,7 @@ fn segments(ui: &egui::Ui, items: &[Item]) -> Vec<Segment> {
             .iter()
             .enumerate()
             .map(|(index, (kind, bytes, count))| Segment {
-                label: format!("{kind} · {count}"),
+                label: counted(kind, *count),
                 value: *bytes as f64,
                 detail: format_bytes(*bytes),
                 color: kind_color(ui, kind, index),
@@ -138,6 +146,16 @@ fn segments(ui: &egui::Ui, items: &[Item]) -> Vec<Segment> {
             .collect();
     }
     largest(ui, items)
+}
+
+/// `2 images`, `1 container`: the number first, so the size after it is not read as a count.
+fn counted(kind: &str, count: usize) -> String {
+    let lower = kind.to_lowercase();
+    match lower.as_str() {
+        "sim files" | "user data" | "unavailable" => format!("{count} {lower}"),
+        _ if count == 1 => format!("{count} {lower}"),
+        _ => format!("{count} {lower}s"),
+    }
 }
 
 fn largest(ui: &egui::Ui, items: &[Item]) -> Vec<Segment> {

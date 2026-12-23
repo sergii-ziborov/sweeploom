@@ -15,6 +15,7 @@ impl NativeCleanup {
         match filter {
             Filter::Tool(pane) => self.pane = pane,
             Filter::AiModels => self.pane = Pane::Models,
+            Filter::Archives => self.pane = Pane::Data,
             _ => {}
         }
     }
@@ -106,8 +107,17 @@ impl SweepLoomApp {
 
     /// The "List Ollama models" button: one read of Ollama and the model folders.
     pub(crate) fn list_models(&mut self) {
-        if self.native_cleanup.panes[&Pane::Models].needs_scan() {
-            self.refresh_native_pane(Pane::Models);
+        self.list_pane(Pane::Models);
+    }
+
+    /// The "List toolchains" button: one read of rustup and the large-data folders.
+    pub(crate) fn list_toolchains(&mut self) {
+        self.list_pane(Pane::Data);
+    }
+
+    fn list_pane(&mut self, pane: Pane) {
+        if self.native_cleanup.panes[&pane].needs_scan() {
+            self.refresh_native_pane(pane);
         }
     }
 

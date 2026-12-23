@@ -1,5 +1,5 @@
-//! The action bar under the chips: Show in the file manager, Clean generated and Move to the
-//! Recycle Bin for the selected rows. Every safety rule of the confirmations stays as it is.
+//! The action bar under the chips: Show in the file manager, Clean generated and platform-trash
+//! actions for the selected rows. Every safety rule of the confirmations stays as it is.
 
 use std::path::PathBuf;
 
@@ -11,7 +11,7 @@ use crate::format::format_bytes;
 use crate::{theme, widgets};
 
 /// The selection, outermost folders only: a folder already covers everything inside it.
-pub(super) fn outermost(selected: &std::collections::HashSet<PathBuf>) -> Vec<PathBuf> {
+pub(crate) fn outermost(selected: &std::collections::HashSet<PathBuf>) -> Vec<PathBuf> {
     let mut paths: Vec<PathBuf> = selected.iter().cloned().collect();
     paths.sort();
     let mut kept: Vec<PathBuf> = Vec::new();
@@ -35,10 +35,30 @@ fn clean_reason(app: &SweepLoomApp, paths: &[PathBuf], busy: bool) -> Option<Str
         return None;
     }
     Some(if app.blocked_candidates_for(paths).is_empty() {
-        "Nothing regenerable in the selection: pick build output or a package cache".to_owned()
+        "Nothing regenerable in the selection: pick build output or a cache".to_owned()
     } else {
         app.nothing_to_clean(paths)
     })
+}
+
+/// A Clean click over many projects asks before it starts that walk.
+fn broad_check(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    let Some((_, count)) = app.native_cleanup.broad_check() else {
+        return;
+    };
+    let (mut yes, mut no) = (false, false);
+    ui.horizontal(|ui| {
+        ui.label(format!(
+            "Check {count} projects before cleaning? This reads each one."
+        ));
+        yes = widgets::button(ui, "Check them", true).clicked();
+        no = widgets::button(ui, "Cancel", true).clicked();
+    });
+    if yes {
+        app.confirm_broad_check();
+    } else if no {
+        app.native_cleanup.decline_broad();
+    }
 }
 
 /// A line for rows whose rule says another tool removes them.
@@ -98,10 +118,18 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             None
         };
         trash = widgets::danger_button(ui, &label, trash_off.is_none())
-            .on_disabled_hover_text(trash_off.clone().unwrap_or_default())
-            .clicked();
-        delete = widgets::danger_button(ui, "Permanently delete…", trash_off.is_none())
             .on_disabled_hover_text(trash_off.unwrap_or_default())
+            .clicked();
+        let delete_off = if busy {
+            Some("A cleanup or deletion is already running")
+        } else if none {
+            Some("Select one or more rows first")
+        } else {
+            None
+        };
+        delete = widgets::danger_button(ui, "Permanently delete\u{2026}", delete_off.is_none())
+            .on_disabled_hover_text(delete_off.unwrap_or_default())
+            .on_hover_text("Deletes for good after explicit confirmation; this cannot be undone.")
             .clicked();
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let text = if none {
@@ -129,7 +157,8 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 }
 
 /// What sits right under the card: a running check, the last action's result, own-tool hints.
-fn notes(app: &SweepLoomApp, ui: &mut egui::Ui, paths: &[PathBuf]) {
+fn notes(app: &mut SweepLoomApp, ui: &mut egui::Ui, paths: &[PathBuf]) {
+    broad_check(app, ui);
     if app.native_cleanup.checking() {
         ui.horizontal(|ui| {
             ui.add(egui::Spinner::new().size(14.0));

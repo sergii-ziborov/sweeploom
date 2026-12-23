@@ -216,7 +216,11 @@ fn in_sector(
     true
 }
 
-/// `text` cut with an ellipsis until `fits` accepts its width; empty when nothing fits.
+/// Fewest letters a cut name keeps before its ellipsis. Fewer says nothing ("Pr…", "n…").
+const MIN_KEPT: usize = 4;
+
+/// `text` cut with an ellipsis until `fits` accepts its width; empty when not even
+/// [`MIN_KEPT`] letters and the ellipsis fit. A short name that fits whole is kept whole.
 fn elide(
     painter: &egui::Painter,
     text: &str,
@@ -234,7 +238,7 @@ fn elide(
         return text.to_owned();
     }
     let chars: Vec<char> = text.chars().collect();
-    for keep in (1..chars.len()).rev() {
+    for keep in (MIN_KEPT..chars.len()).rev() {
         let cut: String = chars[..keep].iter().collect::<String>() + "…";
         if fits(wide(&cut)) {
             return cut;

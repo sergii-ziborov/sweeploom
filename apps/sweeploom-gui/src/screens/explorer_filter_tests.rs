@@ -11,7 +11,7 @@ fn node(path: &str, bytes: u64, children: Vec<DirectoryNode>) -> DirectoryNode {
         logical_bytes: bytes,
         allocated_bytes: Some(bytes),
         files: 1,
-        directories: children.len() as u64,
+        directories: children.iter().filter(|child| !child.is_file).count() as u64,
         newest_mtime: None,
         newest_source_mtime: None,
         newest_generated_mtime: None,
@@ -263,3 +263,6 @@ fn a_tool_chip_shows_its_disk_folders_from_the_scan() {
     assert!(paths(&index, Filter::Tool(crate::native_cleanup::Pane::Docker)).is_empty());
     assert_eq!(PathCategory::Cache, classify_path_component(".cache"));
 }
+
+#[path = "explorer_filter_completeness_tests.rs"]
+mod completeness_tests;

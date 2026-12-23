@@ -11,6 +11,9 @@ use crate::theme;
 
 pub fn ui_storage(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     app.ensure_index();
+    if app.native_cleanup.filter_moved() {
+        app.selected_explorer.clear();
+    }
     let mut map = disk_map::is_on(ui);
     explorer_toolbar::draw(app, ui, &mut map);
     disk_map::set_on(ui, map);
@@ -72,6 +75,10 @@ fn body(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             explorer_table::draw(app, ui, filter, Some(compact_height()));
             models(app, ui);
         }
+        Filter::Archives => {
+            explorer_table::draw(app, ui, filter, Some(compact_height()));
+            toolchains(app, ui);
+        }
         _ => explorer_table::draw(app, ui, filter, None),
     }
 }
@@ -79,6 +86,27 @@ fn body(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 /// A few disk rows above a tool's own table.
 fn compact_height() -> f32 {
     crate::widgets::TABLE_ROW * 5.0
+}
+
+/// Rust toolchains are listed by rustup when asked for, never on their own. The read also
+/// lists the large-data folders of the catalog, with rustup's own uninstall for each compiler.
+fn toolchains(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    if crate::edition::STORE {
+        return;
+    }
+    if app.native_cleanup.tool_started() {
+        crate::native_cleanup::tool_panel(app, ui);
+        return;
+    }
+    ui.add_space(theme::SM);
+    if crate::widgets::button(ui, "List Rust toolchains", true)
+        .on_hover_text(
+            "Asks rustup and reads the large-data folders once. Nothing lists them on its own.",
+        )
+        .clicked()
+    {
+        app.list_toolchains();
+    }
 }
 
 /// Ollama's models are listed when asked for, never on their own.

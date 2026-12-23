@@ -8,7 +8,7 @@ use egui_extras::Column;
 
 use super::explorer_cells::{Cell, right};
 pub(crate) use super::explorer_cols::lines;
-use super::explorer_cols::{Cols, columns};
+use super::explorer_cols::{Cols, any_checked, columns};
 use super::explorer_filter::{Filter, kind_label};
 use super::explorer_rows::{self, Line, ROW_CAP};
 use crate::app::SweepLoomApp;
@@ -38,7 +38,8 @@ pub(super) fn draw(
         }
         return;
     }
-    let cols = columns(app, filter, ui.available_width());
+    let checked = any_checked(app, &rows.rows);
+    let cols = columns(app, filter, ui.available_width(), checked);
     let (mut sort, mut selection) = (app.sorts.explorer, app.selected_explorer.clone());
     let mut edits = Edits::default();
     let height = max_height.unwrap_or_else(|| widgets::table_scroll_height(ui));
@@ -115,7 +116,7 @@ fn build<'a>(
         .column(Column::exact(112.0).clip(true));
     for (on, width) in [
         (cols.change, 96.0),
-        (cols.kind, 170.0),
+        (true, cols.kind_width),
         (cols.safety, 150.0),
         (cols.files, 88.0),
     ] {
@@ -139,9 +140,7 @@ fn head(
     if cols.change {
         header.col(|ui| header_cell(ui, sort, Col::Change, "Change"));
     }
-    if cols.kind {
-        header.col(|ui| header_cell(ui, sort, Col::Status, "Kind"));
-    }
+    header.col(|ui| header_cell(ui, sort, Col::Status, "Kind"));
     if cols.safety {
         header.col(|ui| {
             ui.strong("Safety");

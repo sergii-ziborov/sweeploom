@@ -69,7 +69,14 @@ fn live_status(ui: &mut egui::Ui, app: &SweepLoomApp) {
         galley = ui.painter().layout_no_wrap(short, font, color);
     }
     let size = egui::vec2(galley.size().x + 34.0, 26.0);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    // The scan pill opens a menu, so only it can be clicked; egui opens a menu on a click.
+    let menu = app.scan_rx.is_some() && app.apply_rx.is_none();
+    let sense = if menu {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
     let painter = ui.painter();
     painter.rect(
         rect,
@@ -99,7 +106,7 @@ fn live_status(ui: &mut egui::Ui, app: &SweepLoomApp) {
         app.prefs.theme.label(),
         app.prefs.power.label()
     );
-    if app.scan_rx.is_some() && app.apply_rx.is_none() {
+    if menu {
         scan_menu(&response.on_hover_text(tip), app);
     } else {
         response.on_hover_text(tip);
@@ -167,4 +174,92 @@ fn set_scan_act(ctx: &egui::Context, act: ScanAct) {
 /// The menu choice made since the last call, once.
 pub(super) fn take_scan_act(ctx: &egui::Context) -> Option<ScanAct> {
     ctx.data_mut(|data| data.remove_temp::<Option<ScanAct>>(scan_act_id()).flatten())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::for_tests;
+
+    /// One frame of the pill at a fixed spot, with these events; the pill's rectangle.
+    fn frame(
+        ctx: &egui::Context,
+        app: &SweepLoomApp,
+        events: Vec<egui::Event>,
+        time: f64,
+    ) -> egui::Rect {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 400.0),
+            )),
+            events,
+            time: Some(time),
+            ..egui::RawInput::default()
+        };
+        let mut rect = egui::Rect::NOTHING;
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                rect = ui.scope(|ui| header_status(ui, app)).response.rect;
+            });
+        });
+        rect
+    }
+
+    fn click(at: egui::Pos2) -> Vec<egui::Event> {
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        vec![egui::Event::PointerMoved(at), button(true), button(false)]
+    }
+
+    #[test]
+    fn clicking_the_scan_pill_opens_its_menu() {
+        let ctx = egui::Context::default();
+        let mut app = for_tests();
+        let (_tx, rx) = crossbeam_channel::unbounded();
+        app.scan_rx = Some(rx);
+        let rect = frame(&ctx, &app, Vec::new(), 0.0);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        let _ = frame(&ctx, &app, click(rect.center()), 0.1);
+        let _ = frame(&ctx, &app, Vec::new(), 0.2);
+        assert!(egui::Popup::is_any_open(&ctx), "the pill opens its menu");
+        assert_eq!(take_scan_act(&ctx), None);
+    }
+
+    #[test]
+    fn the_live_pill_has_no_menu() {
+        let ctx = egui::Context::default();
+        let app = for_tests();
+        let rect = frame(&ctx, &app, Vec::new(), 0.0);
+        let _ = frame(&ctx, &app, click(rect.center()), 0.1);
+        let _ = frame(&ctx, &app, Vec::new(), 0.2);
+        assert!(!egui::Popup::is_any_open(&ctx));
+    }
+
+    #[test]
+    fn the_menus_stop_choice_raises_the_walks_stop_flag_in_the_header() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, crate::prefs::ThemeMode::Dark, 1.0);
+        let mut app = for_tests();
+        let (_tx, rx) = crossbeam_channel::unbounded();
+        let stop = Arc::new(AtomicBool::new(false));
+        app.scan_rx = Some(rx);
+        app.scan_stop = Some(Arc::clone(&stop));
+        set_scan_act(&ctx, ScanAct::Stop);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1300.0, 800.0),
+            )),
+            ..egui::RawInput::default()
+        };
+        let _ = ctx.run(input, |ctx| crate::chrome::draw(ctx, &mut app));
+        assert!(stop.load(Ordering::Relaxed));
+    }
 }

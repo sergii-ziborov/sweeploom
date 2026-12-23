@@ -234,7 +234,7 @@ fn an_empty_tree_has_no_arcs() {
 #[test]
 fn breadcrumbs_merge_compacted_chains_and_the_caption_is_one_line() {
     let root = windows();
-    let trail = breadcrumbs(&root, Some(Path::new("C:\\Users\\Me")), TAU / 360.0);
+    let trail = breadcrumbs(&root, Some(Path::new("C:\\Users\\Me")), TAU / 360.0, false);
     let names: Vec<&str> = trail.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["C:\\", "Users › Me"]);
     assert_eq!(trail[0].1, None);
@@ -246,4 +246,17 @@ fn breadcrumbs_merge_compacted_chains_and_the_caption_is_one_line() {
         "Users › Me · 83.0 KB · 85.0% of C:\\ · 3 files"
             .replace("83.0 KB", &crate::format::format_bytes(85_000))
     );
+}
+
+#[test]
+fn the_root_breadcrumb_follows_the_centre_the_map_draws() {
+    let root = windows();
+    // Without Free space the centre merges the chain; with it, the first ring starts at the root.
+    let plain = breadcrumbs(&root, None, TAU / 360.0, false);
+    let mixed = breadcrumbs(&root, None, TAU / 360.0, true);
+    let volume = Some((1_000_000, 500_000));
+    assert!(is_mixed(&root, volume));
+    let drawn = layout(&root, &Opts { volume, ..opts() });
+    assert_eq!(mixed[0].0, drawn.centre_label);
+    assert_eq!(plain[0].0, layout(&root, &opts()).centre_label);
 }

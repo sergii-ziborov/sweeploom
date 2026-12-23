@@ -45,6 +45,9 @@ impl InventoryLimits {
     }
 }
 
+/// Most unreadable folders a report lists; a scan with more records only the outermost ones.
+pub const MAX_UNREAD_LISTED: usize = 200;
+
 /// One aggregated directory (or large file) in the inspector.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DirectoryNode {

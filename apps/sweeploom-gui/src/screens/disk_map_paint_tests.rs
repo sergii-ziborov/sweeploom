@@ -69,3 +69,59 @@ fn a_name_must_lie_inside_its_arc() {
         "taller than the arc"
     );
 }
+
+#[test]
+fn a_cut_name_keeps_four_letters_or_nothing() {
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx, crate::prefs::ThemeMode::Dark, 1.0);
+    let font = egui::FontId::proportional(11.0);
+    let mut seen = Vec::new();
+    let _ = ctx.run(egui::RawInput::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            let painter = ui.painter();
+            let width = |text: &str| {
+                painter
+                    .layout_no_wrap(text.to_owned(), font.clone(), egui::Color32::WHITE)
+                    .size()
+                    .x
+            };
+            let ink = egui::Color32::WHITE;
+            // Room for the whole name, for five letters and the ellipsis, for two, for none.
+            seen.push(super::elide(
+                painter,
+                "Documents",
+                font.clone(),
+                ink,
+                &|w| w <= 500.0,
+            ));
+            let five = width("Docum\u{2026}") + 0.1;
+            seen.push(super::elide(
+                painter,
+                "Documents",
+                font.clone(),
+                ink,
+                &|w| w <= five,
+            ));
+            let two = width("Do\u{2026}") + 0.1;
+            seen.push(super::elide(
+                painter,
+                "Documents",
+                font.clone(),
+                ink,
+                &|w| w <= two,
+            ));
+            seen.push(super::elide(
+                painter,
+                "Documents",
+                font.clone(),
+                ink,
+                &|_| false,
+            ));
+            // A name of four letters or fewer is shown whole or not at all.
+            seen.push(super::elide(painter, "Ab", font.clone(), ink, &|w| {
+                w <= 500.0
+            }));
+        });
+    });
+    assert_eq!(seen, ["Documents", "Docum\u{2026}", "", "", "Ab"]);
+}

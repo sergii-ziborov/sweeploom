@@ -6,6 +6,10 @@ use crate::{
 };
 use eframe::egui;
 
+#[path = "cleanup_table_status.rs"]
+mod status;
+use status::status_cell;
+
 pub(super) fn draw(
     app: &mut SweepLoomApp,
     ui: &mut egui::Ui,
@@ -41,30 +45,16 @@ pub(super) fn draw(
     let indices = visible_indices(listing, sort, &state.filter);
     let height = widgets::table_scroll_height(ui);
     let mut reveal = None;
+    // A column in which every row would say "—" or "No history" says nothing: leave it out.
+    let has_files = listing.items.iter().any(|item| item.usage.is_some());
+    let has_change = listing.items.iter().any(|item| {
+        app.scan_history
+            .get(crate::scan_history::Source::Native, &item.history_key())
+            .is_some()
+    });
     // Fixed columns add up to about 850 pt: below 900 they shrink.
     let narrow = ui.available_width() < 900.0;
-    let pick = |wide: f32, tight: f32| if narrow { tight } else { wide };
-    widgets::table(ui, &format!("native-cleanup-grid-{pane:?}"))
-        .striped(true)
-        .resizable(true)
-        .min_scrolled_height(height)
-        .max_scroll_height(height)
-        .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
-        .column(egui_extras::Column::exact(34.0).resizable(false))
-        .column(
-            egui_extras::Column::remainder()
-                .at_least(pick(220.0, 120.0))
-                .clip(true),
-        )
-        .column(egui_extras::Column::exact(pick(118.0, 90.0)).clip(true))
-        .column(egui_extras::Column::exact(pick(104.0, 84.0)).clip(true))
-        .column(egui_extras::Column::exact(pick(64.0, 52.0)).clip(true))
-        .column(egui_extras::Column::exact(pick(96.0, 80.0)).clip(true))
-        .column(
-            egui_extras::Column::initial(300.0)
-                .at_least(pick(160.0, 100.0))
-                .clip(true),
-        )
+    table_builder(ui, pane, height, narrow, has_files, has_change)
         .header(30.0, |mut header| {
             header.col(|ui| {
                 let mut all = !indices.is_empty()
@@ -78,16 +68,25 @@ pub(super) fn draw(
             header.col(|ui| header_cell(ui, &mut sort, Col::Name, "Name"));
             header.col(|ui| header_cell(ui, &mut sort, Col::Safety, "Kind"));
             header.col(|ui| header_cell(ui, &mut sort, Col::Size, "Size on disk"));
-            header.col(|ui| header_cell(ui, &mut sort, Col::Procs, "Files"));
-            header.col(|ui| {
-                ui.strong("Change");
-            });
+            if has_files {
+                header.col(|ui| header_cell(ui, &mut sort, Col::Procs, "Files"));
+            }
+            if has_change {
+                header.col(|ui| {
+                    ui.strong("Change");
+                });
+            }
             header.col(|ui| header_cell(ui, &mut sort, Col::Status, "Status / action"));
         })
         .body(|body| {
             body.rows(widgets::TABLE_ROW_TALL, indices.len(), |mut row| {
                 let item = &mut listing.items[indices[row.index()]];
-                if let Some(path) = fill_row(&mut row, item, &app.scan_history, processes) {
+                if let Some(path) = fill_row(
+                    &mut row,
+                    item,
+                    (&app.scan_history, has_files, has_change),
+                    processes,
+                ) {
                     reveal = Some(path);
                 }
             });
@@ -96,6 +95,45 @@ pub(super) fn draw(
     if let Some(path) = reveal {
         app.reveal_paths(&[path]);
     }
+}
+
+fn table_builder<'a>(
+    ui: &'a mut egui::Ui,
+    pane: Pane,
+    height: f32,
+    narrow: bool,
+    has_files: bool,
+    has_change: bool,
+) -> egui_extras::TableBuilder<'a> {
+    let pick = |wide: f32, tight: f32| if narrow { tight } else { wide };
+    let mut table = widgets::table(
+        ui,
+        &format!("native-cleanup-grid-{pane:?}-{has_files}-{has_change}"),
+    )
+    .striped(true)
+    .resizable(true)
+    .min_scrolled_height(height)
+    .max_scroll_height(height)
+    .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+    .column(egui_extras::Column::exact(34.0).resizable(false))
+    .column(
+        egui_extras::Column::remainder()
+            .at_least(pick(220.0, 120.0))
+            .clip(true),
+    )
+    .column(egui_extras::Column::exact(pick(118.0, 90.0)).clip(true))
+    .column(egui_extras::Column::exact(pick(104.0, 84.0)).clip(true));
+    if has_files {
+        table = table.column(egui_extras::Column::exact(pick(64.0, 52.0)).clip(true));
+    }
+    if has_change {
+        table = table.column(egui_extras::Column::exact(pick(96.0, 80.0)).clip(true));
+    }
+    table.column(
+        egui_extras::Column::initial(300.0)
+            .at_least(pick(160.0, 100.0))
+            .clip(true),
+    )
 }
 
 fn visible_indices(listing: &mut Listing, sort: Sort, filter: &str) -> Vec<usize> {
@@ -145,7 +183,7 @@ mod tests;
 fn fill_row(
     row: &mut egui_extras::TableRow<'_, '_>,
     item: &mut Item,
-    history: &crate::scan_history::ScanHistory,
+    (history, has_files, has_change): (&crate::scan_history::ScanHistory, bool, bool),
     processes: Option<&[sweeploom_core::ProcessSnapshot]>,
 ) -> Option<PathBuf> {
     let mut reveal = None;
@@ -207,65 +245,25 @@ fn fill_row(
                 }),
         );
     });
-    row.col(|ui| {
-        ui.label(
-            item.usage
-                .map(|usage| usage.files.to_string())
-                .unwrap_or_else(|| "—".into()),
-        );
-    });
-    row.col(|ui| {
-        crate::scan_history::trend(
-            ui,
-            history,
-            crate::scan_history::Source::Native,
-            &item.history_key(),
-        );
-    });
+    if has_files {
+        row.col(|ui| {
+            ui.label(
+                item.usage
+                    .map(|usage| usage.files.to_string())
+                    .unwrap_or_else(|| "—".into()),
+            );
+        });
+    }
+    if has_change {
+        row.col(|ui| {
+            crate::scan_history::trend(
+                ui,
+                history,
+                crate::scan_history::Source::Native,
+                &item.history_key(),
+            );
+        });
+    }
     row.col(|ui| status_cell(ui, item, processes));
     reveal
-}
-
-fn status_cell(
-    ui: &mut egui::Ui,
-    item: &Item,
-    processes: Option<&[sweeploom_core::ProcessSnapshot]>,
-) {
-    let status = if item.enabled && !item.cleanable(processes) {
-        format!("In use or awaiting process evidence; {}", item.status)
-    } else {
-        item.status.clone()
-    };
-    let tone = if item.enabled && !item.cleanable(processes) {
-        crate::theme::Tone::Caution
-    } else if item.enabled {
-        crate::theme::Tone::Neutral
-    } else {
-        crate::theme::Tone::Muted
-    };
-    ui.spacing_mut().item_spacing.x = 6.0;
-    let rest = match verdict(&status) {
-        Some((word, tone, rest)) => {
-            widgets::pill(ui, word, tone);
-            rest
-        }
-        None => status.as_str(),
-    };
-    ui.add(
-        egui::Label::new(egui::RichText::new(rest).color(crate::theme::tone(ui, tone))).truncate(),
-    )
-    .on_hover_text(&status);
-}
-
-/// Leading verdict word ("Suggested · …") as a pill, so the column scans at a glance.
-fn verdict(status: &str) -> Option<(&str, crate::theme::Tone, &str)> {
-    use crate::theme::Tone;
-    let (word, rest) = status.split_once(" · ")?;
-    let tone = match word {
-        "Suggested" | "Safe" | "Unused" => Tone::Ok,
-        "Review" | "Stale" | "Old" => Tone::Caution,
-        "Keep" | "In use" | "Protected" | "Booted" => Tone::Muted,
-        _ => return None,
-    };
-    Some((word, tone, rest))
 }

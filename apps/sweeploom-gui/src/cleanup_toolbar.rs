@@ -95,15 +95,16 @@ fn tail(app: &mut SweepLoomApp, ui: &mut egui::Ui, selected: &[Item]) {
         .filter_map(|item| item.bytes)
         .fold(0, u64::saturating_add);
     ui.add_space(crate::theme::XS);
-    crate::widgets::caption(
-        ui,
+    let text = if selected.is_empty() {
+        "Nothing selected".to_owned()
+    } else {
         format!(
-            "{} selected · {}",
+            "{} selected \u{b7} {}",
             selected.len(),
             format_bytes(selected_bytes)
-        ),
-    )
-    .on_hover_text("Listed size of the selected items");
+        )
+    };
+    crate::widgets::caption(ui, text).on_hover_text("Listed size of the selected items");
     if super::tight(ui) {
         crate::disk_history::scans_link(app, ui);
     }

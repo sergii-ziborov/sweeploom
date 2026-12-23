@@ -75,11 +75,20 @@ impl Series {
     }
 
     pub(crate) fn delta(&self) -> Option<(i128, &Point)> {
-        let latest = self.latest();
+        self.delta_at(None)
+    }
+
+    /// The change at the newest point not after `at` (the newest point when `None`): what a
+    /// trend cell shows for a scan taken at `at`.
+    pub(crate) fn delta_at(&self, at: Option<u64>) -> Option<(i128, &Point)> {
+        let count = at.map_or(self.points.len(), |at| {
+            self.points.partition_point(|point| point.at <= at)
+        });
+        let latest = self.points.get(count.checked_sub(1)?)?;
         if !latest.usage.complete {
             return None;
         }
-        let previous = self.points[..self.points.len() - 1]
+        let previous = self.points[..count - 1]
             .iter()
             .rev()
             .find(|point| point.usage.complete && point.basis == latest.basis)?;

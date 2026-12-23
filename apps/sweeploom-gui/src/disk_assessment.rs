@@ -90,9 +90,25 @@ fn blocked(reason: impl Into<String>) -> ActionAvailability {
     }
 }
 
-type Row = (PathBuf, Option<Candidate>, Assessment);
+/// The three answers for a selected path. A path the review has a verdict for gets its own
+/// Clean answer; any other path is answered from what a Clean click would do with it.
+fn assess_selected_path(app: &SweepLoomApp, path: &Path) -> Assessment {
+    if let Some(row) = app.review.iter().find(|row| row.candidate.path == path) {
+        return assess(&row.candidate, &app.locations.home);
+    }
+    let paths = [path.to_path_buf()];
+    let clean = if app.clean_possible(&paths) {
+        available("Not checked yet: Clean generated checks what is inside, then asks to confirm.")
+    } else {
+        blocked("Nothing regenerable inside: not build output, a project or a known cache.")
+    };
+    Assessment {
+        clean,
+        ..assess_path(path, &app.locations.home)
+    }
+}
 
-/// A lazy selection and per-row explanation panel for any Explorer rows.
+/// A lazy selection and per-row explanation panel for the Explorer selection.
 pub(crate) fn assessment_panel(app: &SweepLoomApp, ui: &mut egui::Ui, paths: &[PathBuf]) {
     if paths.is_empty() {
         return;
@@ -101,30 +117,23 @@ pub(crate) fn assessment_panel(app: &SweepLoomApp, ui: &mut egui::Ui, paths: &[P
         .id_salt("cleanup-action-assessment")
         .default_open(false)
         .show(ui, |ui| {
-            let candidates = super::selection::top_level(
-                app.review
-                    .iter()
-                    .filter(|row| paths.contains(&row.candidate.path))
-                    .map(|row| row.candidate.clone())
-                    .collect(),
-            );
-            let rows: Vec<Row> = paths
+            let rows: Vec<_> = paths
                 .iter()
                 .map(|path| {
-                    let candidate = candidates.iter().find(|item| item.path == *path).cloned();
-                    let assessment = candidate.as_ref().map_or_else(
-                        || assess_path(path, &app.locations.home),
-                        |item| assess(item, &app.locations.home),
-                    );
-                    (path.clone(), candidate, assessment)
+                    let bytes = app
+                        .inventory
+                        .as_ref()
+                        .and_then(|report| report.node(path))
+                        .map_or(0, |node| node.disk_bytes());
+                    (path.as_path(), bytes, assess_selected_path(app, path))
                 })
                 .collect();
             summary_line(ui, &rows, "Clean generated", |item| &item.clean);
             summary_line(ui, &rows, crate::platform::trash_name(), |item| &item.trash);
             summary_line(ui, &rows, "Permanently delete", |item| &item.delete);
             ui.add_space(theme::XS);
-            for (path, candidate, assessment) in &rows {
-                row_panel(ui, path, candidate.as_ref(), assessment);
+            for (path, _, assessment) in &rows {
+                row_panel(ui, path, assessment);
             }
         });
     ui.add_space(theme::XS);
@@ -132,18 +141,16 @@ pub(crate) fn assessment_panel(app: &SweepLoomApp, ui: &mut egui::Ui, paths: &[P
 
 fn summary_line(
     ui: &mut egui::Ui,
-    rows: &[Row],
+    rows: &[(&Path, u64, Assessment)],
     label: &str,
     pick: fn(&Assessment) -> &ActionAvailability,
 ) {
     let mut count = 0;
     let mut bytes = 0;
-    for (_, candidate, assessment) in rows {
+    for (_, size, assessment) in rows {
         if pick(assessment).available {
             count += 1;
-            bytes += candidate
-                .as_ref()
-                .map_or(0, |item| item.allocated_bytes.unwrap_or(item.logical_bytes));
+            bytes += size;
         }
     }
     let detail = (bytes > 0)
@@ -152,12 +159,7 @@ fn summary_line(
     widgets::caption(ui, format!("{label}: {count} item(s){detail}"));
 }
 
-fn row_panel(
-    ui: &mut egui::Ui,
-    path: &Path,
-    candidate: Option<&Candidate>,
-    assessment: &Assessment,
-) {
+fn row_panel(ui: &mut egui::Ui, path: &Path, assessment: &Assessment) {
     let name = path.file_name().map_or_else(
         || path.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
@@ -169,15 +171,6 @@ fn row_panel(
             action_line(ui, "Clean generated", &assessment.clean);
             action_line(ui, crate::platform::trash_name(), &assessment.trash);
             action_line(ui, "Permanently delete", &assessment.delete);
-            if let Some(candidate) = candidate {
-                widgets::caption(
-                    ui,
-                    format!(
-                        "{} of generated content",
-                        format_bytes(candidate.logical_bytes)
-                    ),
-                );
-            }
         });
 }
 

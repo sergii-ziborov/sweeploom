@@ -67,6 +67,15 @@ impl Cell<'_> {
                 .on_hover_text(name_hover(&line.name, &line.path));
             clicked = response.clicked();
             double = response.double_clicked();
+            #[cfg(test)]
+            if line.has_children {
+                // The layout tests click where a folder's name was drawn.
+                ui.ctx().data_mut(|data| {
+                    let key = egui::Id::new(("test-folder-name", &line.path));
+                    data.insert_temp(key, response.rect);
+                    data.insert_temp(egui::Id::new("test-folder-name"), line.path.clone());
+                });
+            }
             if !line.parent.is_empty() {
                 ui.add(
                     egui::Label::new(RichText::new(&line.parent).small().color(theme::muted(ui)))
@@ -86,11 +95,10 @@ impl Cell<'_> {
         if self.cols.change {
             row.col(|ui| self.change(ui, line));
         }
-        if self.cols.kind {
-            row.col(|ui| {
-                ui.add(egui::Label::new(self.kind).truncate());
-            });
-        }
+        row.col(|ui| {
+            ui.add(egui::Label::new(self.kind).truncate())
+                .on_hover_text(self.kind);
+        });
         if self.cols.safety {
             row.col(|ui| self.safety(ui, line));
         }
@@ -121,8 +129,8 @@ impl Cell<'_> {
             .iter()
             .find(|row| row.candidate.path == line.path)
         else {
-            ui.label(RichText::new("Not checked").color(theme::muted(ui)))
-                .on_hover_text("Clean generated checks the project first.");
+            ui.label(RichText::new("\u{2014}").color(theme::muted(ui)))
+                .on_hover_text("Not checked: Clean generated checks the project first.");
             return;
         };
         let (text, tone) = match super::project_facts::Chip::of(&row.candidate) {
@@ -132,7 +140,9 @@ impl Cell<'_> {
         };
         let color = theme::tone(ui, tone);
         ui.add(egui::Label::new(RichText::new(&text).color(color)).truncate())
-            .on_hover_text(text);
+            .on_hover_text(format!(
+                "{text}\nChecked when Clean generated last ran on this project; it checks again on every click."
+            ));
     }
 }
 

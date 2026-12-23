@@ -6,8 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use super::node::InventoryLimits;
 
-/// Most unreadable folders a report lists.
-const MAX_UNREAD: usize = 200;
+use super::node::MAX_UNREAD_LISTED as MAX_UNREAD;
 
 /// Counters every worker updates without the queue lock.
 pub(super) struct Shared {

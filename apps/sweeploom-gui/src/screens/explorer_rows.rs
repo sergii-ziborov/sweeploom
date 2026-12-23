@@ -46,11 +46,30 @@ pub(crate) struct Lines {
 /// Change of a folder's size between its last two comparable scans, 0 when unknown.
 pub(super) type Delta<'a> = &'a dyn Fn(&Path) -> i128;
 
+/// What the Change and Kind sorts compare. Both read what the cells show.
+#[derive(Clone, Copy)]
+pub(super) struct Keys<'a> {
+    pub delta: Delta<'a>,
+    /// The Kind column's text of a folder.
+    pub kind: &'a dyn Fn(&DirectoryNode) -> String,
+}
+
+impl Keys<'static> {
+    /// No history and no kinds: only Name, Size and Files sort.
+    #[cfg(test)]
+    pub(super) fn none() -> Self {
+        Self {
+            delta: &|_| 0,
+            kind: &|_| String::new(),
+        }
+    }
+}
+
 /// Flatten the inspector tree. Only expanded folders reveal children.
 #[cfg(test)]
 #[must_use]
 pub fn visible_lines(root: &DirectoryNode, sort: Sort, expanded: &HashSet<String>) -> Vec<Line> {
-    tree_lines(root, sort, expanded, &|_| 0).rows
+    tree_lines(root, sort, expanded, Keys::none()).rows
 }
 
 /// The tree's rows, ordered by `delta` when the sort is by Change.
@@ -58,13 +77,13 @@ pub(super) fn tree_lines(
     root: &DirectoryNode,
     sort: Sort,
     expanded: &HashSet<String>,
-    delta: Delta<'_>,
+    keys: Keys<'_>,
 ) -> Lines {
     let mut out = Lines {
         rows: Vec::new(),
         truncated: false,
     };
-    collect(root, 0, (sort, delta), expanded, &mut out);
+    collect(root, 0, (sort, keys), expanded, &mut out);
     out
 }
 
@@ -76,18 +95,36 @@ pub(crate) fn path_key(path: &Path) -> String {
 pub(super) fn sorted<'a>(
     mut nodes: Vec<&'a DirectoryNode>,
     sort: Sort,
-    delta: Delta<'_>,
+    keys: Keys<'_>,
 ) -> Vec<&'a DirectoryNode> {
     let name = |node: &DirectoryNode| {
         node.path
             .file_name()
             .map(|name| name.to_string_lossy().to_lowercase())
     };
+    let by_kind = sort.col == Col::Status;
+    // The Kind text is worked out once per row, and only when the sort asks for it. Rows with
+    // no kind go last, and equal kinds keep their size order.
+    let kinds: std::collections::HashMap<&Path, String> = if by_kind {
+        nodes
+            .iter()
+            .map(|node| (node.path.as_path(), (keys.kind)(node).to_lowercase()))
+            .collect()
+    } else {
+        std::collections::HashMap::new()
+    };
+    let kind = |node: &DirectoryNode| kinds.get(node.path.as_path()).cloned().unwrap_or_default();
     nodes.sort_by(|left, right| match sort.col {
         Col::Name => name(left).cmp(&name(right)),
-        Col::Status => left.category.label().cmp(right.category.label()),
+        Col::Status => {
+            let (a, b) = (kind(left), kind(right));
+            a.is_empty()
+                .cmp(&b.is_empty())
+                .then(a.cmp(&b))
+                .then(right.disk_bytes().cmp(&left.disk_bytes()))
+        }
         Col::Procs => left.files.cmp(&right.files),
-        Col::Change => delta(&left.path).cmp(&delta(&right.path)),
+        Col::Change => (keys.delta)(&left.path).cmp(&(keys.delta)(&right.path)),
         _ => left.disk_bytes().cmp(&right.disk_bytes()),
     });
     if sort.desc {
@@ -118,7 +155,7 @@ pub(super) fn line_of(node: &DirectoryNode, depth: usize, expanded: &HashSet<Str
 pub(super) fn collect(
     node: &DirectoryNode,
     depth: usize,
-    order: (Sort, Delta<'_>),
+    order: (Sort, Keys<'_>),
     expanded: &HashSet<String>,
     out: &mut Lines,
 ) {

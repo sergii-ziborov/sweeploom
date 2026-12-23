@@ -15,7 +15,10 @@ use crate::native_cleanup::Pane;
 mod kind;
 #[path = "explorer_filter_rules.rs"]
 mod rules;
+#[path = "explorer_filter_walk.rs"]
+mod walk;
 pub(crate) use kind::{KindCtx, kind_label};
+use walk::Walk;
 
 /// What the chip row selects.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
@@ -159,9 +162,22 @@ pub(crate) fn build(report: &InventoryReport, home: &Path) -> FilterIndex {
             .flat_map(|item| item.path.ancestors().skip(1).map(Path::to_path_buf))
             .collect(),
         home: home.to_path_buf(),
+        root: report.root.clone(),
         out: Vec::new(),
+        seen_projects: HashSet::new(),
+        open: HashSet::new(),
     };
     walk.visit(&report.tree, false, false);
+    // A project of the scan the tree does not list: its folders and itself are missing.
+    if report
+        .projects
+        .iter()
+        .any(|project| !walk.seen_projects.contains(project))
+    {
+        walk.open.insert(Filter::Projects);
+        walk.open.insert(Filter::BuildOutput);
+    }
+    open.extend(std::mem::take(&mut walk.open));
     let walked = std::mem::take(&mut walk.out);
     for (filter, item) in walked {
         found.entry(filter).or_default().push(item);
@@ -179,73 +195,6 @@ pub(crate) fn build(report: &InventoryReport, home: &Path) -> FilterIndex {
         index.matches.insert(filter, list);
     }
     index
-}
-
-struct Walk {
-    projects: HashSet<PathBuf>,
-    /// Folders a catalog rule already claimed.
-    covered: HashSet<PathBuf>,
-    /// Folders that hold a claimed one.
-    holders: HashSet<PathBuf>,
-    home: PathBuf,
-    out: Vec<(Filter, Match)>,
-}
-
-impl Walk {
-    fn push(&mut self, filter: Filter, node: &DirectoryNode, label: Option<&'static str>) {
-        self.out.push((
-            filter,
-            Match {
-                path: node.path.clone(),
-                bytes: node.disk_bytes(),
-                label,
-                policy: None,
-            },
-        ));
-    }
-
-    fn visit(&mut self, node: &DirectoryNode, in_project: bool, in_umbrella: bool) {
-        let is_project = self.projects.contains(&node.path);
-        if is_project {
-            self.push(Filter::Projects, node, None);
-        }
-        let claimed = self.covered.contains(&node.path);
-        if in_project
-            && matches!(
-                node.category,
-                PathCategory::Generated | PathCategory::Dependencies
-            )
-        {
-            self.push(Filter::BuildOutput, node, None);
-            return;
-        }
-        if !in_project && !claimed {
-            // `~/.cache` holds one folder per tool: the ones no rule claimed are caches too.
-            let cache = in_umbrella || is_app_cache(node);
-            if cache && !self.holders.contains(&node.path) {
-                self.push(Filter::Caches, node, None);
-                return;
-            }
-            if is_archive_file(node) || self.is_download_or_trash(node) {
-                self.push(Filter::Archives, node, None);
-            }
-        }
-        if claimed {
-            return;
-        }
-        let umbrella = !in_project && is_app_cache(node) && self.holders.contains(&node.path);
-        for child in &node.children {
-            self.visit(child, in_project || is_project, umbrella);
-        }
-    }
-
-    fn is_download_or_trash(&self, node: &DirectoryNode) -> bool {
-        let path = node.path.as_path();
-        path == self.home.join("Downloads")
-            || path == self.home.join(".Trash")
-            || (file_name(path).eq_ignore_ascii_case("$Recycle.Bin")
-                && path.parent().is_some_and(|up| up.parent().is_none()))
-    }
 }
 
 impl FilterIndex {

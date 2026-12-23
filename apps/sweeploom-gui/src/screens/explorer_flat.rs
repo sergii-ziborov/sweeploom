@@ -7,7 +7,7 @@ use std::path::Path;
 use sweeploom_storage::InventoryReport;
 
 use super::explorer_filter::Match;
-use super::explorer_rows::{Delta, Line, Lines, ROW_CAP, collect, line_of, sorted};
+use super::explorer_rows::{Keys, Line, Lines, ROW_CAP, collect, line_of, sorted};
 use crate::sort::Sort;
 
 /// One row per match, with the folder it sits in shown after the name.
@@ -16,7 +16,7 @@ pub(super) fn filtered_lines(
     matches: &[Match],
     sort: Sort,
     expanded: &HashSet<String>,
-    delta: Delta<'_>,
+    keys: Keys<'_>,
 ) -> Lines {
     let nodes: Vec<_> = matches
         .iter()
@@ -26,7 +26,7 @@ pub(super) fn filtered_lines(
         rows: Vec::new(),
         truncated: false,
     };
-    for node in sorted(nodes, sort, delta) {
+    for node in sorted(nodes, sort, keys) {
         if out.rows.len() >= ROW_CAP {
             out.truncated = true;
             break;
@@ -36,7 +36,7 @@ pub(super) fn filtered_lines(
         let open = line.expanded;
         out.rows.push(line);
         if open {
-            collect(node, 1, (sort, delta), expanded, &mut out);
+            collect(node, 1, (sort, keys), expanded, &mut out);
         }
     }
     out
@@ -122,7 +122,7 @@ mod tests {
         };
         let matches = [matched("/r/a/target", 20), matched("/r/b/target", 40)];
         let mut open = HashSet::new();
-        let lines = filtered_lines(&report, &matches, Sort::size_desc(), &open, &|_| 0);
+        let lines = filtered_lines(&report, &matches, Sort::size_desc(), &open, Keys::none());
         let names: Vec<(&str, &str)> = lines
             .rows
             .iter()
@@ -133,7 +133,7 @@ mod tests {
         open.insert(super::super::explorer_rows::path_key(Path::new(
             "/r/a/target",
         )));
-        let lines = filtered_lines(&report, &matches, Sort::size_desc(), &open, &|_| 0);
+        let lines = filtered_lines(&report, &matches, Sort::size_desc(), &open, Keys::none());
         assert_eq!(lines.rows.len(), 3);
         assert_eq!(lines.rows[2].name, "debug");
         assert_eq!(lines.rows[2].depth, 1);

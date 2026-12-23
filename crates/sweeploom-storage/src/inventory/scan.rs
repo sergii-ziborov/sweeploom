@@ -56,6 +56,27 @@ pub fn scan_inventory_cancellable(
     root: &Path,
     limits: InventoryLimits,
     stop: &AtomicBool,
+    on_tick: impl FnMut(ScanTick),
+) -> Result<InventoryReport, WalkError> {
+    walk(root, limits, stop, true, on_tick)
+}
+
+/// Like [`scan_inventory_cancellable`], for a caller that only shows counters: its ticks carry
+/// no `root` preview, and none is built, so the walkers are not held up for it.
+pub fn scan_inventory_counting(
+    root: &Path,
+    limits: InventoryLimits,
+    stop: &AtomicBool,
+    on_tick: impl FnMut(ScanTick),
+) -> Result<InventoryReport, WalkError> {
+    walk(root, limits, stop, false, on_tick)
+}
+
+fn walk(
+    root: &Path,
+    limits: InventoryLimits,
+    stop: &AtomicBool,
+    preview: bool,
     mut on_tick: impl FnMut(ScanTick),
 ) -> Result<InventoryReport, WalkError> {
     let scan_root = crate::canonical_path(root);
@@ -76,13 +97,20 @@ pub fn scan_inventory_cancellable(
             }
             if last_tick.elapsed() >= TICK {
                 last_tick = Instant::now();
-                let root = queue.preview();
+                let (root, logical_bytes, allocated_bytes) = if preview {
+                    let root = queue.preview();
+                    let (logical, allocated) = (root.logical_bytes, root.allocated_bytes);
+                    (Some(root), logical, allocated)
+                } else {
+                    let (logical, allocated) = queue.totals();
+                    (None, logical, allocated)
+                };
                 on_tick(ScanTick {
                     entries: shared.entries(),
-                    logical_bytes: root.logical_bytes,
-                    allocated_bytes: root.allocated_bytes,
+                    logical_bytes,
+                    allocated_bytes,
                     hint: shared.hint(),
-                    root: Some(root),
+                    root,
                 });
             }
         }

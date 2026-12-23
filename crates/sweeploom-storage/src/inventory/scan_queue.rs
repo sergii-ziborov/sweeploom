@@ -215,6 +215,23 @@ impl<'a> Queue<'a> {
         }
     }
 
+    /// The byte totals [`Self::preview`] would report, without building the tree: for a caller
+    /// that only shows counters, so the walkers wait on the queue lock for less.
+    pub fn totals(&self) -> (u64, Option<u64>) {
+        let state = self.lock();
+        let (mut logical, mut allocated) = state
+            .fold
+            .peek(self.root)
+            .map_or((0, if cfg!(unix) { Some(0) } else { None }), |node| {
+                (node.logical_bytes, node.allocated_bytes)
+            });
+        for partial in state.partial.values() {
+            logical = logical.saturating_add(partial.logical_bytes);
+            allocated = super::scan_fold::sum_allocated(allocated, partial.allocated_bytes);
+        }
+        (logical, allocated)
+    }
+
     /// Root totals with finished top-level folders plus running totals of the rest.
     pub fn preview(&self) -> DirectoryNode {
         let state = self.lock();

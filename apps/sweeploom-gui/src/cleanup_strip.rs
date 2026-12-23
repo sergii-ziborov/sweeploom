@@ -41,7 +41,7 @@ pub(super) fn draw(app: &SweepLoomApp, ui: &mut egui::Ui) {
                     if ui.available_width() < 170.0 {
                         break;
                     }
-                    let text = format!("{} {}", segment.label, segment.detail);
+                    let text = format!("{} \u{b7} {}", segment.label, segment.detail);
                     let (dot, _) =
                         ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
                     ui.painter().circle_filled(dot.center(), 4.0, segment.color);
@@ -50,7 +50,7 @@ pub(super) fn draw(app: &SweepLoomApp, ui: &mut egui::Ui) {
                 }
                 if shown < segments.len() {
                     let rest: Vec<_> = (segments[shown..].iter())
-                        .map(|segment| format!("{} {}", segment.label, segment.detail))
+                        .map(|segment| format!("{} \u{b7} {}", segment.label, segment.detail))
                         .collect();
                     widgets::caption(ui, format!("+{}", rest.len())).on_hover_text(rest.join("\n"));
                 }

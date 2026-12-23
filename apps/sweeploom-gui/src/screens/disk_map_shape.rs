@@ -134,12 +134,20 @@ pub(crate) fn caption(arc: &Arc, base: u64, base_label: &str) -> String {
 
 /// Segments from the scan root to `zoom`, each with the folder a click opens.
 /// A chain that the map draws as one arc is one segment. The first segment opens the root.
+///
+/// `mixed`: the root view shares its first ring with Free space, so the map does not merge the
+/// root's own chain into its centre, and neither does the first segment.
 pub(crate) fn breadcrumbs(
     root: &DirectoryNode,
     zoom: Option<&Path>,
     min_sweep: f32,
+    mixed: bool,
 ) -> Vec<(String, Option<PathBuf>)> {
-    let (mut deep, chain) = compact(root, TAU, min_sweep);
+    let (mut deep, chain) = if mixed {
+        (root, String::new())
+    } else {
+        compact(root, TAU, min_sweep)
+    };
     let mut out = vec![(format!("{}{chain}", root_label(&root.path)), None)];
     let Some(zoom) = zoom else {
         return out;

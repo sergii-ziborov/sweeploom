@@ -48,6 +48,12 @@ pub(super) fn take_rebuild(app: &mut SweepLoomApp, row_budget: usize) -> bool {
                 let n = rows.len();
                 app.scan_history.record_review(&rows);
                 if checking {
+                    // The check saw these projects afresh: rows it did not find again are gone.
+                    app.review.retain(|row| {
+                        !projects
+                            .iter()
+                            .any(|project| row.candidate.path.starts_with(project))
+                    });
                     merge_rows(&mut app.review, rows);
                 } else {
                     app.project_roots = projects;
@@ -140,13 +146,10 @@ pub(super) fn apply_tree(app: &mut SweepLoomApp, report: InventoryReport) {
         .cloned()
         .collect();
     app.project_roots.extend(added);
-    for row in &mut app.review {
-        if row.candidate.path.starts_with(&report.root) {
-            row.candidate.allocated_bytes = report
-                .stored_disk_bytes(&row.candidate.path)
-                .or(row.candidate.allocated_bytes);
-        }
-    }
+    // A verdict belongs to the tree it was made against. The new scan drops them; the next
+    // Clean generated click checks the projects again.
+    app.review
+        .retain(|row| !row.candidate.path.starts_with(&report.root));
     let same_root = app
         .inventory
         .as_ref()

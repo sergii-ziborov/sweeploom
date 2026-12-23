@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use eframe::egui;
 use sweeploom_storage::DirectoryNode;
 
-use super::disk_map_layout::{Opts, breadcrumbs, caption, find, layout, root_label};
+use super::disk_map_layout::{Opts, breadcrumbs, caption, find, is_mixed, layout, root_label};
 use super::disk_map_paint::{self, Frame, Picked};
 use crate::format::format_bytes;
 
@@ -78,7 +78,8 @@ pub fn show(ui: &mut egui::Ui, root: &DirectoryNode, volume: Option<Volume>) {
         zoom = None;
     }
     let min_sweep = std::f32::consts::TAU / 360.0;
-    let trail = breadcrumbs(root, zoom.as_deref(), min_sweep);
+    let mixed = is_mixed(root, volume.map(|v| (v.total, v.available)));
+    let trail = breadcrumbs(root, zoom.as_deref(), min_sweep, mixed);
     if let Some(index) = crumbs(ui, &trail) {
         zoom = trail[index].1.clone();
     }
@@ -89,12 +90,12 @@ pub fn show(ui: &mut egui::Ui, root: &DirectoryNode, volume: Option<Volume>) {
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(
             ui.available_width(),
-            // The last block of the page takes what is left, minus the caption and the note below.
-            (ui.available_height() - 64.0).max(200.0),
+            // The last block of the page takes what is left, minus the caption and the note right below it.
+            (ui.available_height() - 52.0).max(200.0),
         ),
         egui::Sense::click(),
     );
-    let radius = rect.width().min(rect.height()) * 0.46;
+    let radius = rect.width().min(rect.height()) * 0.48;
     let whole = node.path == root.path;
     let opts = Opts::for_radius(
         radius,

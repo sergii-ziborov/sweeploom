@@ -99,20 +99,56 @@ fn report_root(app: &SweepLoomApp) -> String {
     )
 }
 
-/// Folders the walk could not list: the recorded ones, or the error count of an older scan.
-fn unread_count(report: &sweeploom_storage::InventoryReport) -> u64 {
-    (report.unread.len() as u64).max(report.errors)
+/// What the quiet unread line says, from a scan's unread folders and error count.
+///
+/// A folder the walk could not list is in `unread` (the outermost 200 are kept). `errors` also
+/// counts files and entries that failed, so only what it has beyond the list is "other".
+/// Returns the folder count, whether the list was cut off at its cap, and the other errors.
+pub(super) fn unread_counts(unread: usize, errors: u64) -> (u64, bool, u64) {
+    let capped = unread >= sweeploom_storage::MAX_UNREAD_LISTED;
+    (unread as u64, capped, errors.saturating_sub(unread as u64))
 }
+
+/// The line itself: `142 folders could not be read`, or `200+ ... ` and `· 40 other items`.
+pub(super) fn unread_text(unread: usize, errors: u64) -> Option<String> {
+    let (folders, capped, other) = unread_counts(unread, errors);
+    let mut parts = Vec::new();
+    if folders > 0 {
+        let noun = if folders == 1 { "folder" } else { "folders" };
+        let plus = if capped { "+" } else { "" };
+        parts.push(format!(
+            "{}{plus} {noun} could not be read",
+            thousands(folders)
+        ));
+    }
+    if other > 0 {
+        let noun = if other == 1 { "item" } else { "items" };
+        parts.push(if folders > 0 {
+            format!("{} other {noun} failed", thousands(other))
+        } else {
+            // A scan saved before folders were listed knows only a count.
+            format!("{} {noun} could not be read", thousands(other))
+        });
+    }
+    (!parts.is_empty()).then(|| {
+        format!(
+            "{} \u{b7} sizes above them are lower bounds",
+            parts.join(" \u{b7} ")
+        )
+    })
+}
+
+/// The tallest the opened list of unread folders gets before it scrolls.
+const LIST_HEIGHT: f32 = 160.0;
 
 /// `\u{25b8} 142 folders could not be read`, opening to the list.
 pub(super) fn unread(app: &SweepLoomApp, ui: &mut egui::Ui) {
     let Some(report) = &app.inventory else {
         return;
     };
-    let count = unread_count(report);
-    if count == 0 {
+    let Some(line) = unread_text(report.unread.len(), report.errors) else {
         return;
-    }
+    };
     let id = egui::Id::new("explorer-unread-open");
     let listed = !report.unread.is_empty();
     let mut open = listed && ui.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
@@ -121,15 +157,7 @@ pub(super) fn unread(app: &SweepLoomApp, ui: &mut egui::Ui) {
         if listed && widgets::disclose(ui, open, muted) {
             open = !open;
         }
-        let noun = if count == 1 { "folder" } else { "folders" };
-        ui.label(
-            RichText::new(format!(
-                "{} {noun} could not be read \u{b7} sizes above them are lower bounds",
-                thousands(count)
-            ))
-            .size(12.5)
-            .color(muted),
-        );
+        ui.label(RichText::new(line).size(12.5).color(muted));
     });
     ui.data_mut(|data| data.insert_temp(id, open));
     if open {
@@ -141,11 +169,25 @@ pub(super) fn unread(app: &SweepLoomApp, ui: &mut egui::Ui) {
         egui::Frame::new()
             .inner_margin(egui::Margin::symmetric(20, 2))
             .show(ui, |ui| {
-                for path in &text {
-                    ui.label(RichText::new(path).size(12.0).color(muted));
-                }
+                egui::ScrollArea::vertical()
+                    .id_salt("explorer-unread-list")
+                    .max_height(LIST_HEIGHT)
+                    .show(ui, |ui| {
+                        for path in &text {
+                            ui.label(RichText::new(path).size(12.0).color(muted));
+                        }
+                    });
                 if widgets::button(ui, "Copy list", true).clicked() {
                     ui.ctx().copy_text(text.join("\n"));
+                }
+                if text.len() >= sweeploom_storage::MAX_UNREAD_LISTED {
+                    widgets::caption(
+                        ui,
+                        format!(
+                            "Only the first {} folders are listed.",
+                            sweeploom_storage::MAX_UNREAD_LISTED
+                        ),
+                    );
                 }
                 widgets::caption(
                     ui,
@@ -226,3 +268,7 @@ pub(super) fn no_matches(app: &SweepLoomApp, ui: &mut egui::Ui, filter: Filter) 
         ui.label(RichText::new(text).color(theme::muted(ui)));
     });
 }
+
+#[cfg(test)]
+#[path = "explorer_summary_tests.rs"]
+mod tests;

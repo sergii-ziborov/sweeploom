@@ -100,6 +100,11 @@ pub(crate) use {
     settings_tabs::{pick_tab as settings_pick_tab, top_tabs as settings_top_tabs},
     vault_work::{LockReason, UnreadableKind, VaultFake, VaultStatus},
 };
+#[cfg(test)]
+pub(crate) use {
+    explorer_actions::outermost as explorer_actions_outermost,
+    explorer_cols::any_checked as explorer_any_checked,
+};
 
 #[cfg(test)]
 mod history_board_tests;

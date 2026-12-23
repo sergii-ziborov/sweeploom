@@ -198,6 +198,6 @@ fn too_deep(scan_root: &Path, path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn sum_allocated(left: Option<u64>, right: Option<u64>) -> Option<u64> {
+pub(super) fn sum_allocated(left: Option<u64>, right: Option<u64>) -> Option<u64> {
     Some(left?.saturating_add(right?))
 }

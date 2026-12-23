@@ -17,7 +17,7 @@ use sweeploom_core::{Candidate, ExecutionContext, ProcessSnapshot, Receipt};
 use sweeploom_dev::ReviewRow;
 use sweeploom_exec::{apply_plan_with, build_plan_with};
 use sweeploom_platform::UserLocations;
-use sweeploom_storage::{InventoryLimits, InventoryReport, ScanTick, scan_inventory_cancellable};
+use sweeploom_storage::{InventoryLimits, InventoryReport, ScanTick, scan_inventory_counting};
 
 use crate::review_extra;
 
@@ -61,9 +61,8 @@ pub fn spawn(root: PathBuf, stop: Arc<AtomicBool>) -> Receiver<ScanMsg> {
         let tick_tx = tx.clone();
         let outcome = catch_unwind(AssertUnwindSafe(|| {
             let mut report =
-                scan_inventory_cancellable(&root, InventoryLimits::gui(), &stop, |mut tick| {
-                    // Drop the preview tree on this thread. The UI only needs counters.
-                    tick.root = None;
+                // The window only shows counters while a walk runs, so no preview tree is built.
+                scan_inventory_counting(&root, InventoryLimits::gui(), &stop, |tick| {
                     let _ = tick_tx.send(ScanMsg::Progress(tick));
                 })
                 .map_err(|error| error.to_string())?;
