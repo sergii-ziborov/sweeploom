@@ -10,6 +10,40 @@ fn pkg(ecosystem: &str, version: &str) -> Package {
 }
 
 #[test]
+fn descriptions_and_safe_references_are_bounded() {
+    let long = "x".repeat(20_100);
+    let text = format!(
+        r#"{{"id":"GHSA-1","details":"First line\nSecond line",
+        "references":[{{"url":"https://example.com/advisory"}},
+        {{"url":"http://example.com/source"}},{{"url":"file:///etc/passwd"}},
+        {{"url":"javascript:alert(1)"}},{{"url":"https://bad.example/a b"}}],
+        "summary":"{long}"}}"#
+    );
+    let detail = parse(&text).expect("advisory");
+    assert_eq!(detail.description, "First line\nSecond line");
+    assert_eq!(
+        detail.references,
+        ["https://example.com/advisory", "http://example.com/source"]
+    );
+    let long = parse(&format!(r#"{{"details":"{long}"}}"#)).unwrap();
+    assert_eq!(long.description.chars().count(), 20_000);
+}
+
+#[test]
+fn descriptions_and_references_survive_the_cache_round_trip() {
+    let detail = parse(
+        r#"{"id":"GHSA-1","details":"Long description",
+        "references":[{"url":"https://example.com/advisory"}]}"#,
+    )
+    .unwrap();
+    let text = serde_json::to_string(&detail).unwrap();
+    let back: Advisory = serde_json::from_str(&text).unwrap();
+    assert_eq!(back.description, "Long description");
+    assert_eq!(back.references, ["https://example.com/advisory"]);
+    assert_eq!(back, detail);
+}
+
+#[test]
 fn summary_is_kept_and_a_cvss_vector_is_not_a_severity_word() {
     let detail =
         parse(r#"{"summary":"Example advisory","database_specific":{"severity":"CVSS:3.1/AV:N"}}"#)

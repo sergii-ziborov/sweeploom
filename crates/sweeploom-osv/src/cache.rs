@@ -22,7 +22,7 @@ pub const ADVISORY_TTL: u64 = 7 * 24 * 3600;
 pub const MAX_KEYS: usize = 200_000;
 /// The most advisory bodies the file keeps. The oldest fetches go first.
 pub const MAX_ADVISORIES: usize = 50_000;
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 /// Seconds since the Unix epoch.
 #[must_use]

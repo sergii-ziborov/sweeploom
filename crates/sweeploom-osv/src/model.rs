@@ -34,6 +34,10 @@ pub struct Hit {
     pub id: String,
     /// Short summary. Empty when the advisory body was not fetched.
     pub summary: String,
+    /// Full bounded plain-text description. Empty when unavailable.
+    pub description: String,
+    /// Validated HTTP(S) references from OSV.
+    pub references: Vec<String>,
     /// `LOW`, `MEDIUM`, `HIGH` or `CRITICAL`, from the database or the CVSS
     /// vector. Empty when OSV gives neither.
     pub severity: String,

@@ -84,6 +84,36 @@ fn a_missing_corrupt_or_foreign_file_is_an_empty_cache() {
 }
 
 #[test]
+fn version_one_records_are_incomplete_and_start_empty() {
+    let scratch = Scratch::new("cache-v1");
+    let path = scratch.path().join("osv-cache.json");
+    std::fs::write(
+        &path,
+        r#"{"version":1,"keys":[{"key":{"ecosystem":"npm","name":"a","version":"1.0.0"},"ids":["GHSA-1"],"at":42}],"advisories":[]}"#,
+    )
+    .unwrap();
+    assert_eq!(OsvCache::load(&path).key_count(), 0);
+}
+
+#[test]
+fn detailed_advisories_survive_the_file_round_trip() {
+    let scratch = Scratch::new("cache-details");
+    let path = scratch.path().join("osv-cache.json");
+    let mut cache = OsvCache::new();
+    let detail = crate::advisory::parse(
+        r#"{"id":"GHSA-1","details":"Long description",
+        "references":[{"url":"https://example.com/advisory"}]}"#,
+    )
+    .unwrap();
+    cache.put_advisory(detail, 44);
+    cache.save(&path).unwrap();
+    let loaded = OsvCache::load(&path);
+    let detail = loaded.any_advisory("GHSA-1").unwrap();
+    assert_eq!(detail.description, "Long description");
+    assert_eq!(detail.references, ["https://example.com/advisory"]);
+}
+
+#[test]
 fn the_file_holds_no_path() {
     let scratch = Scratch::new("cache-clean");
     let path = scratch.path().join("osv-cache.json");

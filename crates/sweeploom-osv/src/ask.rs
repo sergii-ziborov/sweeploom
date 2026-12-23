@@ -214,6 +214,12 @@ fn hits(
                 source: pkg.source.clone(),
                 id: id.clone(),
                 summary: detail.map(|data| data.summary.clone()).unwrap_or_default(),
+                description: detail
+                    .map(|data| data.description.clone())
+                    .unwrap_or_default(),
+                references: detail
+                    .map(|data| data.references.clone())
+                    .unwrap_or_default(),
                 severity: detail.map(|data| data.severity.clone()).unwrap_or_default(),
                 cvss: detail.and_then(|data| data.cvss.clone()),
                 aliases: detail.map(|data| data.aliases.clone()).unwrap_or_default(),

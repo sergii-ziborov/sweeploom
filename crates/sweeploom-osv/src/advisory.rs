@@ -11,6 +11,9 @@ use crate::model::{Package, id_ok, version_ok};
 /// can name hundreds of packages; the project ecosystems need only a few.
 const MAX_RANGES: usize = 256;
 const MAX_ALIASES: usize = 16;
+const MAX_DESCRIPTION: usize = 20_000;
+const MAX_REFERENCES: usize = 32;
+const MAX_REFERENCE: usize = 2_048;
 
 /// What kind of finding an advisory is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +36,12 @@ pub struct Advisory {
     /// Short summary.
     #[serde(default)]
     pub summary: String,
+    /// Bounded plain-text explanation from OSV's `details` field.
+    #[serde(default)]
+    pub description: String,
+    /// Validated HTTP(S) source references.
+    #[serde(default)]
+    pub references: Vec<String>,
     /// `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`, or empty when unknown. From the
     /// database word, else the CVSS band.
     #[serde(default)]
@@ -87,6 +96,8 @@ pub(crate) fn parse(text: &str) -> Option<Advisory> {
     Some(Advisory {
         id: text_of(&value, "id", 80),
         summary: text_of(&value, "summary", 400),
+        description: description_of(&value),
+        references: references(&value),
         severity,
         cvss,
         aliases: aliases(&value),
@@ -148,6 +159,37 @@ impl Advisory {
 fn text_of(value: &Value, key: &str, max: usize) -> String {
     let text = value.get(key).and_then(Value::as_str).unwrap_or("").trim();
     text.chars().filter(|c| !c.is_control()).take(max).collect()
+}
+
+fn description_of(value: &Value) -> String {
+    value
+        .get("details")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .take(MAX_DESCRIPTION)
+        .collect()
+}
+
+fn references(value: &Value) -> Vec<String> {
+    array(value, "references")
+        .iter()
+        .filter_map(reference)
+        .take(MAX_REFERENCES)
+        .collect()
+}
+
+fn reference(value: &Value) -> Option<String> {
+    let url = value.get("url")?.as_str()?.trim();
+    let (scheme, rest) = url.split_once("://")?;
+    let valid = matches!(scheme, "http" | "https")
+        && !rest.is_empty()
+        && !rest.starts_with(['/', '?', '#'])
+        && url.len() <= MAX_REFERENCE
+        && !url.chars().any(|c| c.is_control() || c.is_whitespace());
+    valid.then(|| url.to_owned())
 }
 
 fn word_severity(value: &Value) -> Option<String> {
