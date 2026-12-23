@@ -153,9 +153,11 @@ fn summary_line(
             bytes += size;
         }
     }
-    let detail = (bytes > 0)
-        .then(|| format!(", {}", format_bytes(bytes)))
-        .unwrap_or_default();
+    let detail = if bytes > 0 {
+        format!(", {}", format_bytes(bytes))
+    } else {
+        String::new()
+    };
     widgets::caption(ui, format!("{label}: {count} item(s){detail}"));
 }
 

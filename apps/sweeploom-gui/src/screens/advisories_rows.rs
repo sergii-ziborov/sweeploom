@@ -67,10 +67,10 @@ pub(super) fn show(
             }
         });
     });
-    if let Some(key) = toggle {
-        if !state.collapsed.remove(&key) {
-            state.collapsed.insert(key);
-        }
+    if let Some(key) = toggle
+        && !state.collapsed.remove(&key)
+    {
+        state.collapsed.insert(key);
     }
     if let Some(hit) = select {
         state.selected = Some(hit);

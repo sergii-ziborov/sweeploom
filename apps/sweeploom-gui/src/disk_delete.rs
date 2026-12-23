@@ -180,7 +180,6 @@ impl SweepLoomApp {
         }
         self.disks.ui.after_delete(removed);
         self.inventory_at = Some(crate::scan_history::now_ms());
-        self.run_ai_listing();
     }
 }
 

@@ -18,11 +18,12 @@ pub(super) fn fix_label(hit: &Hit) -> String {
 pub(super) fn detail_size(window: Vec2) -> Vec2 {
     let available = window - egui::vec2(16.0, 16.0);
     egui::vec2(
-        available.x.max(32.0).min(760.0),
-        available.y.max(32.0).min(620.0),
+        available.x.clamp(32.0, 760.0),
+        available.y.clamp(32.0, 620.0),
     )
 }
 
+#[cfg(test)]
 pub(super) fn detail_text(hit: &Hit) -> String {
     let kind = match hit.kind {
         Kind::Vulnerability => "Vulnerability",

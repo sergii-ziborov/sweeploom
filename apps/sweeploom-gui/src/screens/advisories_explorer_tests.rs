@@ -19,7 +19,7 @@ fn hit(id: &str, package: &str, severity: &str, folders: &[&str]) -> Hit {
         aliases: vec!["CVE-2026-0001".to_owned()],
         fixed: vec!["1.0.1".to_owned()],
         detailed: true,
-        used_in: folders.iter().map(|path| PathBuf::from(path)).collect(),
+        used_in: folders.iter().map(PathBuf::from).collect(),
         ..Hit::default()
     }
 }

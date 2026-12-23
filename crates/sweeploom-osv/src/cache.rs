@@ -124,7 +124,7 @@ impl OsvCache {
     }
 
     /// Write the cache atomically: a temporary file, then a rename. Keeps the
-    /// newest [`MAX_KEYS`] package versions and [`MAX_ADVISORIES`] advisories.
+    /// newest `MAX_KEYS` package versions and `MAX_ADVISORIES` advisories.
     ///
     /// # Errors
     /// The folder or file cannot be written.
