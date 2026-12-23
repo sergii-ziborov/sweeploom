@@ -25,7 +25,11 @@ fn tone_of(issue: GpuIssue) -> Tone {
 
 #[test]
 fn an_old_reset_is_a_note_and_leaves_the_tile_plain() {
-    let now = u64::from(kit::now_s());
+    let app = for_tests();
+    let now = app
+        .vitals
+        .latest()
+        .map_or_else(|| u64::from(kit::now_s()), |n| n.reading.at_ms / 1000);
     let reset = |ago: u64| GpuIssue::Resets {
         count: 1,
         last_unix: now - ago,

@@ -162,9 +162,12 @@ pub const TABLE: [(Row, [Cell; 10]); 21] = [
 #[must_use]
 pub fn cell(row: Row, op: OpClass) -> Cell {
     let Some(column) = COLUMNS.iter().position(|c| *c == op) else {
-        return match row {
-            Row::Store => Cell::No(Rule::Store),
-            Row::NotWindows => Cell::No(Rule::NotWindows),
+        return match (row, op) {
+            (Row::Store, _) => Cell::No(Rule::Store),
+            (Row::NotWindows, _) => Cell::No(Rule::NotWindows),
+            (Row::Managed, OpClass::Clone) => Cell::No(Rule::Managed),
+            (Row::Offline, OpClass::Clone) => Cell::No(Rule::Offline),
+            (Row::ReadOnly, OpClass::Clone) => Cell::No(Rule::ReadOnly),
             _ => Cell::Yes,
         };
     };

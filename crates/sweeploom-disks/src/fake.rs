@@ -179,6 +179,7 @@ fn describe(op: &OpKind) -> &'static str {
         OpKind::SetLetter { .. } => "Changing the drive letter",
         OpKind::SetLabel { .. } => "Changing the label",
         OpKind::Analyze => "Reading disk details",
+        OpKind::Clone { .. } => "Cloning the disk",
     }
 }
 

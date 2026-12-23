@@ -1,6 +1,9 @@
 //! The helper's own decision, its environment, expected effects and texts.
 
-use super::execute::{done_text, env_for, expected, failure_text, timeout_for};
+use super::execute::{
+    clone_progress, done_text, env_for, expected, failure_text, failure_text_for, run_line,
+    timeout_for,
+};
 use super::*;
 use crate::fake::FakeBackend;
 use crate::fake_data::{GIB, NOW_MS, c_id, d_id, e_id};
@@ -187,6 +190,54 @@ fn the_environment_holds_only_validated_sl_values() {
         Some(request.target.extent.offset.to_string().as_str())
     );
     assert_eq!(timeout_for(&prepared.request.op).as_secs(), 600);
+}
+
+#[test]
+fn clone_is_prepared_without_a_partition_and_reports_real_bytes() {
+    let snap = snap();
+    let op = OpKind::Clone {
+        destination: Some(snap.disks[1].id.clone()),
+    };
+    let mut request = request_on(&snap, &c_id(), op, "DISK 1");
+    request.target.extent = Extent::new(0, 0);
+    request.target.volume = None;
+    let prepared = decide(&request, &snap, NOW_MS, None).unwrap();
+    assert!(prepared.part.is_none());
+    assert!(crate::plan::cancellable(&prepared.request.op));
+    assert_eq!(timeout_for(&prepared.request.op).as_secs(), 24 * 60 * 60);
+
+    let env = env_for(&prepared);
+    let get = |key: &str| env.iter().find(|(k, _)| *k == key).map(|(_, v)| v.as_str());
+    assert_eq!(get("SL_DISK"), Some("0"));
+    assert_eq!(get("SL_DEST"), Some("1"));
+    assert_eq!(get("SL_DEST_ID"), Some(snap.disks[1].id.unique.as_str()));
+    assert_eq!(
+        get("SL_DEST_SIZE"),
+        Some(snap.disks[1].size.to_string().as_str())
+    );
+    assert_eq!(get("SL_DEST_STYLE"), Some("gpt"));
+    assert_eq!(get("SL_OFFSET"), None);
+    assert!(run_line(&prepared).contains("Disk 0"));
+    assert!(run_line(&prepared).contains("Disk 1"));
+    assert!(expected(&prepared, Some(&snap.disks[1])).is_ok());
+    assert!(done_text(&prepared, Some(&snap.disks[1])).contains("Disk 1"));
+
+    let event = clone_progress(&serde_json::json!({
+        "kind": "clone_progress",
+        "done": 64 * 1024 * 1024_u64,
+        "total": 128 * 1024 * 1024_u64
+    }))
+    .unwrap();
+    assert_eq!(
+        event,
+        crate::OpEvent::Progress {
+            pct: Some(50.0),
+            text: "Copied 64 MB of 128 MB".into(),
+        }
+    );
+    assert!(
+        failure_text_for(&prepared.request.op, &DiskError::Cancelled).contains("partial clone")
+    );
 }
 
 #[test]

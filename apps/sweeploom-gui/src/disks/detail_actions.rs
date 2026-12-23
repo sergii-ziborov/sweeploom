@@ -39,6 +39,7 @@ const LETTER: Action = action(
 const FORMAT: Action = action("Format\u{2026}", &[OpClass::Format], true);
 const DELETE: Action = action("Delete\u{2026}", &[OpClass::Delete], true);
 const NEW_VOLUME: Action = action("New volume\u{2026}", &[OpClass::NewVolume], false);
+const CLONE: Action = action("Clone disk\u{2026}", &[OpClass::Clone], true);
 
 /// The place a selection points at, looked up in `snapshot`.
 pub(super) fn resolve<'a>(snapshot: &'a DiskSnapshot, selection: &Selection) -> Option<Spot<'a>> {
@@ -101,7 +102,7 @@ pub(in crate::disks) fn actions_for(spot: &Spot<'_>) -> &'static [Action] {
     match spot {
         Spot::Partition(..) => &[CHECK, OPTIMIZE, RESIZE, LETTER, FORMAT, DELETE],
         Spot::Free(..) => &[NEW_VOLUME],
-        Spot::Disk(_) => &[],
+        Spot::Disk(_) => &[CLONE],
     }
 }
 

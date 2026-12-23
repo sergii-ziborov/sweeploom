@@ -82,6 +82,10 @@ fn op_ok(op: &OpKind) -> Result<(), DiskError> {
         OpKind::SetLetter { letter } => letter_ok(*letter)
             .then_some(())
             .ok_or_else(|| refuse("letters are A to Z")),
+        OpKind::Clone { destination } => destination
+            .is_some()
+            .then_some(())
+            .ok_or_else(|| refuse("a clone destination is required")),
         _ => Ok(()),
     }
 }

@@ -31,6 +31,8 @@ pub enum OpClass {
     Label,
     /// Read admin-only facts once.
     Analyze,
+    /// Copy every byte to another physical disk.
+    Clone,
 }
 
 /// How a repair runs.
@@ -122,6 +124,11 @@ pub enum OpKind {
     },
     /// Read admin-only facts.
     Analyze,
+    /// Copy the whole disk to another disk. `None` is only valid while editing the form.
+    Clone {
+        /// Disk that will be completely overwritten.
+        destination: Option<DiskId>,
+    },
 }
 
 /// What an op acts on. Resolved again by `(disk.unique, extent)` in the helper, never by number alone.

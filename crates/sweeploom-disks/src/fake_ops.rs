@@ -60,6 +60,26 @@ fn fresh_volume(number: u32, size: u64, fs: FsChoice, label: &str, letter: Optio
 
 /// Apply `op` to the disk `target` names.
 pub(crate) fn apply(disks: &mut [Disk], target: &Target, op: &OpKind) -> Result<(), String> {
+    if let OpKind::Clone { destination } = op {
+        let destination = destination.as_ref().ok_or("choose a destination")?;
+        let source_index = disks
+            .iter()
+            .position(|disk| disk.id == target.disk)
+            .ok_or("the source disk is gone")?;
+        let destination_index = disks
+            .iter()
+            .position(|disk| &disk.id == destination)
+            .ok_or("the destination disk is gone")?;
+        if source_index == destination_index {
+            return Err("choose a different destination".to_owned());
+        }
+        let source = disks[source_index].clone();
+        let destination = &mut disks[destination_index];
+        destination.style = source.style;
+        destination.partitions = source.partitions;
+        destination.free = gaps(destination);
+        return Ok(());
+    }
     let disk = disks
         .iter_mut()
         .find(|disk| disk.id.unique == target.disk.unique)

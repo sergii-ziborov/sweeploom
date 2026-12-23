@@ -285,6 +285,8 @@ fn every_action_is_listed_and_blocked_exactly_when_the_safety_table_says_no() {
     }
     let free = Spot::Free(&snapshot.disks[1], snapshot.disks[1].free[0]);
     assert_eq!(crate::disks::drives::actions_for(&free).len(), 1);
-    assert!(crate::disks::drives::actions_for(&Spot::Disk(disk)).is_empty());
+    let whole = crate::disks::drives::actions_for(&Spot::Disk(disk));
+    assert_eq!(whole.len(), 1);
+    assert_eq!(whole[0].label, "Clone disk…");
     let _ = OpClass::Delete;
 }

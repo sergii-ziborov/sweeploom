@@ -63,11 +63,20 @@ pub(crate) fn confirm_text(form: &Form) -> &'static str {
         OpKind::SetLetter { .. } => "Change letter",
         OpKind::SetLabel { .. } => "Rename",
         OpKind::Analyze => "Analyze",
+        OpKind::Clone { .. } => "Clone",
     }
 }
 
 /// The partition the dialog acts on, named for the warn box: "E: (Old backup)".
 pub(crate) fn target_name(snap: Option<&DiskSnapshot>, dialog: &Dialog) -> String {
+    if let OpKind::Clone {
+        destination: Some(destination),
+    } = dialog.form.op()
+        && let Some(disk) =
+            snap.and_then(|snap| sweeploom_disks::plan::find_disk(&snap.disks, &destination))
+    {
+        return format!("Disk {} · {}", disk.id.number, disk.model);
+    }
     match snap.and_then(|s| forms::spot(s, &dialog.selection)) {
         Some(Spot::Partition(_, part)) => {
             let name = sweeploom_disks::safety::name_of(part);

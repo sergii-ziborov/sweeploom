@@ -10,7 +10,9 @@ use windows_sys::Win32::System::Threading::CreateMutexW;
 
 use super::analyze;
 use super::decide::{Prepared, decide, exit_for};
-use super::execute::{base_env, done_text, env_for, expected, failure_text, run_line, timeout_for};
+use super::execute::{
+    base_env, clone_progress, done_text, env_for, expected, failure_text_for, run_line, timeout_for,
+};
 use crate::model_ops::{Block, OpKind, RepairMode, Rule};
 use crate::model_plan::{OpEvent, OpRequest, Phase};
 use crate::protocol::{self, Control, exit};
@@ -224,6 +226,13 @@ pub(super) fn execute(
         timeout_for(op),
         cancel,
         &mut |line| match line {
+            PsLine::Event(value)
+                if value.get("kind").and_then(|k| k.as_str()) == Some("clone_progress") =>
+            {
+                if let Some(event) = clone_progress(&value) {
+                    emit(event);
+                }
+            }
             PsLine::Event(value) => match analysis.as_mut() {
                 Some(analysis) => analyze::apply(&value, disk, analysis),
                 None => emit(OpEvent::Log(value.get("text").map_or_else(
@@ -248,14 +257,20 @@ pub(super) fn execute(
     }
     emit(OpEvent::Phase(Phase::Verify));
     let after = read::snapshot().ok();
+    let verify_id = match op {
+        OpKind::Clone {
+            destination: Some(destination),
+        } => destination,
+        _ => &disk.id,
+    };
     let after_disk = after
         .as_ref()
-        .and_then(|s| crate::plan::find_disk(&s.disks, &disk.id));
+        .and_then(|s| crate::plan::find_disk(&s.disks, verify_id));
     let fingerprint_after = after_disk.map(fingerprint::of_disk);
     let (ok, text) = match ran.map(|()| expected(prepared, after_disk)) {
         Ok(Ok(())) => (true, done_text(prepared, after_disk)),
         Ok(Err(text)) => (false, text),
-        Err(error) => (false, failure_text(&error)),
+        Err(error) => (false, failure_text_for(op, &error)),
     };
     OpEvent::Done {
         ok,
@@ -265,7 +280,6 @@ pub(super) fn execute(
     }
 }
 
-
 #[cfg(test)]
 mod disconnect_tests {
     use super::*;
@@ -273,12 +287,7 @@ mod disconnect_tests {
     fn eof(cancel_on_eof: bool) -> bool {
         let cancel = AtomicBool::new(false);
         let mut read = |_buffer: &mut [u8]| Ok(0);
-        read_controls(
-            &mut read,
-            &cancel,
-            cancel_on_eof,
-            &mut |_control| {},
-        );
+        read_controls(&mut read, &cancel, cancel_on_eof, &mut |_control| {});
         cancel.load(Ordering::Relaxed)
     }
 

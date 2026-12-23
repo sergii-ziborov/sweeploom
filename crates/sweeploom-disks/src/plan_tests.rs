@@ -275,3 +275,140 @@ fn modes_letters_and_moved_targets() {
     assert!(analyze.token.is_none() && analyze.cancellable);
     assert_eq!(free_letters(&snap)[0], 'F');
 }
+
+fn disk_target(snap: &DiskSnapshot, disk: usize) -> Target {
+    Target {
+        disk: snap.disks[disk].id.clone(),
+        extent: Extent::new(0, 0),
+        volume: None,
+    }
+}
+
+#[test]
+fn clone_offers_only_eligible_destination_disks() {
+    let snap = snap();
+    let source = &snap.disks[0];
+    let offered = crate::clone::destinations(&snap, source);
+    assert_eq!(offered, vec![snap.disks[1].clone()]);
+    assert!(crate::clone::destination_block(source, source).is_some());
+
+    let mut smaller = snap.disks[1].clone();
+    smaller.size = source.size - 1;
+    assert_eq!(
+        crate::clone::destination_block(source, &smaller)
+            .unwrap()
+            .rule,
+        Rule::OutOfBounds
+    );
+
+    let mut system = snap.disks[1].clone();
+    system.system_disk = true;
+    assert_eq!(
+        crate::clone::destination_block(source, &system)
+            .unwrap()
+            .rule,
+        Rule::Boot
+    );
+
+    for (edit, rule) in [
+        (
+            (|disk: &mut crate::Disk| disk.offline = true) as fn(&mut crate::Disk),
+            Rule::Offline,
+        ),
+        (|disk| disk.read_only = true, Rule::ReadOnly),
+        (
+            |disk| disk.managed = Some(crate::Managed::Dynamic),
+            Rule::Managed,
+        ),
+        (|disk| disk.bus = crate::Bus::Virtual, Rule::Unsupported),
+    ] {
+        let mut destination = snap.disks[1].clone();
+        edit(&mut destination);
+        assert_eq!(
+            crate::clone::destination_block(source, &destination)
+                .unwrap()
+                .rule,
+            rule
+        );
+    }
+}
+
+#[test]
+fn clone_plan_erases_and_previews_the_destination() {
+    let snap = snap();
+    let source = &snap.disks[0];
+    let destination = &snap.disks[1];
+    let op = OpKind::Clone {
+        destination: Some(destination.id.clone()),
+    };
+    let clone_plan = plan(&snap, &op, &disk_target(&snap, 0), None).unwrap();
+    assert_eq!(clone_plan.token.as_deref(), Some("DISK 1"));
+    assert_eq!(clone_plan.erases, Some(destination.size));
+    assert!(clone_plan.cancellable);
+    assert!(failing(&clone_plan).is_empty(), "{:?}", clone_plan.checks);
+    assert_eq!(clone_plan.fingerprint, crate::fingerprint::of_disk(source));
+    assert!(
+        clone_plan
+            .before
+            .iter()
+            .any(|part| part.title.contains("D:"))
+    );
+    assert!(
+        clone_plan
+            .after
+            .iter()
+            .any(|part| part.title.contains("C:"))
+    );
+    assert!(clone_plan.after.iter().all(|part| part.changed));
+    assert!(
+        clone_plan
+            .checks
+            .iter()
+            .any(|check| { check.text.contains("Disk 1") && check.text.contains("overwritten") })
+    );
+    assert_eq!(
+        plan(
+            &snap,
+            &OpKind::Clone { destination: None },
+            &disk_target(&snap, 0),
+            None
+        )
+        .unwrap_err()
+        .rule,
+        Rule::LayoutChanged
+    );
+}
+
+#[test]
+fn clone_plan_rejects_an_ineligible_destination() {
+    let mut snap = snap();
+    snap.disks[1].read_only = true;
+    let op = OpKind::Clone {
+        destination: Some(snap.disks[1].id.clone()),
+    };
+    assert_eq!(
+        plan(&snap, &op, &disk_target(&snap, 0), None)
+            .unwrap_err()
+            .rule,
+        Rule::ReadOnly
+    );
+}
+
+#[test]
+fn fake_clone_copies_layout_but_keeps_destination_identity() {
+    let mut snap = snap();
+    let source = snap.disks[0].clone();
+    let destination_id = snap.disks[1].id.clone();
+    let destination_size = snap.disks[1].size;
+    let op = OpKind::Clone {
+        destination: Some(destination_id.clone()),
+    };
+    let source_target = disk_target(&snap, 0);
+    crate::fake_ops::apply(&mut snap.disks, &source_target, &op).unwrap();
+    let destination = &snap.disks[1];
+    assert_eq!(destination.id, destination_id);
+    assert_eq!(destination.size, destination_size);
+    assert!(!destination.system_disk);
+    assert_eq!(destination.partitions, source.partitions);
+    assert_eq!(destination.free, crate::fake_ops::gaps(destination));
+}

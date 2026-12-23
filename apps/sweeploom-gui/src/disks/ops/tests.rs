@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use sweeploom_disks::{Block, OpClass, OpEvent, Phase, Rule};
 
+use super::forms::Form;
 use super::state::{Run, Stage};
 use super::*;
 use crate::app::{SweepLoomApp, for_tests};
@@ -252,6 +253,62 @@ fn the_log_rotates_at_one_mib() {
     assert!(dir.join(log::ROTATED).exists());
     let text = std::fs::read_to_string(log::path(dir)).unwrap();
     assert_eq!(text.lines().count(), 1);
+}
+
+#[test]
+fn whole_disk_clone_offers_a_destination_and_finishes_a_fake_run() {
+    let mut app = app("clone");
+    let ctx = egui::Context::default();
+    let snapshot = app.disks.data.snapshot().unwrap();
+    let source = snapshot.disks[0].clone();
+    let destination = snapshot.disks[1].clone();
+    let actions = crate::disks::drives::actions_for(&sweeploom_disks::Spot::Disk(&source));
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0].label, "Clone disk…");
+    assert_eq!(actions[0].classes, &[OpClass::Clone]);
+    assert!(actions[0].danger);
+
+    let selection = Selection::Disk(source.id.clone());
+    request(&mut app, OpClass::Clone, &selection);
+    let dialog = app.disks.ops.dialog.as_mut().unwrap();
+    let Form::Clone {
+        destination: selected,
+        destinations,
+    } = &dialog.form
+    else {
+        panic!("expected the clone form");
+    };
+    assert_eq!(selected, &Some(destination.id.clone()));
+    assert_eq!(destinations, &vec![destination.clone()]);
+    assert_eq!(dialog::confirm_text(&dialog.form), "Clone");
+    let plan = dialog.plan.as_ref().unwrap();
+    assert_eq!(plan.token.as_deref(), Some("DISK 1"));
+    let warning_name = dialog::target_name(app.disks.data.snapshot(), dialog);
+    assert!(warning_name.contains("Disk 1"));
+    assert!(warning_name.contains(&destination.model));
+    dialog.token = "DISK 1".into();
+    assert!(dialog.confirmable());
+
+    frame(
+        &mut app,
+        &ctx,
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(480.0, 640.0),
+            )),
+            ..Default::default()
+        },
+    );
+    confirm::confirm(&mut app);
+    wait_done(&mut app, &ctx);
+    assert!(matches!(stage(&app), Stage::Done(_)), "{:?}", stage(&app));
+    let after = app.disks.data.snapshot().unwrap();
+    assert_eq!(after.disks[1].id, destination.id);
+    assert_eq!(after.disks[1].size, destination.size);
+    assert_eq!(after.disks[1].partitions, source.partitions);
+    let text = std::fs::read_to_string(log::path(&app.locations.app_data)).unwrap();
+    assert!(text.contains("\"op\":\"clone\""));
 }
 
 #[test]

@@ -280,6 +280,7 @@ pub fn op_name(op: &OpKind) -> &'static str {
         OpKind::SetLetter { .. } => "Letter",
         OpKind::SetLabel { .. } => "Label",
         OpKind::Analyze => "Analyze",
+        OpKind::Clone { .. } => "Clone",
     }
 }
 

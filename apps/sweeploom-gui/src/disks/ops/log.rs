@@ -90,6 +90,7 @@ fn op_word(op: &OpKind) -> &'static str {
         OpKind::SetLetter { .. } => "letter",
         OpKind::SetLabel { .. } => "label",
         OpKind::Analyze => "analyze",
+        OpKind::Clone { .. } => "clone",
     }
 }
 

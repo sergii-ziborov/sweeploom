@@ -50,6 +50,7 @@ pub fn class_of(op: &OpKind, part: Option<&Partition>) -> OpClass {
         OpKind::SetLetter { .. } => OpClass::Letter,
         OpKind::SetLabel { .. } => OpClass::Label,
         OpKind::Analyze => OpClass::Analyze,
+        OpKind::Clone { .. } => OpClass::Clone,
     }
 }
 
@@ -112,7 +113,7 @@ pub fn resolve<'a>(
     let disk = find_disk(&snap.disks, &target.disk)
         .ok_or_else(|| changed("The disk is gone or changed; it was read again."))?;
     match op {
-        OpKind::Analyze => Ok((disk, None, None)),
+        OpKind::Analyze | OpKind::Clone { .. } => Ok((disk, None, None)),
         OpKind::NewVolume { .. } => disk
             .free
             .iter()
@@ -161,21 +162,43 @@ pub fn plan(
     }
     // Analyze reads the whole disk, so a disk row (managed, offline) does not refuse it.
     let allow = safety::allowed(class, &spot, host, analysis);
-    let token = match &allow {
+    let mut token = match &allow {
         Allow::No(refusal) => return Err(refusal.clone()),
         Allow::Typed(token) => Some(token.clone()),
         Allow::Yes | Allow::Bounded { .. } => None,
     };
     let mut checks = safety::checks(class, &spot, host);
     let op = param_checks::validate(op, snap, &spot, &allow, &mut checks);
-    let erases = match (&op, part) {
+    let mut erases = match (&op, part) {
         (OpKind::Format { .. } | OpKind::Delete, Some(part)) => {
             Some(used_of(part).unwrap_or(part.extent.size))
         }
         _ => None,
     };
-    let before = bar_parts(disk, host);
-    let after = after_parts(disk, host, &op, target.extent);
+    let mut before = bar_parts(disk, host);
+    let mut after = after_parts(disk, host, &op, target.extent);
+    if let OpKind::Clone { destination } = &op {
+        let destination = destination
+            .as_ref()
+            .ok_or_else(|| changed("Choose a destination disk; nothing was done."))?;
+        let destination = find_disk(&snap.disks, destination)
+            .ok_or_else(|| changed("The destination is gone or changed; choose it again."))?;
+        if let Some(refusal) = crate::clone::destination_block(disk, destination) {
+            return Err(refusal);
+        }
+        checks.push(Check {
+            rule: Rule::LayoutChanged,
+            ok: true,
+            text: format!(
+                "Everything on Disk {} · {} will be overwritten.",
+                destination.id.number, destination.model
+            ),
+        });
+        before = bar_parts(destination, host);
+        after = bars::after_clone(disk, destination, host);
+        erases = Some(destination.size);
+        token = Some(format!("DISK {}", destination.id.number));
+    }
     Ok(Plan {
         cancellable: cancellable(&op),
         op,
@@ -200,6 +223,7 @@ pub const fn cancellable(op: &OpKind) -> bool {
             }
             | OpKind::Optimize { .. }
             | OpKind::Analyze
+            | OpKind::Clone { .. }
     )
 }
 

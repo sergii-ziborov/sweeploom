@@ -121,8 +121,49 @@ foreach ($q in @(Get-Partition -DiskNumber $d.Number)) {
 }
 ";
 
+/// Copy the source disk to an independently revalidated physical destination.
+pub const CLONE: &str = r#"$dest = Get-Disk -Number ([uint32]$env:SL_DEST)
+$destId = if ($env:SL_DEST_STYLE -eq 'gpt') { ([string]$dest.Guid -replace '[{}]', '').ToLower() } elseif ($env:SL_DEST_STYLE -eq 'mbr') { 'mbr:{0:x8}' -f [uint32]$dest.Signature } else { $serial = ([string]$dest.SerialNumber).Trim(); if ($serial.Length -eq 0) { $serial = 'disk' + [string]$dest.Number }; 'raw:' + $serial }
+if ($destId -ne $env:SL_DEST_ID -or [uint64]$dest.Size -ne [uint64]$env:SL_DEST_SIZE) { throw 'destination changed' }
+if ($dest.Number -eq $d.Number -or $dest.IsBoot -or $dest.IsSystem -or $dest.IsOffline -or $dest.IsReadOnly -or $dest.BusType -eq 'Virtual') { throw 'protected destination' }
+if ([uint64]$dest.Size -lt [uint64]$env:SL_DISK_SIZE) { throw 'destination too small' }
+$sourceStream = $null
+$destStream = $null
+$offline = $false
+try {
+  Set-Disk -Number $dest.Number -IsOffline $true
+  $offline = $true
+  $sourcePath = '\\.\PhysicalDrive' + [string]$d.Number
+  $destPath = '\\.\PhysicalDrive' + [string]$dest.Number
+  $sourceStream = [System.IO.FileStream]::new($sourcePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+  $destStream = [System.IO.FileStream]::new($destPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+  $buffer = [byte[]]::new((8 * 1024 * 1024))
+  $total = [uint64]$env:SL_DISK_SIZE
+  $done = [uint64]0
+  $report = [uint64](64 * 1024 * 1024)
+  $next = $report
+  while ($done -lt $total) {
+    $want = [int][Math]::Min([uint64]$buffer.Length, $total - $done)
+    $read = $sourceStream.Read($buffer, 0, $want)
+    if ($read -le 0) { throw 'source ended early' }
+    $destStream.Write($buffer, 0, $read)
+    $done = $done + [uint64]$read
+    if ($done -ge $next -or $done -eq $total) {
+      Emit @{ kind = 'clone_progress'; done = $done; total = $total }
+      $next = $done + $report
+    }
+  }
+  $destStream.Flush($true)
+}
+finally {
+  if ($destStream) { $destStream.Dispose() }
+  if ($sourceStream) { $sourceStream.Dispose() }
+  if ($offline) { Set-Disk -Number $dest.Number -IsOffline $false }
+}
+"#;
+
 /// Every template body, for tests.
-pub const BODIES: [&str; 15] = [
+pub const BODIES: [&str; 16] = [
     DISK_PROLOGUE,
     PROLOGUE,
     NOT_IN_USE,
@@ -138,6 +179,7 @@ pub const BODIES: [&str; 15] = [
     LETTER,
     LABEL,
     ANALYZE,
+    CLONE,
 ];
 
 /// The whole script for `op`: strict mode, the prologue, the body. Built only from the
@@ -163,6 +205,7 @@ pub fn script_for(op: &OpKind) -> String {
         OpKind::SetLetter { .. } => &[DISK_PROLOGUE, PROLOGUE, LETTER],
         OpKind::SetLabel { .. } => &[DISK_PROLOGUE, PROLOGUE, LABEL],
         OpKind::Analyze => &[DISK_PROLOGUE, ANALYZE],
+        OpKind::Clone { .. } => &[DISK_PROLOGUE, CLONE],
     };
     let mut script = STRICT.to_owned();
     for part in parts {
@@ -215,6 +258,7 @@ mod tests {
             OpKind::SetLetter { letter: None },
             OpKind::SetLabel { label: "x".into() },
             OpKind::Analyze,
+            OpKind::Clone { destination: None },
         ]
     }
 
@@ -233,7 +277,10 @@ mod tests {
             let destroys = matches!(op, OpKind::Format { .. } | OpKind::Delete);
             assert_eq!(script.contains("'protected partition'"), destroys, "{op:?}");
             let moved = script.contains("throw 'partition moved'");
-            let free = matches!(op, OpKind::NewVolume { .. } | OpKind::Analyze);
+            let free = matches!(
+                op,
+                OpKind::NewVolume { .. } | OpKind::Analyze | OpKind::Clone { .. }
+            );
             assert_eq!(moved, !free, "{op:?}");
         }
         assert!(script_for(&every_op()[7]).contains("throw 'space taken'"));
@@ -279,11 +326,28 @@ mod tests {
             "Set-Partition",
             "Set-Volume",
             "Get-StorageReliabilityCounter",
+            "FileStream",
         ];
         for (op, cmdlet) in ops.iter().zip(want) {
             assert!(script_for(op).contains(cmdlet), "{op:?} lacks {cmdlet}");
         }
         assert!(!script_for(&ops[6]).contains("Format-Volume"));
         assert!(script_for(&ops[8]).contains("size out of bounds"));
+    }
+
+    #[test]
+    fn clone_revalidates_both_disks_and_streams_bounded_chunks() {
+        let script = script_for(&OpKind::Clone { destination: None });
+        assert!(script.contains("Get-Disk -Number ([uint32]$env:SL_DEST)"));
+        assert!(script.contains("throw 'protected destination'"));
+        assert!(script.contains("throw 'destination changed'"));
+        assert!(script.contains("throw 'destination too small'"));
+        assert!(script.contains("FileStream"));
+        assert!(script.contains("Flush"));
+        assert!(script.contains("Set-Disk -Number $dest.Number -IsOffline $true"));
+        assert!(script.contains("clone_progress"));
+        assert!(script.contains("8 * 1024 * 1024"));
+        assert!(script.contains("64 * 1024 * 1024"));
+        assert!(!script.contains("partition moved"));
     }
 }

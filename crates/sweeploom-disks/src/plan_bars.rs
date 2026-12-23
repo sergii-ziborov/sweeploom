@@ -173,6 +173,23 @@ pub fn after_parts(disk: &Disk, host: &HostFacts, op: &OpKind, at: Extent) -> Ve
     settle(parts)
 }
 
+/// The destination as it looks after a whole-disk clone, including any tail left
+/// unallocated when the destination is larger than the source.
+#[must_use]
+pub fn after_clone(source: &Disk, destination: &Disk, host: &HostFacts) -> Vec<BarPart> {
+    let mut parts = bar_parts(source, host);
+    if destination.size > source.size {
+        parts.push(free_part(
+            Extent::new(source.size, destination.size - source.size),
+            true,
+        ));
+    }
+    for part in &mut parts {
+        part.changed = true;
+    }
+    settle(parts)
+}
+
 /// The partition as it looks after a format, letter or label change.
 fn edit_volume(part: &mut Partition, op: &OpKind) {
     let Some(volume) = part.volume.as_mut() else {

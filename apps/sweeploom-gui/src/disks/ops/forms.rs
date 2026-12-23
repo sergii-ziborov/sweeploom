@@ -4,7 +4,7 @@
 use sweeploom_disks::plan::{FAT32_MAX, free_letters};
 use sweeploom_disks::safety::{self, repair_at_restart};
 use sweeploom_disks::{
-    Allow, Analysis, Disk, DiskSnapshot, Extent, FsChoice, FsKind, Media, OpClass, OpKind,
+    Allow, Analysis, Disk, DiskId, DiskSnapshot, Extent, FsChoice, FsKind, Media, OpClass, OpKind,
     OptimizeMode, RepairMode, Spot, Target,
 };
 
@@ -61,6 +61,11 @@ pub(crate) enum Form {
     Label { label: String, limit: usize },
     /// Analyze as admin: no fields.
     Analyze,
+    /// Whole-disk clone destination.
+    Clone {
+        destination: Option<DiskId>,
+        destinations: Vec<Disk>,
+    },
 }
 
 /// The dialog title for a class.
@@ -74,6 +79,7 @@ pub(crate) const fn title(class: OpClass) -> &'static str {
         OpClass::Shrink | OpClass::Extend => "Resize",
         OpClass::Letter | OpClass::Label => "Letter & label",
         OpClass::Analyze => "Analyze as admin",
+        OpClass::Clone => "Clone disk",
     }
 }
 
@@ -208,6 +214,14 @@ impl Form {
                 }
             }
             (OpClass::Analyze, _) => Self::Analyze,
+            (OpClass::Clone, Spot::Disk(disk)) => {
+                let destinations = sweeploom_disks::clone::destinations(snap, disk);
+                let destination = destinations.first().map(|disk| disk.id.clone());
+                Self::Clone {
+                    destination,
+                    destinations,
+                }
+            }
             _ => Self::Delete,
         }
     }
@@ -256,6 +270,9 @@ impl Form {
                 label: label.clone(),
             },
             Self::Analyze => OpKind::Analyze,
+            Self::Clone { destination, .. } => OpKind::Clone {
+                destination: destination.clone(),
+            },
         }
     }
 
@@ -267,7 +284,7 @@ impl Form {
             | Self::Optimize { .. }
             | Self::Letter { .. }
             | Self::Label { .. } => 2,
-            Self::Analyze | Self::Resize { .. } => 3,
+            Self::Analyze | Self::Resize { .. } | Self::Clone { .. } => 3,
             Self::Format { .. } | Self::NewVolume { .. } => 3,
         }
     }

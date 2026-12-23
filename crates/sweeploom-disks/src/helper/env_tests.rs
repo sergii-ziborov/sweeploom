@@ -25,28 +25,34 @@ fn snap() -> DiskSnapshot {
 
 /// The sorted variable names `decide` + `env_for` give `op` on E: (or in the free gap).
 fn keys(snap: &DiskSnapshot, op: OpKind, token: &str) -> Vec<&'static str> {
-    let disk = &snap.disks[1];
-    let part = disk
-        .partitions
-        .iter()
-        .find(|p| p.volume.as_ref().is_some_and(|v| v.id == e_id()))
-        .expect("E:");
+    let disk = if matches!(op, OpKind::Clone { .. }) {
+        &snap.disks[0]
+    } else {
+        &snap.disks[1]
+    };
     let target = match &op {
         OpKind::NewVolume { .. } => Target {
             disk: disk.id.clone(),
             extent: disk.free[0],
             volume: None,
         },
-        OpKind::Analyze => Target {
+        OpKind::Analyze | OpKind::Clone { .. } => Target {
             disk: disk.id.clone(),
             extent: Extent::new(0, 0),
             volume: None,
         },
-        _ => Target {
-            disk: disk.id.clone(),
-            extent: part.extent,
-            volume: Some(e_id()),
-        },
+        _ => {
+            let part = disk
+                .partitions
+                .iter()
+                .find(|p| p.volume.as_ref().is_some_and(|v| v.id == e_id()))
+                .expect("E:");
+            Target {
+                disk: disk.id.clone(),
+                extent: part.extent,
+                volume: Some(e_id()),
+            }
+        }
     };
     let id = "0123456789abcdef0123456789abcdef".to_owned();
     let request = OpRequest {
@@ -135,6 +141,16 @@ fn every_operation_gets_exactly_its_variables() {
             with(&PART, &["SL_LABEL"]),
         ),
         (OpKind::Analyze, "", with(&DISK, &[])),
+        (
+            OpKind::Clone {
+                destination: Some(snap.disks[1].id.clone()),
+            },
+            "DISK 1",
+            with(
+                &DISK,
+                &["SL_DEST", "SL_DEST_ID", "SL_DEST_SIZE", "SL_DEST_STYLE"],
+            ),
+        ),
     ];
     for (op, token, want) in cases {
         let shown = format!("{op:?}");

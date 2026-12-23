@@ -70,8 +70,7 @@ const WAITING_TEXT: &str = "Windows is still working; no new progress has been r
 /// A waiting update after 15 seconds of silence, without inventing a percentage.
 #[must_use]
 pub fn waiting_status(elapsed: Duration) -> Option<PsLine> {
-    (elapsed >= WAITING_INTERVAL)
-        .then(|| PsLine::Progress(None, WAITING_TEXT.to_owned()))
+    (elapsed >= WAITING_INTERVAL).then(|| PsLine::Progress(None, WAITING_TEXT.to_owned()))
 }
 
 /// The first 400 characters of an error text.

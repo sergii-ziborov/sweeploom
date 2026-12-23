@@ -83,7 +83,7 @@ pub fn decide(
         ));
     }
     let part = match request.op {
-        OpKind::Analyze | OpKind::NewVolume { .. } => None,
+        OpKind::Analyze | OpKind::NewVolume { .. } | OpKind::Clone { .. } => None,
         _ => disk
             .partitions
             .iter()

@@ -247,6 +247,60 @@ fn resize(ui: &mut egui::Ui, form: &mut Form) -> bool {
     changed
 }
 
+fn clone(ui: &mut egui::Ui, form: &mut Form) -> bool {
+    let Form::Clone {
+        destination,
+        destinations,
+    } = form
+    else {
+        return false;
+    };
+    let shown = destination
+        .as_ref()
+        .and_then(|id| destinations.iter().find(|disk| &disk.id == id))
+        .map_or_else(
+            || "Choose a destination".to_owned(),
+            |disk| {
+                format!(
+                    "Disk {} · {} · {}",
+                    disk.id.number,
+                    disk.model,
+                    size_text(disk.size)
+                )
+            },
+        );
+    let mut changed = false;
+    ui.label(RichText::new("Destination disk").color(theme::muted(ui)));
+    egui::ComboBox::from_id_salt("disks-op-clone-destination")
+        .selected_text(shown)
+        .width(ui.available_width())
+        .show_ui(ui, |ui| {
+            for disk in destinations.iter() {
+                let label = format!(
+                    "Disk {} · {} · {}",
+                    disk.id.number,
+                    disk.model,
+                    size_text(disk.size)
+                );
+                changed |= ui
+                    .selectable_value(destination, Some(disk.id.clone()), label)
+                    .changed();
+            }
+        });
+    if destinations.is_empty() {
+        caption(ui, "No eligible physical disk is available.");
+    }
+    caption(
+        ui,
+        "Every byte is copied. A live Windows source is crash-consistent, not a point-in-time snapshot.",
+    );
+    caption(
+        ui,
+        "The destination goes offline during copying. Cancelling can leave a partial clone offline.",
+    );
+    changed
+}
+
 /// Draw the controls of `form`. Returns true when a value changed.
 pub(crate) fn draw(ui: &mut egui::Ui, form: &mut Form) -> bool {
     match form {
@@ -267,6 +321,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, form: &mut Form) -> bool {
         }
         Form::NewVolume { .. } => new_volume(ui, form),
         Form::Resize { .. } => resize(ui, form),
+        Form::Clone { .. } => clone(ui, form),
         Form::Letter { letter, letters } => {
             let changed = ui
                 .horizontal(|ui| letter_combo(ui, "disks-op-letter", letter, letters))

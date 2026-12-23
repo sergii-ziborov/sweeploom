@@ -167,7 +167,7 @@ fn fs_cell(op: OpClass, disk: &Disk, part: &Partition) -> Option<Cell> {
 /// The combined cell: the most restrictive one; among refusals the first row wins.
 #[must_use]
 pub fn combined(op: OpClass, spot: &Spot<'_>, host: &HostFacts) -> Cell {
-    if matches!(spot, Spot::Disk(_)) && op != OpClass::Analyze {
+    if matches!(spot, Spot::Disk(_)) && !matches!(op, OpClass::Analyze | OpClass::Clone) {
         return Cell::Na;
     }
     if let Spot::Partition(_, part) = spot

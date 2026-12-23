@@ -53,7 +53,7 @@ pub fn env_for(prepared: &Prepared) -> Vec<(&'static str, String)> {
     let request = &prepared.request;
     let extent = match &request.op {
         OpKind::NewVolume { extent, .. } => Some(*extent),
-        OpKind::Analyze => None,
+        OpKind::Analyze | OpKind::Clone { .. } => None,
         _ => Some(request.target.extent),
     };
     let mut env = base_env(&prepared.disk, extent);
@@ -113,6 +113,23 @@ pub fn env_for(prepared: &Prepared) -> Vec<(&'static str, String)> {
         OpKind::Resize { new_size } => env.push(("SL_NEW_SIZE", new_size.to_string())),
         OpKind::SetLetter { letter } => env.extend(letter.map(|l| ("SL_LETTER", l.to_string()))),
         OpKind::SetLabel { label } => env.push(("SL_LABEL", label.clone())),
+        OpKind::Clone { destination } => {
+            if let Some(destination) = destination
+                .as_ref()
+                .and_then(|id| prepared.disks.iter().find(|disk| &disk.id == id))
+            {
+                for (key, value) in base_env(destination, None) {
+                    let key = match key {
+                        "SL_DISK" => "SL_DEST",
+                        "SL_DISK_ID" => "SL_DEST_ID",
+                        "SL_DISK_SIZE" => "SL_DEST_SIZE",
+                        "SL_STYLE" => "SL_DEST_STYLE",
+                        other => other,
+                    };
+                    env.push((key, value));
+                }
+            }
+        }
     }
     env
 }
@@ -134,6 +151,7 @@ pub fn timeout_for(op: &OpKind) -> Duration {
         OpKind::Analyze => 30,
         OpKind::SetLetter { .. } | OpKind::SetLabel { .. } => 5,
         OpKind::Delete => 10,
+        OpKind::Clone { .. } => 24 * 60,
     };
     Duration::from_secs(minutes * 60)
 }
@@ -172,7 +190,11 @@ pub fn expected(prepared: &Prepared, after: Option<&Disk>) -> Result<(), String>
         OpKind::SetLetter { letter } => {
             volume().is_some_and(|v| v.letters.first().copied() == *letter)
         }
-        OpKind::Check | OpKind::Repair { .. } | OpKind::Optimize { .. } | OpKind::Analyze => true,
+        OpKind::Check
+        | OpKind::Repair { .. }
+        | OpKind::Optimize { .. }
+        | OpKind::Analyze
+        | OpKind::Clone { .. } => true,
     };
     if ok {
         Ok(())
@@ -211,6 +233,12 @@ pub fn done_text(prepared: &Prepared, after: Option<&Disk>) -> String {
         OpKind::Repair { .. } => format!("Repaired {name}."),
         OpKind::Optimize { .. } => format!("Optimized {name}."),
         OpKind::Analyze => format!("Read the details of Disk {number}."),
+        OpKind::Clone { destination } => {
+            let destination = destination
+                .as_ref()
+                .map_or_else(|| "?".to_owned(), |id| id.number.to_string());
+            format!("Cloned Disk {number} to Disk {destination} and flushed the copy.")
+        }
     }
 }
 
@@ -227,10 +255,46 @@ pub fn failure_text(error: &DiskError) -> String {
     format!("{what} The layout may have changed; it was read again.")
 }
 
+/// Failure text with operation-specific recovery information.
+#[must_use]
+pub fn failure_text_for(op: &OpKind, error: &DiskError) -> String {
+    let mut text = failure_text(error);
+    if matches!(op, OpKind::Clone { .. }) {
+        text.push_str(" The destination may contain a partial clone and may be offline.");
+    }
+    text
+}
+
+/// Convert the copy template's byte counters into truthful GUI progress.
+#[must_use]
+pub fn clone_progress(value: &serde_json::Value) -> Option<OpEvent> {
+    if value.get("kind")?.as_str()? != "clone_progress" {
+        return None;
+    }
+    let done = value.get("done")?.as_u64()?;
+    let total = value.get("total")?.as_u64()?;
+    if total == 0 || done > total {
+        return None;
+    }
+    Some(OpEvent::Progress {
+        pct: Some(done as f32 * 100.0 / total as f32),
+        text: format!("Copied {} of {}", size_text(done), size_text(total)),
+    })
+}
+
 /// The log line for the Run phase: the cmdlet and where it acts.
 #[must_use]
 pub fn run_line(prepared: &Prepared) -> String {
     let number = prepared.disk.id.number;
+    if let OpKind::Clone {
+        destination: Some(destination),
+    } = &prepared.request.op
+    {
+        return format!(
+            "Clone Disk {number} to Disk {} in 8 MiB blocks",
+            destination.number
+        );
+    }
     let at: Extent = prepared.request.target.extent;
     let cmdlet = match &prepared.request.op {
         OpKind::Check => "Repair-Volume -Scan",
@@ -243,6 +307,7 @@ pub fn run_line(prepared: &Prepared) -> String {
         OpKind::SetLetter { .. } => "Set-Partition",
         OpKind::SetLabel { .. } => "Set-Volume",
         OpKind::Analyze => "Get-StorageReliabilityCounter",
+        OpKind::Clone { .. } => "Clone disk",
     };
     format!("{cmdlet} disk {number} offset {}", size_text(at.offset))
 }

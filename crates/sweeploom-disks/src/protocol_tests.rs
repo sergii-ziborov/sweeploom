@@ -50,6 +50,20 @@ fn a_request_round_trips_as_base64url_without_padding() {
 }
 
 #[test]
+fn clone_requests_round_trip_and_require_a_destination() {
+    let mut clone = request();
+    clone.op = OpKind::Clone {
+        destination: Some(disk1().id),
+    };
+    clone.target.extent = Extent::new(0, 0);
+    clone.target.volume = None;
+    clone.token = "DISK 1".into();
+    let encoded = encode_request(&clone).unwrap();
+    assert_eq!(decode_request(&encoded).unwrap(), clone);
+    assert!(refused(|r| r.op = OpKind::Clone { destination: None }));
+}
+
+#[test]
 fn every_malformed_field_is_refused() {
     assert!(refused(|r| r.v = 2));
     assert!(refused(|r| r.id = "XYZ".into()));
