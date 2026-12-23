@@ -247,7 +247,8 @@ fn passphrase_block(app: &mut SweepLoomApp, ui: &mut egui::Ui, working: bool, wa
 fn methods(app: &mut SweepLoomApp, ui: &mut egui::Ui, working: bool) {
     let folder = PathBuf::from(app.vault.folder.trim());
     let idle = app.vault.cfg.idle;
-    if app.vault.hello.supported == Some(true)
+    if cfg!(windows)
+        && app.vault.hello.supported == Some(true)
         && app.vault.hello.slot
         && widgets::button(ui, "Unlock with Windows Hello", !working).clicked()
     {

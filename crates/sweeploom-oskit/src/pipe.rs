@@ -1,9 +1,9 @@
 //! A local named pipe for JSON lines (feature `pipe`). The GUI control pipe uses it.
 //!
 //! The server end is created with `FILE_FLAG_FIRST_PIPE_INSTANCE` (a squatter that took the name
-//! first makes [`Pipe::serve`] fail with [`PipeError::Taken`]), refuses remote clients, and has a
+//! first makes `Pipe::serve` fail with [`PipeError::Taken`]), refuses remote clients, and has a
 //! DACL that admits SYSTEM and one user SID only. A client checks the server with
-//! [`Pipe::server_pid`], [`image_of`] and [`sid_of`] before it sends anything. Line splitting
+//! `Pipe::server_pid`, `image_of` and `sid_of` before it sends anything. Line splitting
 //! (with the 1 MiB cap) and the image comparison are pure and work on every platform; the pipe
 //! itself is Windows only.
 

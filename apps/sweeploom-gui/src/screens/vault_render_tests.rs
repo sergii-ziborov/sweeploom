@@ -178,6 +178,7 @@ fn every_state_speaks_only_of_this_os() {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn windows_hello_is_drawn_only_when_it_works_and_this_pc_has_a_slot() {
     let mut rig = Rig::new(VaultFake::Locked);
