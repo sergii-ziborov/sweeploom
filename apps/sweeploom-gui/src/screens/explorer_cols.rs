@@ -86,7 +86,12 @@ pub(crate) fn lines(app: &SweepLoomApp, filter: Filter) -> Lines {
     };
     let (sort, open) = (app.sorts.explorer, &app.expanded_explorer);
     if filter == Filter::All {
-        return explorer_rows::tree_lines(&report.tree, sort, open, keys);
+        let root = app
+            .explorer_folder
+            .as_deref()
+            .and_then(|path| super::disk_map_layout::find(&report.tree, path))
+            .unwrap_or(&report.tree);
+        return explorer_rows::tree_lines(root, sort, open, keys);
     }
     match app
         .native_cleanup

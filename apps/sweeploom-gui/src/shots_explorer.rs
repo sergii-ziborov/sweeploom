@@ -27,6 +27,7 @@ fn seed(app: &mut SweepLoomApp, picks: &TourPicks) {
     app.volumes = vec![(fake::root(), 512 << 30, 362 << 30)];
     app.selected_explorer.clear();
     app.expanded_explorer.clear();
+    app.explorer_folder = None;
     for path in [fake::root().join("Users"), fake::home()] {
         app.expanded_explorer
             .insert(crate::screens::path_key(&path));
@@ -70,6 +71,7 @@ fn sunburst(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) 
 fn zoomed(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
     seed(app, picks);
     map(ctx, true, Some(fake::home()));
+    app.explorer_folder = Some(fake::home());
 }
 
 fn empty(app: &mut SweepLoomApp, ctx: &egui::Context, _: &mut TourPicks) {

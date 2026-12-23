@@ -49,6 +49,7 @@ fn report_from_outcome(many: Many, outcome: &mut QueryOutcome) -> Report {
     });
     Report {
         checked: many.packages.len().saturating_sub(unchecked),
+        packages: many.packages,
         hits,
         notes,
         partial: many.cut || outcome.partial,

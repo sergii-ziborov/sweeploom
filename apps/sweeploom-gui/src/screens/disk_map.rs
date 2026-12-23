@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use eframe::egui;
-use sweeploom_storage::DirectoryNode;
+use sweeploom_storage::{DirectoryNode, path_is_under, same_path};
 
 use super::disk_map_layout::{Opts, breadcrumbs, caption, find, is_mixed, layout, root_label};
 use super::disk_map_paint::{self, Frame, Picked};
@@ -68,20 +68,24 @@ pub fn pick(ui: &mut egui::Ui, volumes: &[(PathBuf, u64, u64)], scan_root: &str)
 }
 
 /// Sunburst of `root`. `volume` adds Free when the scan is that whole volume.
-pub fn show(ui: &mut egui::Ui, root: &DirectoryNode, volume: Option<Volume>) {
-    let zoom_id = egui::Id::new("sweeploom-disk-zoom");
-    let mut zoom: Option<PathBuf> = ui.data(|data| data.get_temp(zoom_id));
+/// `zoom` is shared with the All list, so changing views keeps the same folder.
+pub fn show(
+    ui: &mut egui::Ui,
+    root: &DirectoryNode,
+    volume: Option<Volume>,
+    zoom: &mut Option<PathBuf>,
+) {
     if zoom
         .as_deref()
         .is_some_and(|path| find(root, path).is_none())
     {
-        zoom = None;
+        *zoom = None;
     }
     let min_sweep = std::f32::consts::TAU / 360.0;
     let mixed = is_mixed(root, volume.map(|v| (v.total, v.available)));
     let trail = breadcrumbs(root, zoom.as_deref(), min_sweep, mixed);
     if let Some(index) = crumbs(ui, &trail) {
-        zoom = trail[index].1.clone();
+        *zoom = trail[index].1.clone();
     }
     let node = zoom
         .as_deref()
@@ -115,17 +119,11 @@ pub fn show(ui: &mut egui::Ui, root: &DirectoryNode, volume: Option<Volume>) {
         match hover {
             Some(Picked::Arc(index)) => {
                 if let Some(path) = laid.arcs[index].path.clone() {
-                    zoom = Some(path);
+                    *zoom = Some(path);
                 }
             }
-            Some(Picked::Centre) if trail.len() > 1 => zoom = trail[trail.len() - 2].1.clone(),
+            Some(Picked::Centre) if trail.len() > 1 => *zoom = trail[trail.len() - 2].1.clone(),
             _ => {}
-        }
-    }
-    match &zoom {
-        Some(path) => ui.data_mut(|data| data.insert_temp(zoom_id, path.clone())),
-        None => {
-            ui.data_mut(|data| data.remove::<PathBuf>(zoom_id));
         }
     }
     let base = volume
@@ -142,6 +140,52 @@ pub fn show(ui: &mut egui::Ui, root: &DirectoryNode, volume: Option<Volume>) {
     };
     ui.label(caption);
     volume_note(ui, volume.filter(|_| whole), laid.mixed);
+}
+
+/// Exact folder breadcrumbs for the All list. They and the map edit the same path.
+pub fn location(ui: &mut egui::Ui, root: &DirectoryNode, current: &mut Option<PathBuf>) {
+    if current
+        .as_deref()
+        .is_some_and(|path| find(root, path).is_none())
+    {
+        *current = None;
+    }
+    let mut trail = vec![root];
+    if let Some(path) = current.as_deref() {
+        while !same_path(&trail.last().expect("the root is present").path, path) {
+            let node = trail.last().expect("the root is present");
+            let Some(next) = node
+                .children
+                .iter()
+                .find(|child| path_is_under(path, &child.path))
+            else {
+                break;
+            };
+            trail.push(next);
+        }
+    }
+    let mut picked = None;
+    ui.horizontal_wrapped(|ui| {
+        for (index, node) in trail.iter().enumerate() {
+            if index > 0 {
+                ui.label(egui::RichText::new("›").color(crate::theme::muted(ui)));
+            }
+            let label = root_label(&node.path);
+            if index + 1 == trail.len() {
+                ui.label(egui::RichText::new(label).strong());
+            } else if ui.link(label).clicked() {
+                picked = Some(if index == 0 {
+                    None
+                } else {
+                    Some(node.path.clone())
+                });
+            }
+        }
+    });
+    ui.add_space(crate::theme::XS);
+    if let Some(path) = picked {
+        *current = path;
+    }
 }
 
 /// Breadcrumb links. The index of the segment clicked, if any.

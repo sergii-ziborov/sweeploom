@@ -63,6 +63,9 @@ pub struct Hit {
 /// Result of one check. `hits` is empty when OSV reports no advisory.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Report {
+    /// Every distinct local package selected for this check, including versions
+    /// for which OSV returned no advisory. No local paths are included.
+    pub packages: Vec<Package>,
     /// Packages whose name and version were sent.
     pub checked: usize,
     /// Advisories for those exact versions.

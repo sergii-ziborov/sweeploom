@@ -219,5 +219,23 @@ fn a_double_click_opens_a_folder_and_starts_no_walk() {
     assert_idle(&app);
 }
 
+#[test]
+fn the_list_uses_the_same_current_folder_as_the_map() {
+    let mut app = restored();
+    let current = PathBuf::from("C:\\Users\\me\\Documents\\src");
+    app.explorer_folder = Some(current.clone());
+
+    let rows = crate::screens::explorer_lines_for_tests(&app, crate::native_cleanup::Filter::All);
+    let names: Vec<_> = rows.rows.iter().map(|line| line.name.as_str()).collect();
+    assert_eq!(names, ["sweeploom", "webapp"]);
+    assert!(rows.rows.iter().all(|line| line.depth == 0));
+    assert!(rows.rows.iter().all(|line| line.path.starts_with(&current)));
+
+    app.explorer_folder = None;
+    let root_rows =
+        crate::screens::explorer_lines_for_tests(&app, crate::native_cleanup::Filter::All);
+    assert!(root_rows.rows.iter().any(|line| line.name == "Users"));
+}
+
 #[path = "scan_frame_tests.rs"]
 mod frame_tests;

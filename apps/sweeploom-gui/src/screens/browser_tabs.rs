@@ -1,13 +1,21 @@
-//! One row per browser process already in the task-manager sample.
+//! Open browser pages and the separate task-manager process table.
 
 use sweeploom_browser::process_caption;
-use sweeploom_core::{ProcessKey, ProcessSnapshot, browser_identity};
+use sweeploom_core::{BrowserPart, ProcessKey, ProcessSnapshot, browser_identity};
+use sweeploom_tabs::Titles;
 
+#[cfg(test)]
+use super::browser_pages::{companion_tab, public_companion_tabs, title_request};
+use super::browser_state::BrowserTabsView;
 use crate::format::{cpu_percent_label, format_bytes};
 use crate::sort::{Col, Sort, header_cell};
 use crate::widgets::table_scroll_height;
 use eframe::egui::{self, RichText};
 use egui_extras::{Column, TableBuilder};
+
+#[cfg(test)]
+#[path = "browser_tabs_tests.rs"]
+mod tests;
 
 struct TaskRow {
     key: ProcessKey,
@@ -22,16 +30,54 @@ struct TaskRow {
 }
 
 pub fn draw(app: &mut crate::app::SweepLoomApp, ui: &mut egui::Ui) {
+    let process_count = app.snapshot.as_ref().map_or(0, |snapshot| {
+        snapshot
+            .processes
+            .iter()
+            .filter(|process| browser_identity(process).is_some())
+            .count()
+    });
+    let page_count = app
+        .browser
+        .titles
+        .latest()
+        .map_or(0, |titles| titles.tabs.len());
+    let mut view = app.browser.tab_view;
+    ui.horizontal(|ui| {
+        ui.selectable_value(
+            &mut view,
+            BrowserTabsView::OpenTabs,
+            if page_count > 0 {
+                format!("Open tabs · {page_count}")
+            } else {
+                "Open tabs".to_owned()
+            },
+        );
+        ui.selectable_value(
+            &mut view,
+            BrowserTabsView::Processes,
+            format!("Processes · {process_count}"),
+        );
+    });
+    app.browser.tab_view = view;
+    ui.add_space(crate::theme::SM);
+    match view {
+        BrowserTabsView::OpenTabs => super::browser_pages::draw(app, ui),
+        BrowserTabsView::Processes => draw_processes(app, ui),
+    }
+}
+
+fn draw_processes(app: &mut crate::app::SweepLoomApp, ui: &mut egui::Ui) {
     ui.label(
         RichText::new(
-            "Select a row to open the process: page address, sockets, and close. The address is shown only when that process command line has one.",
+            "Select a row for process details. Window titles belong only to their main browser process; no renderer-to-tab attribution is guessed.",
         )
         .color(crate::theme::muted(ui)),
     );
     let Some(rows) = app
         .snapshot
         .as_ref()
-        .map(|snapshot| collect(&snapshot.processes))
+        .map(|snapshot| collect(&snapshot.processes, app.browser.titles.latest()))
     else {
         ui.spinner();
         ui.label("Waiting for the first process sample…");
@@ -62,18 +108,29 @@ pub fn draw(app: &mut crate::app::SweepLoomApp, ui: &mut egui::Ui) {
     }
 }
 
-fn collect(processes: &[ProcessSnapshot]) -> Vec<TaskRow> {
+fn collect(processes: &[ProcessSnapshot], titles: Option<&Titles>) -> Vec<TaskRow> {
     processes
         .iter()
         .filter_map(|process| {
             let identity = browser_identity(process)?;
-            let page = crate::inspect::page_url(&process.command);
+            let address = crate::inspect::page_url(&process.command);
+            let window = (identity.part == BrowserPart::Main)
+                .then_some(titles)
+                .flatten()
+                .and_then(|titles| {
+                    titles
+                        .windows
+                        .iter()
+                        .find(|window| window.pid == process.pid && !window.private)
+                })
+                .map(|window| window.title.clone());
+            let page = address.clone().or(window);
             Some(TaskRow {
                 key: process.key,
                 family: identity.family,
                 role: process_caption(&process.command),
-                linked: page.is_some(),
-                page: page.unwrap_or_else(|| "In the browser".to_owned()),
+                linked: address.is_some(),
+                page: page.unwrap_or_else(|| "No address exposed".to_owned()),
                 pid: process.pid,
                 rss: process.rss_bytes,
                 cpu: process.cpu_percent,
@@ -118,6 +175,10 @@ fn sort_rows(rows: &mut [TaskRow], sort: Sort) {
     });
 }
 
+fn show_remote_column(width: f32) -> bool {
+    width >= 760.0
+}
+
 fn draw_table(
     ui: &mut egui::Ui,
     rows: &[TaskRow],
@@ -125,38 +186,49 @@ fn draw_table(
     picked: &mut Option<(ProcessKey, egui::Id)>,
 ) {
     let height = table_scroll_height(ui).max(140.0);
-    TableBuilder::new(ui)
+    let remote = show_remote_column(ui.available_width());
+    let (browser, role, address, pid, memory, cpu) = if remote {
+        (96.0, 148.0, 160.0, 68.0, 80.0, 64.0)
+    } else {
+        (80.0, 128.0, 120.0, 60.0, 72.0, 56.0)
+    };
+    let mut table = TableBuilder::new(ui)
         .id_salt("browser-tasks")
         .sense(egui::Sense::click())
         .max_scroll_height(height)
-        .column(Column::exact(96.0).clip(true))
-        .column(Column::exact(148.0).clip(true))
-        .column(Column::remainder().at_least(160.0).clip(true))
-        .column(Column::exact(68.0).clip(true))
-        .column(Column::exact(80.0).clip(true))
-        .column(Column::exact(64.0).clip(true))
-        .column(Column::remainder().at_least(120.0).clip(true))
+        .column(Column::exact(browser).clip(true))
+        .column(Column::exact(role).clip(true))
+        .column(Column::remainder().at_least(address).clip(true))
+        .column(Column::exact(pid).clip(true))
+        .column(Column::exact(memory).clip(true))
+        .column(Column::exact(cpu).clip(true));
+    if remote {
+        table = table.column(Column::remainder().at_least(120.0).clip(true));
+    }
+    table
         .header(30.0, |mut header| {
             header.col(|ui| header_cell(ui, sort, Col::Status, "Browser"));
             header.col(|ui| header_cell(ui, sort, Col::Name, "Role"));
             header.col(|ui| {
-                ui.horizontal(|ui| ui.strong("Page"));
+                ui.horizontal(|ui| ui.strong("Address / window"));
             });
             header.col(|ui| {
                 ui.horizontal(|ui| ui.strong("PID"));
             });
             header.col(|ui| header_cell(ui, sort, Col::Size, "Memory"));
             header.col(|ui| header_cell(ui, sort, Col::Cpu, "CPU"));
-            header.col(|ui| {
-                ui.horizontal(|ui| ui.strong("Remote"));
-            });
+            if remote {
+                header.col(|ui| {
+                    ui.horizontal(|ui| ui.strong("Remote"));
+                });
+            }
         })
         .body(|body| {
             body.rows(crate::widgets::TABLE_ROW, rows.len(), |mut row| {
                 let Some(item) = rows.get(row.index()) else {
                     return;
                 };
-                fill_row(&mut row, item, highlighted, picked);
+                fill_row(&mut row, item, highlighted, remote, picked);
             });
         });
 }
@@ -165,6 +237,7 @@ fn fill_row(
     row: &mut egui_extras::TableRow<'_, '_>,
     item: &TaskRow,
     highlighted: Option<ProcessKey>,
+    remote: bool,
     picked: &mut Option<(ProcessKey, egui::Id)>,
 ) {
     row.set_selected(highlighted == Some(item.key));
@@ -193,9 +266,11 @@ fn fill_row(
         ui.label(cpu_percent_label(item.cpu, cores))
             .on_hover_text(crate::format::cpu_hover(item.cpu, cores));
     });
-    row.col(|ui| {
-        ui.add(egui::Label::new(&item.remote).truncate());
-    });
+    if remote {
+        row.col(|ui| {
+            ui.add(egui::Label::new(&item.remote).truncate());
+        });
+    }
     let response = crate::widgets::pointer(row.response());
     if response.clicked() {
         *picked = Some((item.key, response.id));

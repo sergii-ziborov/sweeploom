@@ -76,6 +76,7 @@ impl SweepLoomApp {
         // Disk results (AI stores, Review, Projects, Explorer) survive the tray;
         // only live process state is dropped.
         self.inspect.close();
+        self.browser.titles.clear();
         self.net.ui.node = None;
         self.watch.flush();
         self.snapshot = None;

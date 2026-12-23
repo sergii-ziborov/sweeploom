@@ -5,6 +5,7 @@ mod ai;
 mod ai_rows;
 mod browser;
 mod browser_later;
+mod browser_pages;
 mod browser_state;
 mod browser_tabs;
 mod browser_tree_detail;
@@ -89,7 +90,7 @@ pub use vault_work::VaultScreen;
 #[allow(unused_imports)]
 pub(crate) use {
     browser::{pick_tab as browser_pick_tab, top_tabs as browser_top_tabs},
-    browser_state::BrowserPane,
+    browser_state::{BrowserPane, BrowserTabsView},
     history::{pick_tab as history_pick_tab, top_tabs as history_top_tabs},
     network_tabs::{pick_tab as network_pick_tab, top_tabs as network_top_tabs},
     session_actions::apply_stop,

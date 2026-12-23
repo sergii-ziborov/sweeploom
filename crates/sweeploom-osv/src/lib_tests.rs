@@ -243,3 +243,40 @@ fn every_format_sends_only_its_public_packages() {
         assert!(sent.contains(public), "{public} was not sent");
     }
 }
+
+#[test]
+fn a_clean_osv_result_still_contains_every_discovered_package() {
+    let packages = vec![
+        Package {
+            name: "left-pad".to_owned(),
+            version: "1.3.0".to_owned(),
+            ecosystem: "npm".to_owned(),
+            source: "npm".to_owned(),
+        },
+        Package {
+            name: "requests".to_owned(),
+            version: "2.31.0".to_owned(),
+            ecosystem: "PyPI".to_owned(),
+            source: "pip".to_owned(),
+        },
+    ];
+    let post = |_: &str, body: &str| {
+        let doc: serde_json::Value = serde_json::from_str(body).unwrap();
+        let count = doc["queries"].as_array().unwrap().len();
+        Ok(serde_json::json!({ "results": vec![serde_json::json!({}); count] }).to_string())
+    };
+    let get = |_: &str| unreachable!("a clean result has no advisory to fetch");
+    let report = check_packages(
+        packages.clone(),
+        Vec::new(),
+        &ask::Net {
+            post: &post,
+            get: &get,
+        },
+    )
+    .unwrap();
+
+    assert!(report.hits.is_empty());
+    assert_eq!(report.checked, 2);
+    assert_eq!(report.packages, packages);
+}

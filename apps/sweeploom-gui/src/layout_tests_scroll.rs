@@ -20,6 +20,7 @@ const ALLOWED: &[&str] = &[
     "screens/explorer_summary.rs",
     "screens/session_members.rs",
     "screens/session_tabs.rs",
+    "screens/browser_pages.rs",
     "watch/ui_detail.rs",
     "watch/ui_list.rs",
     "watch/ui_origin.rs",

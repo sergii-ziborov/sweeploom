@@ -124,6 +124,7 @@ fn check_packages(
     if packages.is_empty() {
         notes.push("No supported package versions were available to check.".to_owned());
         return Ok(Report {
+            packages,
             checked: 0,
             hits: Vec::new(),
             notes,
@@ -142,6 +143,7 @@ fn check_packages(
     });
     Ok(Report {
         checked: packages.len() - resolved.unchecked,
+        packages,
         hits: resolved.hits,
         notes,
         partial: resolved.unchecked > 0,

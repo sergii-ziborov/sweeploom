@@ -56,6 +56,7 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         disk_actions: Default::default(),
         native_cleanup: Default::default(),
         expanded_explorer: HashSet::new(),
+        explorer_folder: None,
         history: HistoryStore::default(),
         history_board: Default::default(),
         inventory: b.saved.as_ref().map(|saved| saved.report.clone()),

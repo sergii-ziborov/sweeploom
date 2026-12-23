@@ -17,7 +17,11 @@ pub(crate) fn top_tabs(app: &SweepLoomApp) -> (Vec<TopTab>, TabKey) {
     let mut trees = tab(BrowserPane::Trees, TabGlyph::Tree, "Trees", "Process trees");
     let mut tabs = tab(BrowserPane::Tabs, TabGlyph::TabPair, "Tabs", "Tabs");
     let mut later = tab(BrowserPane::Later, TabGlyph::Bookmark, "Later", "Later");
-    tabs.badge = count_badge(browser_process_count(app));
+    tabs.badge = app
+        .browser
+        .titles
+        .latest()
+        .and_then(|titles| count_badge(titles.tabs.len()));
     later.badge = count_badge(app.browser.later_count);
     for tab in [&mut trees, &mut tabs, &mut later] {
         if let Some(badge) = &tab.badge {
@@ -25,14 +29,6 @@ pub(crate) fn top_tabs(app: &SweepLoomApp) -> (Vec<TopTab>, TabKey) {
         }
     }
     (vec![trees, tabs, later], TabKey::Browser(app.browser.pane))
-}
-
-fn browser_process_count(app: &SweepLoomApp) -> usize {
-    app.snapshot.as_ref().map_or(0, |snapshot| {
-        (snapshot.processes.iter())
-            .filter(|process| sweeploom_core::browser_identity(process).is_some())
-            .count()
-    })
 }
 
 fn count_badge(count: usize) -> Option<Badge> {
@@ -44,6 +40,9 @@ fn count_badge(count: usize) -> Option<Badge> {
 
 /// Switch the Browser pane.
 pub(crate) fn pick_tab(app: &mut SweepLoomApp, pane: BrowserPane) {
+    if pane != BrowserPane::Tabs {
+        app.browser.titles.clear();
+    }
     app.browser.pane = pane;
 }
 

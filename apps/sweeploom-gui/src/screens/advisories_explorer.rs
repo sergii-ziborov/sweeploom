@@ -20,6 +20,7 @@ pub(super) struct ExplorerState {
     pub severity: Option<Severity>,
     pub collapsed: HashSet<String>,
     pub selected: Option<Hit>,
+    pub packages: super::packages::State,
 }
 
 #[derive(Debug, Default)]

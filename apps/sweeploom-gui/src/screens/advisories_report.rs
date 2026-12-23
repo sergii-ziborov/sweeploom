@@ -12,11 +12,59 @@ use crate::widgets;
 mod chart;
 
 /// `base` is the folder that was checked; grouping and details never rescan it.
-pub(super) fn show(ui: &mut egui::Ui, report: &Report, base: &Path, state: &mut ExplorerState) {
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    report: &Report,
+    base: &Path,
+    state: &mut ExplorerState,
+    installed: bool,
+) {
     let summary = super::explorer::summary(&report.hits);
-    counters(ui, report, &summary);
-    chart::show(ui, &summary);
-    toolbar(ui, report, state);
+    if installed {
+        installed_counters(ui, report, &summary);
+        widgets::toolbar(ui, |ui| {
+            widgets::segmented(
+                ui,
+                &mut state.packages.view,
+                &[
+                    (super::packages::View::Packages, "Packages"),
+                    (super::packages::View::Advisories, "Advisories"),
+                ],
+            );
+            if state.packages.view == super::packages::View::Packages {
+                widgets::caption(
+                    ui,
+                    "Global language packages and supported system package databases",
+                );
+            }
+        });
+        if state.packages.view == super::packages::View::Packages {
+            if let Some(package) = super::packages::show(ui, report, &mut state.packages) {
+                state.search = package;
+                state.severity = None;
+                state.packages.view = super::packages::View::Advisories;
+            }
+        } else {
+            findings(ui, report, base, state, &summary);
+        }
+    } else {
+        counters(ui, report, &summary);
+        findings(ui, report, base, state, &summary);
+    }
+    super::detail::show(ui.ctx(), &mut state.selected);
+}
+
+fn findings(
+    ui: &mut egui::Ui,
+    report: &Report,
+    base: &Path,
+    state: &mut ExplorerState,
+    summary: &super::explorer::Summary,
+) {
+    if !report.hits.is_empty() {
+        chart::show(ui, summary);
+        toolbar(ui, state);
+    }
     let rows = super::explorer::rows(&report.hits, base, state);
     if rows.is_empty() {
         empty(ui, report, state);
@@ -25,7 +73,6 @@ pub(super) fn show(ui: &mut egui::Ui, report: &Report, base: &Path, state: &mut 
             super::result_rows::show(ui, &rows, state, base);
         });
     }
-    super::detail::show(ui.ctx(), &mut state.selected);
 }
 
 fn counters(ui: &mut egui::Ui, report: &Report, summary: &super::explorer::Summary) {
@@ -42,6 +89,32 @@ fn counters(ui: &mut egui::Ui, report: &Report, summary: &super::explorer::Summa
         if report.partial {
             ui.colored_label(ui.visuals().warn_fg_color, "Partial result");
         }
+        diagnostics(ui, report);
+    });
+}
+
+fn installed_counters(ui: &mut egui::Ui, report: &Report, summary: &super::explorer::Summary) {
+    let affected = report
+        .hits
+        .iter()
+        .map(|hit| (&hit.ecosystem, &hit.package, &hit.version))
+        .collect::<std::collections::HashSet<_>>()
+        .len();
+    ui.horizontal_wrapped(|ui| {
+        for (label, value) in [
+            ("Packages found", report.packages.len()),
+            ("Versions checked", report.checked),
+            ("Affected packages", affected),
+            ("Vulnerabilities", summary.vulnerabilities),
+            ("Unmaintained", summary.unmaintained),
+        ] {
+            ui.label(format!("{label}: {value}"));
+            ui.separator();
+        }
+        if report.partial {
+            ui.colored_label(ui.visuals().warn_fg_color, "Partial result");
+        }
+        diagnostics(ui, report);
     });
 }
 
@@ -63,7 +136,7 @@ fn diagnostics(ui: &mut egui::Ui, report: &Report) {
     });
 }
 
-fn toolbar(ui: &mut egui::Ui, report: &Report, state: &mut ExplorerState) {
+fn toolbar(ui: &mut egui::Ui, state: &mut ExplorerState) {
     widgets::toolbar(ui, |ui| {
         egui::ComboBox::from_id_salt("osv-grouping")
             .selected_text(match state.grouping {
@@ -81,7 +154,6 @@ fn toolbar(ui: &mut egui::Ui, report: &Report, state: &mut ExplorerState) {
                     ui.selectable_value(&mut state.grouping, value, label);
                 }
             });
-        diagnostics(ui, report);
         let width = (ui.available_width() - 290.0).clamp(100.0, 300.0);
         widgets::search_field(ui, &mut state.search, "Search findings", width);
         egui::ComboBox::from_id_salt("osv-severity-filter")
@@ -143,6 +215,7 @@ pub(super) fn package_tip(hit: &Hit, base: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sweeploom_osv::Package;
 
     #[test]
     fn the_package_tooltip_lists_the_projects_that_use_it() {
@@ -180,6 +253,7 @@ mod tests {
             ..Hit::default()
         };
         let report = Report {
+            packages: Vec::new(),
             checked: 2_000,
             hits: (0..2_000)
                 .map(|index| Hit {
@@ -209,6 +283,44 @@ mod tests {
             let fit = widgets::fit::last(&ctx).expect("page fit");
             assert!(!fit.fallback && fit.overflow <= 1.0, "{size:?}: {fit:?}");
             assert!(fit.trailing, "the report must end in its scrolling results");
+        }
+    }
+
+    #[test]
+    fn installed_packages_fill_the_results_surface_even_without_advisories() {
+        let report = Report {
+            packages: (0..250)
+                .map(|index| Package {
+                    name: format!("package-{index}"),
+                    version: "1.0.0".into(),
+                    ecosystem: if index % 2 == 0 { "npm" } else { "PyPI" }.into(),
+                    source: if index % 2 == 0 { "npm" } else { "pip" }.into(),
+                })
+                .collect(),
+            checked: 250,
+            hits: Vec::new(),
+            notes: Vec::new(),
+            partial: false,
+        };
+        let mut app = crate::app::for_layout_tests();
+        app.nav = crate::nav::Nav::Watch;
+        app.watch.set_view(crate::watch::WatchView::Packages);
+        app.advisory.scope = super::super::Scope::Installed;
+        app.advisory.report = Some(report);
+        for size in [egui::vec2(880.0, 600.0), egui::vec2(1600.0, 900.0)] {
+            let ctx = egui::Context::default();
+            crate::theme::apply(&ctx, crate::prefs::ThemeMode::Dark, 1.0);
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    ..egui::RawInput::default()
+                };
+                let _ = ctx.run(input, |ctx| crate::chrome::draw(ctx, &mut app));
+            }
+            let fit = widgets::fit::last(&ctx).expect("page fit");
+            assert!(!fit.fallback && fit.overflow <= 1.0, "{size:?}: {fit:?}");
+            assert!(fit.trailing, "installed packages need a scrolling list");
+            assert!(fit.trailing_height >= 150.0, "{size:?}: {fit:?}");
         }
     }
 }

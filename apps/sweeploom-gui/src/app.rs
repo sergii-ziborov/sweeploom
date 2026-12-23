@@ -67,6 +67,8 @@ pub struct SweepLoomApp {
     pub(crate) native_cleanup: crate::native_cleanup::NativeCleanup,
     pub(crate) disk_actions: crate::disk_actions::DiskActions,
     pub(crate) expanded_explorer: HashSet<String>,
+    /// Folder at the centre of the map and at the root of the All list.
+    pub(crate) explorer_folder: Option<PathBuf>,
     pub(crate) history: HistoryStore,
     pub(crate) history_board: crate::screens::HistoryBoard,
     pub(crate) inventory: Option<InventoryReport>,

@@ -16,6 +16,8 @@ mod detail;
 mod explorer;
 #[path = "advisories_job.rs"]
 mod job;
+#[path = "advisories_packages.rs"]
+mod packages;
 #[path = "advisories_report.rs"]
 mod report;
 #[path = "advisories_rows.rs"]
@@ -103,6 +105,7 @@ pub fn ui_advisories(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             report,
             Path::new(state.folder.trim()),
             &mut state.explorer,
+            state.scope == Scope::Installed,
         );
     } else if state.scope == Scope::Project && !busy && state.error.is_none() {
         widgets::caption(

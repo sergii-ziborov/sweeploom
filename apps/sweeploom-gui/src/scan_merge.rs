@@ -157,6 +157,7 @@ pub(super) fn apply_tree(app: &mut SweepLoomApp, report: InventoryReport) {
     if !same_root {
         app.expanded_explorer.clear();
         app.selected_explorer.clear();
+        app.explorer_folder = None;
     }
     app.inventory = Some(report);
     app.action_message = Some("Folders ready.".to_owned());

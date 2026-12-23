@@ -57,6 +57,7 @@ pub(crate) fn open_scan(app: &mut SweepLoomApp, index: usize) {
     app.inventory_error = None;
     app.selected_explorer.clear();
     app.expanded_explorer.clear();
+    app.explorer_folder = None;
     app.go(Dest::Explorer);
 }
 

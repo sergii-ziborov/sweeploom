@@ -1,6 +1,7 @@
-//! Made-up window and tab titles for the Inspector shots. Invented, not read from
-//! the machine.
+//! Made-up window and tab titles for Browser and Inspector shots. Invented, not
+//! read from the machine.
 
+use sweeploom_browser::{CompanionTabs, StoredCompanion, TabSnapshot};
 use sweeploom_tabs::{OpenTab, OpenWindow, Titles};
 
 fn tab(window: usize, title: &str, active: bool) -> OpenTab {
@@ -57,6 +58,38 @@ pub(super) fn edge_titles() -> Titles {
             .collect(),
         timed_out: false,
         unreadable: 0,
+    }
+}
+
+/// Fresh companion details matching the invented Edge titles in screenshot tours.
+pub(super) fn edge_companion() -> StoredCompanion {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64);
+    let tabs = edge_titles()
+        .tabs
+        .into_iter()
+        .enumerate()
+        .map(|(index, tab)| TabSnapshot {
+            tab_id: index as i64 + 1,
+            window_id: tab.window as i64 + 1,
+            title: tab.title,
+            url: format!("https://example.com/pages/{}", index + 1),
+            last_accessed_ms: Some(now),
+            pinned: index == 2,
+            audible: index == 3,
+            discarded: index == 4,
+            incognito: false,
+        })
+        .collect();
+    StoredCompanion {
+        written_unix_ms: now,
+        tabs: CompanionTabs {
+            tabs,
+            active_tab_id: Some(1),
+        },
+        instance_id: "edge-shot".into(),
+        epoch: 1,
     }
 }
 

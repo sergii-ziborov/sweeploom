@@ -34,6 +34,11 @@ pub fn ui_storage(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         show_map(app, ui);
         return;
     }
+    if app.native_cleanup.filter() == Filter::All
+        && let Some(report) = app.inventory.as_ref()
+    {
+        disk_map::location(ui, &report.tree, &mut app.explorer_folder);
+    }
     explorer_chips::draw(app, ui);
     footnote(app, ui);
     if !tool {
@@ -47,7 +52,7 @@ fn show_map(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         return;
     };
     let volume = disk_map::volume_of(&report.root, &app.volumes);
-    disk_map::show(ui, &report.tree, volume);
+    disk_map::show(ui, &report.tree, volume, &mut app.explorer_folder);
 }
 
 /// `Not split out in this scan: Gradle cache (inside ~/.gradle)`, quiet, under the chips.

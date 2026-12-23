@@ -161,6 +161,16 @@ fn browser_trees(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
 
 fn browser_tabs(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
     browser(app, crate::screens::BrowserPane::Tabs);
+    app.browser.tab_view = crate::screens::BrowserTabsView::OpenTabs;
+    app.browser.titles.pin(super::titles::edge_titles());
+    app.browser.companion = Some(super::titles::edge_companion());
+    app.browser.companion_at = Some(std::time::Instant::now());
+    app.browser.companion_error = None;
+}
+
+fn browser_processes(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
+    browser_tabs(app, ctx, picks);
+    app.browser.tab_view = crate::screens::BrowserTabsView::Processes;
 }
 
 fn browser_later(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
@@ -230,6 +240,27 @@ pub(super) fn shots() -> Vec<ShotSpec> {
         )),
         shot("browser-trees", Nav::Browser, browser_trees, 3, false),
         shot("browser-tabs", Nav::Browser, browser_tabs, 3, false),
+        small(shot(
+            "browser-tabs-880",
+            Nav::Browser,
+            browser_tabs,
+            3,
+            false,
+        )),
+        shot(
+            "browser-processes",
+            Nav::Browser,
+            browser_processes,
+            3,
+            false,
+        ),
+        small(shot(
+            "browser-processes-880",
+            Nav::Browser,
+            browser_processes,
+            3,
+            false,
+        )),
         shot("browser-later", Nav::Browser, browser_later, 3, false),
     ]
 }
