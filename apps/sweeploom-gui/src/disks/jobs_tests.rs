@@ -254,6 +254,7 @@ fn refresh_requests_wait_out_the_debounce() {
     data.want_snapshot();
     frame(&ctx, true, |ctx| data.poll(ctx, false));
     assert!(wait_reads(&mut data, &ctx, &seen, 2));
+    assert!(wait_for(&mut data, &ctx, |data| data.job().is_none()));
     data.want_snapshot();
     frame(&ctx, true, |ctx| data.poll(ctx, false));
     thread::sleep(Duration::from_millis(100));

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use sweeploom_core::CandidateId;
 use sweeploom_dev::ReviewRow;
-use sweeploom_storage::{InventoryReport, ScanTick, is_discoverable_below};
+use sweeploom_storage::{InventoryReport, ScanTick, is_discoverable_below, path_is_under};
 
 use super::RebuildMsg;
 use crate::app::SweepLoomApp;
@@ -149,7 +149,7 @@ pub(super) fn apply_tree(app: &mut SweepLoomApp, report: InventoryReport) {
     // A verdict belongs to the tree it was made against. The new scan drops them; the next
     // Clean generated click checks the projects again.
     app.review
-        .retain(|row| !row.candidate.path.starts_with(&report.root));
+        .retain(|row| !path_is_under(&row.candidate.path, &report.root));
     let same_root = app
         .inventory
         .as_ref()
