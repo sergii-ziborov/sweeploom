@@ -53,7 +53,7 @@ pub fn visible_lines(root: &DirectoryNode, sort: Sort, expanded: &HashSet<String
     tree_lines(root, sort, expanded, &|_| 0).rows
 }
 
-/// [`visible_lines`], ordered by `delta` when the sort is by Change.
+/// The tree's rows, ordered by `delta` when the sort is by Change.
 pub(super) fn tree_lines(
     root: &DirectoryNode,
     sort: Sort,
