@@ -7,6 +7,7 @@ use sweeploom_core::{ActivityEvidence, ActivityState};
 
 use super::facts::{ProjectFacts, WalkedSubtree};
 use crate::classify::{PathCategory, classify_path_component};
+use crate::{path_is_under, same_path};
 
 /// Limits that keep RAM bounded on huge trees.
 #[derive(Clone, Copy, Debug)]
@@ -272,10 +273,10 @@ impl InventoryReport {
 
 /// Descend only along `path`'s ancestors instead of searching the whole tree.
 fn find_node<'a>(node: &'a DirectoryNode, path: &Path) -> Option<&'a DirectoryNode> {
-    if node.path == path {
+    if same_path(&node.path, path) {
         return Some(node);
     }
-    if !path.starts_with(&node.path) {
+    if !path_is_under(path, &node.path) {
         return None;
     }
     node.children

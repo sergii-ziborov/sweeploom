@@ -66,7 +66,10 @@ fn a_warned_selection_is_cleanable_and_says_why_it_is_cautioned() {
     let summary = summarize(&[warned()], &[]);
     assert_eq!(
         summary.note(1),
-        "1 selected · 3.8 GB cleanable (uncommitted changes in project)"
+        format!(
+            "1 selected · {} cleanable (uncommitted changes in project)",
+            crate::format::format_bytes(4_100_000_000)
+        )
     );
     assert_eq!(summary.hint("fallback"), "fallback");
 }
@@ -76,7 +79,10 @@ fn a_mixed_selection_reports_both_sides() {
     let summary = summarize(&[warned()], &[busy("node_modules")]);
     assert_eq!(
         summary.note(2),
-        "2 selected · 3.8 GB cleanable (uncommitted changes in project) · 1 blocked: cargo.exe is using it"
+        format!(
+            "2 selected · {} cleanable (uncommitted changes in project) · 1 blocked: cargo.exe is using it",
+            crate::format::format_bytes(4_100_000_000)
+        )
     );
 }
 

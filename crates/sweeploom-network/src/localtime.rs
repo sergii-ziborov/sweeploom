@@ -14,9 +14,7 @@ pub fn local_utc_offset_secs(at: SystemTime) -> i64 {
 
 #[cfg(unix)]
 fn offset(unix: i64) -> i64 {
-    let Ok(time) = libc::time_t::try_from(unix) else {
-        return 0;
-    };
+    let time: libc::time_t = unix;
     // SAFETY: `tm` is a writable zeroed struct and `time` outlives the call;
     // `localtime_r` is thread-safe and fills only `tm`.
     unsafe {
@@ -24,7 +22,7 @@ fn offset(unix: i64) -> i64 {
         if libc::localtime_r(&raw const time, &raw mut tm).is_null() {
             return 0;
         }
-        i64::from(tm.tm_gmtoff)
+        tm.tm_gmtoff
     }
 }
 

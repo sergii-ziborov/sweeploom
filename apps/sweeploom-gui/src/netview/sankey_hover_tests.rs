@@ -135,7 +135,9 @@ fn a_click_on_a_node_opens_its_modal_and_ctrl_click_on_an_app_inspects_it() {
     let any = map.find(node_tooltip);
     let click = map.click(any, Modifiers::NONE);
     assert!(matches!(click, Some(Click::Node(_))), "{click:?}");
-    let app = map.find(|text| text.contains("Ctrl+click to inspect") || text.contains("Cmd+click"));
+    let app = map.find(|text| {
+        text.contains("Ctrl+click to inspect") || text.contains("Cmd+click to inspect")
+    });
     assert!(matches!(
         map.click(app, Modifiers::NONE),
         Some(Click::Node(NodeRef::App { .. }))

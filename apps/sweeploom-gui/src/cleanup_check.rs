@@ -3,6 +3,7 @@
 
 use super::*;
 use sweeploom_core::{Candidate, ProcessSnapshot};
+use sweeploom_storage::path_is_under;
 use sweeploom_workstation::catalog::Policy;
 
 /// A Clean click that would check more projects than this asks first: that is a long walk.
@@ -45,7 +46,7 @@ impl SweepLoomApp {
             .filter(|project| {
                 paths
                     .iter()
-                    .any(|path| path.starts_with(project) || project.starts_with(path))
+                    .any(|path| path_is_under(path, project) || path_is_under(project, path))
             })
             .cloned()
             .collect()
@@ -121,7 +122,7 @@ impl SweepLoomApp {
         let mut out: Vec<Candidate> = Vec::new();
         for item in cache_matches(index) {
             let cache = item.policy == Some(Policy::Cache);
-            let selected = paths.iter().any(|path| item.path.starts_with(path));
+            let selected = paths.iter().any(|path| path_is_under(&item.path, path));
             let used = processes
                 .iter()
                 .any(|process| process.uses_path(&item.path));
@@ -153,7 +154,7 @@ impl SweepLoomApp {
             || self.native_cleanup.index().is_some_and(|index| {
                 cache_matches(index).any(|item| {
                     item.policy == Some(Policy::Cache)
-                        && paths.iter().any(|path| item.path.starts_with(path))
+                        && paths.iter().any(|path| path_is_under(&item.path, path))
                 })
             })
     }

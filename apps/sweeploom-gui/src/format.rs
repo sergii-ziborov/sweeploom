@@ -176,12 +176,21 @@ fn format_cores(cores: f32) -> String {
 /// Home-relative path for compact captions.
 #[must_use]
 pub fn tilde(path: &Path, home: &Path) -> String {
-    let plain = std::path::PathBuf::from(short_path(path));
-    let home = std::path::PathBuf::from(short_path(home));
-    plain.strip_prefix(&home).map_or_else(
-        |_| plain.display().to_string(),
-        |rest| format!("~/{}", rest.display()),
-    )
+    let plain = short_path(path);
+    let home = short_path(home);
+    if !sweeploom_storage::path_is_under(Path::new(&plain), Path::new(&home)) {
+        return plain;
+    }
+    let home_parts = home
+        .trim_end_matches(['/', '\\'])
+        .split(['/', '\\'])
+        .count();
+    let rest = plain
+        .split(['/', '\\'])
+        .skip(home_parts)
+        .collect::<Vec<_>>()
+        .join("/");
+    format!("~/{rest}")
 }
 
 #[cfg(test)]
@@ -195,6 +204,13 @@ mod tests {
         assert_eq!(
             tilde(Path::new("/Users/a/.codex"), Path::new("/Users/a")),
             "~/.codex"
+        );
+        assert_eq!(
+            tilde(
+                Path::new(r"C:\Users\a\Documents\GitHub"),
+                Path::new(r"C:\Users\a")
+            ),
+            "~/Documents/GitHub"
         );
     }
 

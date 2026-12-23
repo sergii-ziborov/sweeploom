@@ -18,6 +18,7 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use sweeploom_storage::path_file_name;
 use sweeploom_vault::{
     ControlOutcome, ControlRequest, ControlRow, Layout, encode_ok, encode_rows, shown_text,
     valid_host,
@@ -92,9 +93,7 @@ impl Client {
             || "unknown".to_owned(),
             |path| path.to_string_lossy().to_lowercase(),
         );
-        let file = image
-            .and_then(Path::file_name)
-            .map(|name| name.to_string_lossy().into_owned());
+        let file = image.map(path_file_name).filter(|name| !name.is_empty());
         let label = match (file, pid) {
             (Some(file), Some(pid)) => Some(format!("{file} (pid {pid})")),
             (Some(file), None) => Some(file),

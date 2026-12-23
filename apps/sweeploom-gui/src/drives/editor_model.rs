@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use crossbeam_channel::Receiver;
 use eframe::egui;
 use sweeploom_drivesync::{ConflictRule, DriveConfig, Job, Mode, Source};
+use sweeploom_storage::path_file_name;
 
 use super::DriveId;
 use super::config_rules::{self, JobExt};
@@ -225,10 +226,7 @@ impl Editor {
     }
 
     pub(super) fn default_name(&self) -> String {
-        Path::new(&self.folder)
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default()
+        path_file_name(Path::new(&self.folder))
     }
 
     pub(super) fn poll_picker(&mut self, ctx: &egui::Context) {

@@ -120,6 +120,12 @@ fn the_worker_rewrites_old_copies_once_and_they_still_open() {
     let mut names = Vec::new();
     for entry in std::fs::read_dir(&dir).unwrap() {
         let path = entry.unwrap().path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "lock")
+        {
+            continue;
+        }
         let bytes = std::fs::read(&path).unwrap();
         assert!(!has_hello(&bytes), "{path:?}");
         // Same vault, same body: the passphrase still opens a restored copy.

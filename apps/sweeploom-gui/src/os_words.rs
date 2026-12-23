@@ -137,6 +137,9 @@ mod tests {
         assert_eq!((this_device(), trash_name()), want);
         assert_eq!(file_manager(), file_manager_for(CURRENT));
         assert_eq!(os_lock(), os_lock_for(CURRENT));
-        assert_eq!(biometric().is_some(), cfg!(windows));
+        assert_eq!(
+            biometric().is_some(),
+            cfg!(windows) || (cfg!(target_os = "macos") && !crate::edition::STORE)
+        );
     }
 }

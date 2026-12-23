@@ -9,6 +9,7 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use sweeploom_drivesync::{DriveConfig, LIMITS};
+use sweeploom_storage::path_file_name;
 
 /// Names Windows reserves, with or without an extension.
 const RESERVED: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
@@ -108,11 +109,13 @@ pub(super) fn problem(drive: &DriveConfig) -> Option<String> {
 
 /// The default target for a source folder: its name, with ` (2)`, ` (3)` on a clash.
 pub(super) fn default_target(source: &Path, taken: &[&str]) -> String {
-    let base = source
-        .file_name()
-        .map(|name| name.to_string_lossy().trim_matches(['.', ' ']).to_owned())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "Folder".to_owned());
+    let name = path_file_name(source);
+    let base = name.trim_matches(['.', ' ']);
+    let base = if base.is_empty() {
+        "Folder".to_owned()
+    } else {
+        base.to_owned()
+    };
     let clash = |name: &str| taken.iter().any(|other| overlaps(other, name));
     if !clash(&base) {
         return base;

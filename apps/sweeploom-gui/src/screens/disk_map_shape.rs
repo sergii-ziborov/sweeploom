@@ -3,7 +3,7 @@
 use std::f32::consts::{FRAC_PI_2, TAU};
 use std::path::{Path, PathBuf};
 
-use sweeploom_storage::DirectoryNode;
+use sweeploom_storage::{DirectoryNode, path_is_under, same_path};
 
 use super::{Arc, Layout};
 
@@ -40,10 +40,10 @@ pub(crate) fn root_label(path: &Path) -> String {
 
 /// The node at `path` below `node`, `node` included.
 pub(crate) fn find<'a>(node: &'a DirectoryNode, path: &Path) -> Option<&'a DirectoryNode> {
-    if node.path == path {
+    if same_path(&node.path, path) {
         return Some(node);
     }
-    if !path.starts_with(&node.path) {
+    if !path_is_under(path, &node.path) {
         return None;
     }
     node.children.iter().find_map(|child| find(child, path))
@@ -114,9 +114,7 @@ pub(super) fn family_bytes(node: &DirectoryNode) -> u64 {
 }
 
 pub(super) fn name_of(path: &Path) -> String {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .map_or_else(|| root_label(path), str::to_owned)
+    root_label(path)
 }
 
 /// The one line under the map for `arc`: name, size, share of `base` and file count.
@@ -152,11 +150,11 @@ pub(crate) fn breadcrumbs(
     let Some(zoom) = zoom else {
         return out;
     };
-    while deep.path != zoom {
+    while !same_path(&deep.path, zoom) {
         let Some(next) = deep
             .children
             .iter()
-            .find(|child| zoom.starts_with(&child.path))
+            .find(|child| path_is_under(zoom, &child.path))
         else {
             break;
         };

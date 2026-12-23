@@ -104,10 +104,15 @@ fn the_first_sighting_fires_and_a_second_run_of_the_same_file_is_silent() {
         (first.rule, first.severity),
         ("app.usb_exec", Severity::Medium)
     );
+    let bus = if cfg!(target_os = "macos") {
+        "external drive"
+    } else {
+        "USB"
+    };
     assert!(
-        first
-            .title
-            .contains("started from a removable drive (E: 'KINGSTON', USB)"),
+        first.title.contains(&format!(
+            "started from a removable drive (E: 'KINGSTON', {bus})"
+        )),
         "{}",
         first.title
     );

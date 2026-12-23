@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use crossbeam_channel::{Receiver, Sender};
 use sweeploom_procio::Signature;
+#[cfg(test)]
+use sweeploom_storage::path_file_name;
 
 /// How long a check may stay unanswered before the file counts as unchecked.
 const PATIENCE: Duration = Duration::from_secs(120);
@@ -217,11 +219,9 @@ pub(crate) fn fake(path: &Path) -> Signature {
     if lower.contains("unsigned") {
         return Signature::Invalid;
     }
-    let stem = path
-        .file_stem()
-        .map(|stem| stem.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    let name = match stem.as_str() {
+    let file = path_file_name(path).to_lowercase();
+    let stem = file.strip_suffix(".exe").unwrap_or(&file);
+    let name = match stem {
         _ if lower.contains("foreign") => "Other Vendor, Inc.",
         "claude" => "Anthropic, PBC",
         "codex" => "OpenAI, L.L.C.",

@@ -103,9 +103,9 @@ pub(super) fn first_run(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         if mismatch {
             tone_line(ui, "The two passphrases differ.", Tone::Warn);
         }
-        if app.vault.hello.supported == Some(true) {
-            let label = format!("Unlock with {} after creating", "Windows Hello");
-            widgets::check_label(ui, &mut app.vault.card.hello_create, &label);
+        if cfg!(windows) && app.vault.hello.supported == Some(true) {
+            let label = "Unlock with Windows Hello after creating";
+            widgets::check_label(ui, &mut app.vault.card.hello_create, label);
         }
         let ready = !app.vault.card.pass.is_empty()
             && !mismatch

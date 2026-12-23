@@ -17,7 +17,9 @@ mod staging;
 
 pub use disk_usage::{DiskUsage, directory_disk_usage};
 pub use parallel::{parallel_map, walk_workers};
-pub use paths::{canonical_path, map_firmlink, strip_verbatim};
+pub use paths::{
+    canonical_path, map_firmlink, path_file_name, path_is_under, same_path, strip_verbatim,
+};
 
 pub use classify::{
     PathCategory, classify_path_component, is_project_marker, is_project_marker_name,

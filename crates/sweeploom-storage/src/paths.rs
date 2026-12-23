@@ -22,6 +22,58 @@ pub fn map_firmlink(path: &Path) -> PathBuf {
     }
 }
 
+/// Last path component, accepting either separator even in a report from another OS.
+#[must_use]
+pub fn path_file_name(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    let trimmed = text.trim_end_matches(['/', '\\']);
+    if trimmed.is_empty() || (trimmed.len() == 2 && trimmed.ends_with(':')) {
+        return String::new();
+    }
+    trimmed
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(trimmed)
+        .to_owned()
+}
+
+fn folded(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    let text = if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else {
+        text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned()
+    };
+    let windows = cfg!(windows) || text.starts_with(r"\\") || text.as_bytes().get(1) == Some(&b':');
+    let text = if windows {
+        text.replace('\\', "/").to_lowercase()
+    } else {
+        text
+    };
+    let trimmed = text.trim_end_matches('/');
+    if trimmed.is_empty() && text.starts_with('/') {
+        "/".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// Equal paths, ignoring separator style and Windows case on every host OS.
+#[must_use]
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    folded(a) == folded(b)
+}
+
+/// `path` is `root` or below it, with the same rules as [`same_path`].
+#[must_use]
+pub fn path_is_under(path: &Path, root: &Path) -> bool {
+    let (path, root) = (folded(path), folded(root));
+    path == root
+        || path
+            .strip_prefix(&root)
+            .is_some_and(|rest| root.ends_with('/') || rest.starts_with('/'))
+}
+
 /// Remove the Windows verbatim prefix; other platforms return the path as is.
 #[must_use]
 pub fn strip_verbatim(path: &Path) -> PathBuf {
@@ -70,5 +122,20 @@ mod tests {
         ] {
             assert_eq!(map_firmlink(Path::new(same)), Path::new(same), "{same}");
         }
+    }
+
+    #[test]
+    fn report_paths_accept_either_separator_on_every_host() {
+        let root = Path::new(r"C:\Users\Me");
+        let child = Path::new(r"C:\Users\Me\Documents");
+        assert!(path_is_under(child, root));
+        assert!(path_is_under(root, root));
+        assert!(!path_is_under(Path::new(r"C:\Users\Melon"), root));
+        assert!(same_path(root, Path::new("c:/users/me/")));
+        assert_eq!(path_file_name(child), "Documents");
+        assert_eq!(path_file_name(Path::new("/tmp/report")), "report");
+        assert_eq!(path_file_name(Path::new(r"C:\")), "");
+        assert_eq!(path_file_name(Path::new("/")), "");
+        assert!(path_is_under(Path::new("/tmp/report"), Path::new("/")));
     }
 }

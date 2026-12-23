@@ -20,7 +20,7 @@ pub(crate) fn parse_addr(field: &str) -> Option<SocketAddr> {
         8 => IpAddr::V4(Ipv4Addr::from(word(ip)?)),
         32 => {
             let mut octets = [0_u8; 16];
-            for (index, chunk) in octets.chunks_exact_mut(4).enumerate() {
+            for (index, chunk) in octets.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 chunk.copy_from_slice(&word(ip.get(index * 8..index * 8 + 8)?)?);
             }
             IpAddr::V6(Ipv6Addr::from(octets))
