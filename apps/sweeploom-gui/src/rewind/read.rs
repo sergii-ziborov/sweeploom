@@ -33,13 +33,16 @@ pub(crate) fn wide_page(ctx: &egui::Context) -> bool {
 /// Screens that draw the shown moment. Every other screen draws inside
 /// `with_live` and always shows now.
 pub(crate) fn timeline_screen(app: &SweepLoomApp) -> bool {
-    use crate::screens::{BrowserPane, HistoryView};
+    use crate::screens::{BrowserPane, HistoryView, ProcessView};
     use crate::watch::WatchView;
     match app.nav {
         Nav::Overview | Nav::Sessions | Nav::Network => true,
         Nav::History => app.history_view == HistoryView::Activity,
         Nav::Watch => app.watch.view() == WatchView::Alerts,
-        Nav::Browser => app.browser.pane == BrowserPane::Trees,
+        Nav::Browser => {
+            app.browser.pane == BrowserPane::Processes
+                && app.browser.process_view == ProcessView::Tree
+        }
         _ => false,
     }
 }

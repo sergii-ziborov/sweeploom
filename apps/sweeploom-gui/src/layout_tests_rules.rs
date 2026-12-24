@@ -2,7 +2,6 @@
 //! block that took the rest of the page.
 
 use crate::nav::Nav;
-use crate::screens::BrowserPane;
 use crate::top_tabs::{NetView, TabKey};
 use crate::watch::WatchView;
 
@@ -12,10 +11,9 @@ use crate::watch::WatchView;
 pub(super) fn trailing(nav: Nav, key: Option<TabKey>) -> bool {
     match nav {
         Nav::Overview | Nav::Sessions | Nav::History | Nav::Ai => true,
-        // Their empty states in the fixture draw a card or a caption: no saved Explorer scan,
-        // no Later shelf.
+        // Their empty states in the fixture draw a card or a caption: no saved Explorer scan.
         Nav::Cleanup | Nav::Projects => false,
-        Nav::Browser => !matches!(key, Some(TabKey::Browser(BrowserPane::Later))),
+        Nav::Browser => true,
         Nav::Network => matches!(key, Some(TabKey::Network(NetView::Processes))),
         // Alerts and Rules end in a list or table. Packages is the advisories
         // table, which takes the rest through `table_scroll_height`.

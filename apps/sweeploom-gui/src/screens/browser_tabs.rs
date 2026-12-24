@@ -2,9 +2,10 @@
 
 use sweeploom_browser::process_caption;
 use sweeploom_core::{BrowserPart, ProcessKey, ProcessSnapshot, browser_identity};
-use sweeploom_tabs::{Request, Titles};
+use sweeploom_tabs::Titles;
 
-use super::browser_pages::{draw_pages, title_request};
+#[cfg(test)]
+use super::browser_pages::title_request;
 use crate::format::{cpu_percent_label, format_bytes};
 use crate::sort::{Col, Sort, header_cell};
 use crate::widgets::table_scroll_height;
@@ -28,17 +29,6 @@ struct TaskRow {
 }
 
 pub fn draw(app: &mut crate::app::SweepLoomApp, ui: &mut egui::Ui) {
-    if sweeploom_tabs::support().windows {
-        let request = app
-            .snapshot
-            .as_ref()
-            .map_or_else(Request::default, |snapshot| {
-                title_request(&snapshot.processes)
-            });
-        app.browser.titles.want(ui.ctx(), request);
-        ui.ctx().request_repaint_after(crate::open_titles::REFRESH);
-    }
-    draw_pages(ui, app.browser.titles.latest());
     draw_processes(app, ui);
 }
 

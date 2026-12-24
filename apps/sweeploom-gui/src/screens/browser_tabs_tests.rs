@@ -1,5 +1,5 @@
-use super::super::browser_pages::visible_pages;
-use super::super::browser_state::BrowserPane;
+use super::super::browser_pages::{PageRow, page_rows, visible_pages};
+use super::super::browser_state::{BrowserPane, PageKey};
 use super::*;
 use std::{path::PathBuf, time::Duration};
 use sweeploom_core::{NetworkSnapshot, ProcessKey, ProcessSafetyClass};
@@ -48,15 +48,38 @@ fn titles() -> Titles {
 }
 
 #[test]
-fn browser_header_names_the_task_view_processes() {
+fn browser_has_real_pages_and_processes_tabs_only() {
     let app = crate::app::for_tests();
-    let (tabs, _) = crate::screens::browser_top_tabs(&app);
-    let processes = tabs
-        .iter()
-        .find(|tab| tab.key == crate::top_tabs::TabKey::Browser(BrowserPane::Tabs))
-        .expect("process pane");
-    assert_eq!(processes.label, "Processes");
-    assert!(!tabs.iter().any(|tab| tab.label == "Tabs"));
+    assert_eq!(app.browser.pane, BrowserPane::Pages);
+    let (tabs, selected) = crate::screens::browser_top_tabs(&app);
+    let labels: Vec<_> = tabs.iter().map(|tab| tab.label).collect();
+    assert_eq!(labels, ["Pages", "Processes"]);
+    assert_eq!(
+        selected,
+        crate::top_tabs::TabKey::Browser(BrowserPane::Pages)
+    );
+    assert!(
+        !tabs
+            .iter()
+            .any(|tab| tab.label == "Later" || tab.label == "Trees")
+    );
+}
+
+#[test]
+fn page_rows_keep_tab_strip_identity_when_flattened() {
+    let groups = visible_pages(&titles());
+    let rows = page_rows(&groups, &std::collections::HashSet::new());
+    assert!(rows.iter().any(|row| matches!(
+        row,
+        PageRow::Page {
+            key: PageKey {
+                pid: 10,
+                window: 0,
+                ordinal: 0
+            },
+            ..
+        }
+    )));
 }
 
 #[test]

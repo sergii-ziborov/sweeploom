@@ -7,20 +7,39 @@ use sweeploom_core::{ProcessKey, SessionId};
 use crate::sort::Sort;
 
 /// Sub-view on the Browser screen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum BrowserPane {
-    /// OS process trees.
-    Trees,
+    /// Visible browser windows and their pages.
+    #[default]
+    Pages,
+    /// Browser processes, as a tree or a flat table.
+    Processes,
+}
+
+/// Process presentation inside the Processes pane.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ProcessView {
+    /// Browser-session process trees.
+    Tree,
     /// Individual browser and helper processes.
-    Tabs,
-    /// Saved URLs.
-    Later,
+    #[default]
+    Flat,
+}
+
+/// Stable identity of a page in its browser window's tab strip.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PageKey {
+    pub pid: u32,
+    pub window: usize,
+    pub ordinal: usize,
 }
 
 /// Selection and sort for Browser.
 pub struct BrowserUi {
     /// Visible pane.
     pub pane: BrowserPane,
+    /// Process presentation inside Processes.
+    pub process_view: ProcessView,
     /// Process table sort.
     pub tree_sort: Sort,
     /// Tab table sort.
@@ -33,27 +52,28 @@ pub struct BrowserUi {
     pub selected_tab: Option<ProcessKey>,
     /// Visible window titles, independent of the Inspector's reader.
     pub titles: crate::open_titles::OpenTitles,
-    /// Later URLs checked for reopen/remove.
-    pub later_urls: HashSet<String>,
+    /// Window groups collapsed on Pages.
+    pub collapsed_pages: HashSet<(u32, usize)>,
+    /// Page selected on Pages.
+    pub selected_page: Option<PageKey>,
     /// Confirm stop helpers.
     pub confirm_helpers: bool,
-    /// Entries on the Later shelf, as last read.
-    pub later_count: usize,
 }
 
 impl Default for BrowserUi {
     fn default() -> Self {
         Self {
-            pane: BrowserPane::Trees,
+            pane: BrowserPane::default(),
+            process_view: ProcessView::default(),
             tree_sort: Sort::size_desc(),
             tab_sort: Sort::size_desc(),
             tree_ids: HashSet::new(),
             selected_tree: None,
             selected_tab: None,
             titles: crate::open_titles::OpenTitles::default(),
-            later_urls: HashSet::new(),
+            collapsed_pages: HashSet::new(),
+            selected_page: None,
             confirm_helpers: false,
-            later_count: 0,
         }
     }
 }

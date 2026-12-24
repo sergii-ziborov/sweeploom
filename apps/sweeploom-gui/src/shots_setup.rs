@@ -156,21 +156,24 @@ fn browser(app: &mut SweepLoomApp, pane: crate::screens::BrowserPane) {
     pick(app, TabKey::Browser(pane));
 }
 
+fn browser_pages(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
+    browser(app, crate::screens::BrowserPane::Pages);
+    app.browser.titles.pin(super::titles::edge_titles());
+}
+
 fn browser_trees(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
-    browser(app, crate::screens::BrowserPane::Trees);
+    browser(app, crate::screens::BrowserPane::Processes);
+    app.browser.process_view = crate::screens::ProcessView::Tree;
 }
 
 fn browser_tabs(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
-    browser(app, crate::screens::BrowserPane::Tabs);
+    browser(app, crate::screens::BrowserPane::Processes);
+    app.browser.process_view = crate::screens::ProcessView::Flat;
     app.browser.titles.pin(super::titles::edge_titles());
 }
 
 fn browser_processes(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
     browser_tabs(app, ctx, picks);
-}
-
-fn browser_later(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
-    browser(app, crate::screens::BrowserPane::Later);
 }
 
 /// Overview through Browser, in tour order.
@@ -235,11 +238,11 @@ pub(super) fn shots() -> Vec<ShotSpec> {
             true,
         )),
         shot("browser-trees", Nav::Browser, browser_trees, 3, false),
-        shot("browser-tabs", Nav::Browser, browser_tabs, 3, false),
+        shot("browser-pages", Nav::Browser, browser_pages, 3, false),
         small(shot(
-            "browser-tabs-880",
+            "browser-pages-880",
             Nav::Browser,
-            browser_tabs,
+            browser_pages,
             3,
             false,
         )),
@@ -257,6 +260,5 @@ pub(super) fn shots() -> Vec<ShotSpec> {
             3,
             false,
         )),
-        shot("browser-later", Nav::Browser, browser_later, 3, false),
     ]
 }

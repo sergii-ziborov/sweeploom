@@ -4,7 +4,6 @@ mod advisories;
 mod ai;
 mod ai_rows;
 mod browser;
-mod browser_later;
 mod browser_pages;
 mod browser_state;
 mod browser_tabs;
@@ -69,7 +68,7 @@ pub use advisories::{AdvisoryState, ui_advisories};
 pub use ai::ui_ai;
 pub use ai_rows::AiGroup;
 pub use browser::ui_browser;
-pub use browser_state::BrowserUi;
+pub use browser_state::{BrowserUi, ProcessView};
 #[cfg(debug_assertions)]
 pub(crate) use explorer_rows::path_key;
 #[cfg(test)]
