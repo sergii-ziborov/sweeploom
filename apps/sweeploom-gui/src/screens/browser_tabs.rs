@@ -4,7 +4,7 @@ use sweeploom_browser::process_caption;
 use sweeploom_core::{BrowserPart, ProcessKey, ProcessSnapshot, browser_identity};
 use sweeploom_tabs::{Request, Titles};
 
-use super::browser_pages::title_request;
+use super::browser_pages::{draw_pages, title_request};
 use crate::format::{cpu_percent_label, format_bytes};
 use crate::sort::{Col, Sort, header_cell};
 use crate::widgets::table_scroll_height;
@@ -38,13 +38,14 @@ pub fn draw(app: &mut crate::app::SweepLoomApp, ui: &mut egui::Ui) {
         app.browser.titles.want(ui.ctx(), request);
         ui.ctx().request_repaint_after(crate::open_titles::REFRESH);
     }
+    draw_pages(ui, app.browser.titles.latest());
     draw_processes(app, ui);
 }
 
 fn draw_processes(app: &mut crate::app::SweepLoomApp, ui: &mut egui::Ui) {
     crate::widgets::caption(
         ui,
-        "Live OS process data. Select a row for details. Window titles belong to main browser processes; addresses appear only when exposed by a process command line.",
+        "Live OS process data. Page titles come from visible browser windows and are not tied to renderer PIDs. Addresses open only when exposed by a process command line.",
     );
     let Some(rows) = app
         .snapshot
@@ -86,9 +87,17 @@ fn collect(processes: &[ProcessSnapshot], titles: Option<&Titles>) -> Vec<TaskRo
         .filter_map(|process| {
             let identity = browser_identity(process)?;
             let address = crate::inspect::page_url(&process.command);
-            let window = (identity.part == BrowserPart::Main)
+            let main_titles = (identity.part == BrowserPart::Main)
                 .then_some(titles)
-                .flatten()
+                .flatten();
+            let active_page = main_titles.and_then(|titles| {
+                titles
+                    .tabs
+                    .iter()
+                    .find(|tab| tab.pid == process.pid && tab.active)
+                    .map(|tab| tab.title.clone())
+            });
+            let window = main_titles
                 .and_then(|titles| {
                     titles
                         .windows
@@ -96,7 +105,7 @@ fn collect(processes: &[ProcessSnapshot], titles: Option<&Titles>) -> Vec<TaskRo
                         .find(|window| window.pid == process.pid && !window.private)
                 })
                 .map(|window| window.title.clone());
-            let page = address.clone().or(window);
+            let page = address.clone().or(active_page).or(window);
             Some(TaskRow {
                 key: process.key,
                 family: identity.family,

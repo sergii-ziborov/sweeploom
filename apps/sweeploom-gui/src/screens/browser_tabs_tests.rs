@@ -1,3 +1,4 @@
+use super::super::browser_pages::visible_pages;
 use super::super::browser_state::BrowserPane;
 use super::*;
 use std::{path::PathBuf, time::Duration};
@@ -75,7 +76,7 @@ fn process_screen_has_no_open_tabs_or_companion_ui() {
 }
 
 #[test]
-fn process_screen_reads_window_titles_without_tab_strips() {
+fn process_screen_reads_window_titles_and_tab_strips_for_main_processes_only() {
     let processes = [
         process(10, "msedge.exe", &["msedge.exe"]),
         process(11, "msedge.exe", &["msedge.exe", "--type=renderer"]),
@@ -83,7 +84,7 @@ fn process_screen_reads_window_titles_without_tab_strips() {
     ];
     let request = title_request(&processes);
     assert_eq!(request.window_pids, vec![10, 20]);
-    assert!(request.tab_pids.is_empty());
+    assert_eq!(request.tab_pids, vec![10, 20]);
 }
 
 #[test]
@@ -95,9 +96,39 @@ fn a_window_title_is_not_attributed_to_a_renderer() {
     let rows = collect(&processes, Some(&titles()));
     let main = rows.iter().find(|row| row.pid == 10).unwrap();
     let renderer = rows.iter().find(|row| row.pid == 11).unwrap();
-    assert_eq!(main.page, titles().windows[0].title);
+    assert_eq!(main.page, "Project documentation");
+    assert!(!main.linked);
     assert_eq!(renderer.page, "—");
     assert!(!renderer.linked);
+}
+
+#[test]
+fn visible_page_titles_are_grouped_by_browser_window() {
+    let groups = visible_pages(&titles());
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].window_title, titles().windows[0].title);
+    assert_eq!(groups[0].pages, titles().tabs);
+    assert!(groups[0].pages[0].active);
+}
+
+#[test]
+fn page_groups_keep_window_titles_with_their_own_browser_process() {
+    let mut titles = titles();
+    titles.windows.push(OpenWindow {
+        pid: 20,
+        title: "Second browser window".into(),
+        private: false,
+    });
+    titles.tabs.push(OpenTab {
+        pid: 20,
+        window: 1,
+        title: "Second browser page".into(),
+        active: true,
+    });
+    let groups = visible_pages(&titles);
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[1].window_title, "Second browser window");
+    assert_eq!(groups[1].pages[0].title, "Second browser page");
 }
 
 #[test]
@@ -131,5 +162,5 @@ fn executable_paths_remain_valid_browser_evidence() {
     ));
     let request = title_request(&[edge]);
     assert_eq!(request.window_pids, vec![10]);
-    assert!(request.tab_pids.is_empty());
+    assert_eq!(request.tab_pids, vec![10]);
 }
