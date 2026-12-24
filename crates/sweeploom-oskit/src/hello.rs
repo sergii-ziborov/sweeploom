@@ -145,7 +145,46 @@ mod imp {
         Ok(bytes)
     }
 
+    type Job = Box<dyn FnOnce() + Send>;
+
+    /// KeyCredentialManager is kept on one thread for the lifetime of the process. Besides
+    /// serializing prompts, this avoids WinRT failures when independent worker threads call
+    /// different Hello operations in sequence.
+    fn run<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static) -> Result<T, HelloError> {
+        static WORKER: std::sync::OnceLock<Result<crossbeam_channel::Sender<Job>, String>> =
+            std::sync::OnceLock::new();
+        let sender = WORKER.get_or_init(|| {
+            let (tx, rx) = crossbeam_channel::unbounded::<Job>();
+            std::thread::Builder::new()
+                .name("sweeploom-windows-hello".into())
+                .spawn(move || {
+                    while let Ok(job) = rx.recv() {
+                        job();
+                    }
+                })
+                .map(|_| tx)
+                .map_err(|error| error.to_string())
+        });
+        let sender = sender
+            .as_ref()
+            .map_err(|error| HelloError::Failed(format!("Windows Hello worker: {error}")))?;
+        let (reply_tx, reply_rx) = crossbeam_channel::bounded(1);
+        sender
+            .send(Box::new(move || {
+                let answer = job();
+                let _ = reply_tx.send(answer);
+            }))
+            .map_err(|_| HelloError::Failed("Windows Hello worker stopped".into()))?;
+        reply_rx
+            .recv()
+            .map_err(|_| HelloError::Failed("Windows Hello worker stopped".into()))
+    }
+
     pub(super) fn supported() -> bool {
+        run(supported_local).unwrap_or(false)
+    }
+
+    fn supported_local() -> bool {
         init_com();
         KeyCredentialManager::IsSupportedAsync()
             .and_then(|operation| operation.get())
@@ -153,6 +192,11 @@ mod imp {
     }
 
     pub(super) fn create(key: &str) -> Result<(), HelloError> {
+        let key = key.to_owned();
+        run(move || create_local(&key)).and_then(|result| result)
+    }
+
+    fn create_local(key: &str) -> Result<(), HelloError> {
         init_com();
         front::bring_own_window_front();
         let _watch = front::watch_prompt();
@@ -170,6 +214,12 @@ mod imp {
     }
 
     pub(super) fn sign(key: &str, challenge: &[u8; 32]) -> Result<Vec<u8>, HelloError> {
+        let key = key.to_owned();
+        let challenge = *challenge;
+        run(move || sign_local(&key, &challenge)).and_then(|result| result)
+    }
+
+    fn sign_local(key: &str, challenge: &[u8; 32]) -> Result<Vec<u8>, HelloError> {
         init_com();
         let opened = KeyCredentialManager::OpenAsync(&HSTRING::from(key))
             .and_then(|operation| operation.get())
@@ -189,15 +239,20 @@ mod imp {
     }
 
     pub(super) fn verifier() -> super::Verifier {
-        super::verify::state()
+        run(super::verify::state).unwrap_or(super::Verifier::Unusable)
     }
 
     pub(super) fn verify(message: &str, hwnd: Option<isize>) -> Result<bool, HelloError> {
-        init_com();
-        super::verify::verify(message, hwnd)
+        let message = message.to_owned();
+        run(move || super::verify::verify(&message, hwnd)).and_then(|result| result)
     }
 
     pub(super) fn delete(key: &str) -> Result<(), HelloError> {
+        let key = key.to_owned();
+        run(move || delete_local(&key)).and_then(|result| result)
+    }
+
+    fn delete_local(key: &str) -> Result<(), HelloError> {
         init_com();
         match KeyCredentialManager::DeleteAsync(&HSTRING::from(key)).and_then(|action| action.get())
         {
