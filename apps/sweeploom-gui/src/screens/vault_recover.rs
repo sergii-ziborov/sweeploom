@@ -178,8 +178,20 @@ fn buttons(app: &mut SweepLoomApp, ui: &mut egui::Ui, missing: bool) {
                     app.vault.dialog = Some(Dialog::CreateAnyway);
                 }
             });
-        } else if widgets::button(ui, "Open folder", true).clicked() {
-            open_folder(&app.vault.folder);
+        } else {
+            if widgets::button(ui, "Check again", !app.vault.busy()).clicked() {
+                let folder = PathBuf::from(app.vault.folder.trim());
+                app.vault.chosen(folder, false);
+            }
+            if widgets::button(ui, "Use another\u{2026}", !app.vault.busy()).clicked() {
+                let grant = crate::edition::STORE
+                    .then(|| app.grant_folder(None).into_iter().next())
+                    .flatten();
+                app.vault.pick_folder(grant, false);
+            }
+            if widgets::button(ui, "Open folder", true).clicked() {
+                open_folder(&app.vault.folder);
+            }
         }
     });
 }

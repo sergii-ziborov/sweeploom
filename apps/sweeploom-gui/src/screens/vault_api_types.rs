@@ -28,6 +28,8 @@ pub(crate) enum FailKind {
     Newer,
     /// The file did not parse.
     Damaged,
+    /// The vault file or its folder disappeared.
+    Missing,
     /// Changed elsewhere; nothing was written.
     Changed,
     /// Another SweepLoom process holds the write lock.
@@ -81,7 +83,10 @@ pub(crate) fn message(error: &Error) -> Fail {
         Error::Changed => (FailKind::Changed, error.to_string()),
         Error::Busy => (FailKind::Busy, error.to_string()),
         Error::Locked | Error::Expired => (FailKind::Locked, "The vault is locked.".to_owned()),
-        Error::Missing => (FailKind::Other, "The vault file was not found.".to_owned()),
+        Error::Missing => (
+            FailKind::Missing,
+            "The vault file was not found.".to_owned(),
+        ),
         Error::BodyFormat { line, column } => (
             FailKind::Damaged,
             format!("The vault body has an unexpected format (line {line}, column {column})."),

@@ -19,6 +19,16 @@ impl VaultScreen {
             ("unlock", FailKind::Passphrase) => self.card.refused(now),
             ("unlock", FailKind::Newer) => self.unreadable_now(ctx, UnreadableKind::Newer),
             ("unlock", FailKind::Damaged) => self.unreadable_now(ctx, UnreadableKind::Damaged),
+            ("unlock", FailKind::Missing) => {
+                let folder = std::path::PathBuf::from(self.folder.trim());
+                self.probe = self.api.probe(&folder);
+                self.unreadable = None;
+                self.recover.candidates = if self.probe == super::super::api::Probe::NoFile {
+                    self.api.candidates(&folder)
+                } else {
+                    Vec::new()
+                };
+            }
             ("unlock", kind) => {
                 if kind == FailKind::HelloReset {
                     self.hello.slot = false;
@@ -56,5 +66,27 @@ impl VaultScreen {
         self.card.pass.clear();
         let folder = std::path::PathBuf::from(self.folder.trim());
         self.run(ctx, Job::Candidates { folder });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::screens::vault::api::Probe;
+
+    #[test]
+    fn a_vault_that_disappeared_during_unlock_is_not_reported_as_damaged() {
+        let mut screen = VaultScreen::for_tests();
+        screen.folder = "D:\\SweepLoom".to_owned();
+        screen.unreadable = Some(UnreadableKind::Damaged);
+
+        screen.on_failed(
+            &egui::Context::default(),
+            "unlock",
+            Fail::from(sweeploom_vault::Error::Missing),
+        );
+
+        assert_eq!(screen.probe, Probe::Missing);
+        assert_eq!(screen.unreadable, None);
     }
 }

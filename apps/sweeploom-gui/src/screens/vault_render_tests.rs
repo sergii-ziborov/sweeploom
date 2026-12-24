@@ -213,6 +213,13 @@ fn the_empty_states_say_what_is_missing() {
 }
 
 #[test]
+fn a_damaged_vault_can_be_checked_again_or_replaced_with_another_folder() {
+    let (_, text) = Rig::new(VaultFake::Damaged).draw(SMALL);
+    assert!(text.contains("Check again"), "{text}");
+    assert!(text.contains("Use another"), "{text}");
+}
+
+#[test]
 fn banners_take_one_row_and_the_rest_wait_behind_a_chip() {
     let mut rig = Rig::new(VaultFake::Unlocked);
     rig.app.vault.banners.changed = true;
