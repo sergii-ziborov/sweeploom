@@ -187,7 +187,6 @@ impl VaultScreen {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;

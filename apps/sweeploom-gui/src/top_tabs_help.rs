@@ -9,6 +9,8 @@ const CLEANUP: &str = "Explorer shows the last scan you ran. Nothing scans in th
 const SESSIONS: &str = "Logical sessions sit on the OS process tree. Click a row for members. A forgotten shell under Claude can be stopped without ending the agent.";
 const NETWORK: &str = "Processes lists who talks to whom; select a row for its sockets. Flows is one row per connection, colored like Wireshark. Map shows where connections go in the last 5 minutes. Ports lists every open port with its owner, how far it can be reached and what you can do about it.";
 const BROWSER: &str = "Pages groups visible page titles by browser window; click a page to inspect its owning browser process. Processes switches between Tree and Flat task-manager views with memory, CPU, sockets and clickable addresses when the OS exposes them.";
+const STARTUP: &str = "Programs, shortcuts and boot/logon tasks that start automatically. Search or group by source and scope; click a row for its command, executable and current resources. Entries are joined to processes only by an absolute executable path. Nothing is enabled, disabled or deleted here.";
+const SERVICES: &str = "Active and stopped Windows services with start type, account, dependencies and descriptions. Search or group by status and host. Shared svchost metrics are whole-host totals, not exclusive service usage. Click a row for details; this screen never changes service configuration.";
 const OVERVIEW: &str =
     "Live pressure across memory, CPU and disk. Click a tile or a session to open it.";
 const WATCH: &str = "Watch looks at traffic, apps and sensitive files while SweepLoom is open and raises an alert for patterns that are often malicious. It only observes and never stops anything. No alert does not mean safe.";
@@ -48,6 +50,8 @@ pub(super) fn help(app: &SweepLoomApp) -> Cow<'static, str> {
         Nav::Sessions => SESSIONS,
         Nav::Network => NETWORK,
         Nav::Browser => BROWSER,
+        Nav::Startup => STARTUP,
+        Nav::Services => SERVICES,
         Nav::Overview => OVERVIEW,
         Nav::Watch if app.watch.view() == crate::watch::WatchView::Packages => ADVISORIES,
         Nav::Watch => WATCH,

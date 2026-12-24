@@ -92,6 +92,8 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         confirm_planned: false,
         confirm_helpers: false,
         browser: BrowserUi::default(),
+        startup: Default::default(),
+        services: Default::default(),
         current_project: live::current_project(),
         project_roots: b.cached_projects,
         last_busy: HashMap::new(),
@@ -186,6 +188,12 @@ pub(crate) fn for_tests() -> SweepLoomApp {
     app.drives = crate::drives::Drives::inert();
     app.vault = crate::screens::VaultScreen::for_tests();
     app.rewind = crate::rewind::Rewind::inert();
+    app.startup
+        .report
+        .seed(crate::screens::inventory_fixtures::empty_startup());
+    app.services
+        .report
+        .seed(crate::screens::inventory_fixtures::empty_services());
     app
 }
 
@@ -199,6 +207,12 @@ pub(crate) fn for_layout_tests() -> SweepLoomApp {
     app.ai_offers = Some(Vec::new());
     app.ai_listing = false;
     app.native_cleanup.settle();
+    app.startup
+        .report
+        .seed(crate::screens::inventory_fixtures::startup());
+    app.services
+        .report
+        .seed(crate::screens::inventory_fixtures::services());
     app
 }
 

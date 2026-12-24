@@ -98,6 +98,8 @@ pub struct SweepLoomApp {
     pub(crate) confirm_planned: bool,
     pub(crate) confirm_helpers: bool,
     pub(crate) browser: BrowserUi,
+    pub(crate) startup: crate::screens::StartupUi,
+    pub(crate) services: crate::screens::ServicesUi,
     pub(crate) current_project: Option<ProjectId>,
     pub(crate) project_roots: Vec<PathBuf>,
     pub(crate) last_busy: HashMap<ProcessKey, SystemTime>,

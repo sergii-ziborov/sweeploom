@@ -16,7 +16,6 @@ fn five_failures_add_a_two_second_wait() {
     assert!(card.refused && card.shake == 3);
 }
 
-
 #[test]
 fn a_folder_pointer_failure_is_visible() {
     let api = std::sync::Arc::new(crate::screens::vault::fake::FakeApi::empty());

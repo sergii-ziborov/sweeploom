@@ -31,7 +31,7 @@ mod procs;
 mod queries;
 mod queries_listen;
 mod readers;
-mod redact;
+pub(crate) mod redact;
 mod rewind_feed;
 mod rules;
 mod rules_app;

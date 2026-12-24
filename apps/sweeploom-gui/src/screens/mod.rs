@@ -26,11 +26,17 @@ mod explorer_toolbar;
 mod history;
 mod history_board;
 mod history_rows;
+#[cfg(any(test, debug_assertions))]
+pub(crate) mod inventory_fixtures;
+mod inventory_view;
 mod network;
 mod network_tabs;
 mod overview;
 mod project_facts;
 mod review;
+mod service_detail;
+mod services;
+mod services_rows;
 mod session_actions;
 mod session_board;
 mod session_detail;
@@ -58,6 +64,9 @@ mod settings_tabs;
 mod settings_vault;
 #[path = "../cleanup_ios_session.rs"]
 mod simulator;
+mod startup;
+mod startup_detail;
+mod startup_rows;
 mod storage;
 mod vault;
 mod vault_clip;
@@ -79,10 +88,14 @@ pub(crate) use history_board::HistoryBoard;
 pub use network::ui_network;
 pub use overview::ui_overview;
 pub(crate) use review::review_bytes;
+pub(crate) use services::ServicesUi;
+pub use services::ui_services;
 pub(crate) use session_board::SessionBoard;
 pub use sessions::ui_sessions;
 pub use settings::ui_settings;
 pub(crate) use settings_vault::settings_vault;
+pub(crate) use startup::StartupUi;
+pub use startup::ui_startup;
 pub use storage::ui_storage;
 pub use vault::ui_vault;
 pub(crate) use vault_clip::ClipHold;
@@ -112,6 +125,8 @@ pub(crate) use {
 mod history_board_tests;
 #[cfg(test)]
 mod history_rows_tests;
+#[cfg(test)]
+mod inventory_render_tests;
 #[cfg(test)]
 mod session_board_tests;
 #[cfg(test)]

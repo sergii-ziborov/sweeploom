@@ -5,18 +5,15 @@ use std::slice;
 use std::time::SystemTime;
 
 use windows_sys::Win32::System::Services::{
-    CloseServiceHandle, ENUM_SERVICE_STATUS_PROCESSW, EnumServicesStatusExW,
-    OpenSCManagerW, OpenServiceW, QUERY_SERVICE_CONFIGW, QueryServiceConfig2W,
-    QueryServiceConfigW, SC_ENUM_PROCESS_INFO, SC_HANDLE, SC_MANAGER_ENUMERATE_SERVICE,
-    SERVICE_AUTO_START, SERVICE_BOOT_START, SERVICE_CONFIG_DESCRIPTION, SERVICE_DEMAND_START,
-    SERVICE_DESCRIPTIONW, SERVICE_DISABLED, SERVICE_PAUSED,
-    SERVICE_QUERY_CONFIG, SERVICE_RUNNING, SERVICE_START_PENDING, SERVICE_STATE_ALL,
-    SERVICE_STOP_PENDING, SERVICE_STOPPED, SERVICE_SYSTEM_START, SERVICE_WIN32,
+    CloseServiceHandle, ENUM_SERVICE_STATUS_PROCESSW, EnumServicesStatusExW, OpenSCManagerW,
+    OpenServiceW, QUERY_SERVICE_CONFIGW, QueryServiceConfig2W, QueryServiceConfigW,
+    SC_ENUM_PROCESS_INFO, SC_HANDLE, SC_MANAGER_ENUMERATE_SERVICE, SERVICE_AUTO_START,
+    SERVICE_BOOT_START, SERVICE_CONFIG_DESCRIPTION, SERVICE_DEMAND_START, SERVICE_DESCRIPTIONW,
+    SERVICE_DISABLED, SERVICE_PAUSED, SERVICE_QUERY_CONFIG, SERVICE_RUNNING, SERVICE_START_PENDING,
+    SERVICE_STATE_ALL, SERVICE_STOP_PENDING, SERVICE_STOPPED, SERVICE_SYSTEM_START, SERVICE_WIN32,
 };
 
-use super::services::{
-    ServiceRecord, ServiceReport, ServiceStatus, StartType, decode_multi_sz,
-};
+use super::services::{ServiceRecord, ServiceReport, ServiceStatus, StartType, decode_multi_sz};
 
 const MAX_ROUNDS: usize = 16;
 const MAX_WIDE: usize = 32 * 1024;
@@ -180,7 +177,9 @@ pub(super) fn load() -> ServiceReport {
     // SAFETY: null machine/database names select the local active SCM database.
     let manager = unsafe { OpenSCManagerW(ptr::null(), ptr::null(), SC_MANAGER_ENUMERATE_SERVICE) };
     if manager.is_null() {
-        report.issues.push("The Service Control Manager could not be read.".to_owned());
+        report
+            .issues
+            .push("The Service Control Manager could not be read.".to_owned());
         return report;
     }
     let manager = Handle(manager);
@@ -203,26 +202,27 @@ pub(super) fn load() -> ServiceReport {
                 ptr::null(),
             )
         };
-        if ok == 0 && count == 0 {
-            if needed == 0 {
-                report.issues.push("The service listing ended unexpectedly.".to_owned());
-                break;
-            }
+        if ok == 0 && count == 0 && needed == 0 {
+            report
+                .issues
+                .push("The service listing ended unexpectedly.".to_owned());
+            break;
         }
         let items = buffer.as_ptr().cast::<ENUM_SERVICE_STATUS_PROCESSW>();
         for index in 0..count as usize {
             // SAFETY: the call wrote `count` entries and name pointers into this buffer.
             let item = unsafe { &*items.add(index) };
             // SAFETY: both strings belong to the live enumeration buffer.
-            let (name, display_name) = unsafe {
-                (wide(item.lpServiceName), wide(item.lpDisplayName))
-            };
+            let (name, display_name) =
+                unsafe { (wide(item.lpServiceName), wide(item.lpDisplayName)) };
             if name.is_empty() {
                 continue;
             }
             let details = metadata(manager.0, &name);
             if details.is_none() {
-                report.issues.push(format!("{name}: configuration unavailable"));
+                report
+                    .issues
+                    .push(format!("{name}: configuration unavailable"));
             }
             let details = details.unwrap_or_default();
             report.services.push(ServiceRecord {
@@ -249,7 +249,10 @@ pub(super) fn load() -> ServiceReport {
         }
     }
     report.services.sort_by_cached_key(|service| {
-        (service.display_name.to_lowercase(), service.name.to_lowercase())
+        (
+            service.display_name.to_lowercase(),
+            service.name.to_lowercase(),
+        )
     });
     report.issues.sort();
     report.issues.dedup();

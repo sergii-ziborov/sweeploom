@@ -1,8 +1,6 @@
 //! HKCU/HKLM Run and RunOnce values. Missing keys are normal.
 
-use super::startup::{
-    StartupEntry, StartupScope, StartupSource, executable_path,
-};
+use super::startup::{StartupEntry, StartupScope, StartupSource, executable_path};
 
 const BASE: &str = r"Software\Microsoft\Windows\CurrentVersion";
 const VALUES_MAX: usize = 256;
@@ -10,7 +8,11 @@ const VALUES_MAX: usize = 256;
 pub(super) fn read(entries: &mut Vec<StartupEntry>, issues: &mut Vec<String>) {
     let roots = [
         (windows_registry::CURRENT_USER, "HKCU", StartupScope::User),
-        (windows_registry::LOCAL_MACHINE, "HKLM", StartupScope::System),
+        (
+            windows_registry::LOCAL_MACHINE,
+            "HKLM",
+            StartupScope::System,
+        ),
     ];
     for (root, root_name, scope) in roots {
         for (subkey, source) in [

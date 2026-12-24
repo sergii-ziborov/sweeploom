@@ -4,9 +4,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use super::startup::{
-    StartupEntry, StartupScope, StartupSource, first_command,
-};
+use super::startup::{StartupEntry, StartupScope, StartupSource, first_command};
 
 const READ_MAX: u64 = 64 * 1024;
 const ENTRIES_MAX: usize = 256;
@@ -42,17 +40,24 @@ fn dirs_to_read() -> Vec<(PathBuf, Kind, StartupScope)> {
         }
         if let Some(program_data) = std::env::var_os("PROGRAMDATA") {
             out.push((
-                PathBuf::from(program_data)
-                    .join(r"Microsoft\Windows\Start Menu\Programs\StartUp"),
+                PathBuf::from(program_data).join(r"Microsoft\Windows\Start Menu\Programs\StartUp"),
                 Kind::Startup,
                 StartupScope::System,
             ));
         }
     } else if let Some(home) = dirs::home_dir() {
         if cfg!(target_os = "macos") {
-            out.push((home.join("Library/LaunchAgents"), Kind::Plist, StartupScope::User));
+            out.push((
+                home.join("Library/LaunchAgents"),
+                Kind::Plist,
+                StartupScope::User,
+            ));
         } else {
-            out.push((home.join(".config/autostart"), Kind::Desktop, StartupScope::User));
+            out.push((
+                home.join(".config/autostart"),
+                Kind::Desktop,
+                StartupScope::User,
+            ));
             out.push((
                 home.join(".config/systemd/user"),
                 Kind::Systemd,
@@ -112,7 +117,9 @@ pub(super) fn read(entries: &mut Vec<StartupEntry>, issues: &mut Vec<String>) {
                 }
             };
             if kind.source() == StartupSource::StartupFolder
-                && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"))
+                && path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"))
                 && command.is_none()
             {
                 description = Some("The shortcut target could not be resolved.".to_owned());
@@ -220,6 +227,9 @@ mod tests {
 
     #[test]
     fn unresolved_shortcuts_are_not_invented() {
-        assert_eq!(target(Path::new("bad.lnk"), b"not a shortcut", Kind::Startup), None);
+        assert_eq!(
+            target(Path::new("bad.lnk"), b"not a shortcut", Kind::Startup),
+            None
+        );
     }
 }

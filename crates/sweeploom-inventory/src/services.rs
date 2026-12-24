@@ -105,7 +105,7 @@ pub struct ServiceReport {
 pub fn service_inventory() -> ServiceReport {
     #[cfg(windows)]
     {
-        return super::services_win::load();
+        super::services_win::load()
     }
     #[cfg(not(windows))]
     {
@@ -142,10 +142,7 @@ mod tests {
     #[test]
     fn dependencies_decode_without_the_empty_group_sentinel() {
         assert_eq!(decode_multi_sz(&[66, 73, 84, 83, 0, 0]), vec!["BITS"]);
-        assert_eq!(
-            decode_multi_sz(&[65, 0, 66, 67, 0, 0]),
-            vec!["A", "BC"]
-        );
+        assert_eq!(decode_multi_sz(&[65, 0, 66, 67, 0, 0]), vec!["A", "BC"]);
         assert!(decode_multi_sz(&[]).is_empty());
     }
 
@@ -164,7 +161,12 @@ mod tests {
     fn live_service_list_has_real_states_and_names() {
         let report = service_inventory();
         assert!(!report.services.is_empty(), "{:?}", report.issues);
-        assert!(report.services.iter().any(|service| !service.name.is_empty()));
+        assert!(
+            report
+                .services
+                .iter()
+                .any(|service| !service.name.is_empty())
+        );
         assert!(
             report
                 .services

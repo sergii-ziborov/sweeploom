@@ -177,6 +177,28 @@ fn browser_flat(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPic
 }
 
 /// Overview through Browser, in tour order.
+fn startup(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
+    app.startup
+        .report
+        .seed(crate::screens::inventory_fixtures::startup());
+}
+
+fn startup_detail(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
+    startup(app, ctx, picks);
+    app.startup.selected = Some("fixture:startup:0".to_owned());
+}
+
+fn services(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
+    app.services
+        .report
+        .seed(crate::screens::inventory_fixtures::services());
+}
+
+fn service_detail(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
+    services(app, ctx, picks);
+    app.services.selected = Some("Dnscache".to_owned());
+}
+
 pub(super) fn shots() -> Vec<ShotSpec> {
     let network = Nav::Network;
     let small = |spec: ShotSpec| sized(spec, 880.0, 600.0);
@@ -253,6 +275,26 @@ pub(super) fn shots() -> Vec<ShotSpec> {
             browser_flat,
             3,
             false,
+        )),
+        shot("startup", Nav::Startup, startup, 1, true),
+        small(shot("startup-880", Nav::Startup, startup, 1, true)),
+        shot("startup-detail", Nav::Startup, startup_detail, 1, true),
+        small(shot(
+            "startup-detail-880",
+            Nav::Startup,
+            startup_detail,
+            1,
+            true,
+        )),
+        shot("services", Nav::Services, services, 1, true),
+        small(shot("services-880", Nav::Services, services, 1, true)),
+        shot("service-detail", Nav::Services, service_detail, 1, true),
+        small(shot(
+            "service-detail-880",
+            Nav::Services,
+            service_detail,
+            1,
+            true,
         )),
     ]
 }

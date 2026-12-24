@@ -2,9 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::{
-    StartupScope, StartupSource, executable_path, first_command, parse_scheduled_tasks,
-};
+use crate::{StartupScope, StartupSource, executable_path, first_command, parse_scheduled_tasks};
 
 #[test]
 fn startup_logon_task_reads_uri_scope_command_and_arguments() {
@@ -21,7 +19,10 @@ fn startup_logon_task_reads_uri_scope_command_and_arguments() {
     assert_eq!(row.source, StartupSource::ScheduledTask);
     assert_eq!(row.scope, StartupScope::User);
     assert!(row.enabled);
-    assert_eq!(row.command.as_deref(), Some("C:\\Apps\\example.exe --background"));
+    assert_eq!(
+        row.command.as_deref(),
+        Some("C:\\Apps\\example.exe --background")
+    );
     assert_eq!(row.path, Some(PathBuf::from("C:\\Apps\\example.exe")));
     assert_eq!(row.description.as_deref(), Some("Example task"));
 }
@@ -44,7 +45,10 @@ fn startup_commands_keep_quoted_paths_and_resolve_absolute_targets() {
         first_command(r#"  "C:\Program Files\Example\app.exe" --silent"#),
         r#"C:\Program Files\Example\app.exe"#
     );
-    assert_eq!(first_command("C:\\Apps\\app.exe --silent"), "C:\\Apps\\app.exe");
+    assert_eq!(
+        first_command("C:\\Apps\\app.exe --silent"),
+        "C:\\Apps\\app.exe"
+    );
     assert_eq!(
         executable_path(r#""C:\Program Files\Example\app.exe" --silent"#),
         Some(PathBuf::from("C:\\Program Files\\Example\\app.exe"))

@@ -13,7 +13,7 @@ pub(super) fn trailing(nav: Nav, key: Option<TabKey>) -> bool {
         Nav::Overview | Nav::Sessions | Nav::History | Nav::Ai => true,
         // Their empty states in the fixture draw a card or a caption: no saved Explorer scan.
         Nav::Cleanup | Nav::Projects => false,
-        Nav::Browser => true,
+        Nav::Browser | Nav::Startup | Nav::Services => true,
         Nav::Network => matches!(key, Some(TabKey::Network(NetView::Processes))),
         // Alerts and Rules end in a list or table. Packages is the advisories
         // table, which takes the rest through `table_scroll_height`.

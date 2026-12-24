@@ -3,9 +3,7 @@
 use quick_xml::Reader;
 use quick_xml::events::Event;
 
-use super::startup::{
-    StartupEntry, StartupScope, StartupSource, executable_path,
-};
+use super::startup::{StartupEntry, StartupScope, StartupSource, executable_path};
 
 #[derive(Default)]
 struct Action {

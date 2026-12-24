@@ -41,7 +41,6 @@ fn locking_a_locked_vault_says_nothing_and_locking_forgets_the_items() {
     assert!(screen.lock_note.as_deref().unwrap().contains("idle"));
 }
 
-
 #[test]
 fn vault_initial_load_waits_before_offering_create() {
     let screen = VaultScreen::default();

@@ -244,6 +244,8 @@ fn draw_page(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         Nav::Cleanup | Nav::Projects => crate::native_cleanup::ui(app, ui),
         Nav::Disks => crate::disks::ui(app, ui),
         Nav::Browser => screens::ui_browser(app, ui),
+        Nav::Startup => screens::ui_startup(app, ui),
+        Nav::Services => screens::ui_services(app, ui),
         Nav::Network => screens::ui_network(app, ui),
         Nav::Watch => crate::watch::ui(app, ui),
         Nav::Ai => screens::ui_ai(app, ui),

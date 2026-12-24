@@ -17,6 +17,10 @@ pub enum Nav {
     Projects,
     /// Browser process trees.
     Browser,
+    /// Programs and tasks that start automatically.
+    Startup,
+    /// Local services and their host-process load.
+    Services,
     /// Live sockets and per-process traffic.
     Network,
     /// Alerts for suspicious traffic, apps and file access; package advisories.
@@ -55,7 +59,7 @@ pub enum Dest {
 
 impl Nav {
     /// Sidebar order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Overview,
         Self::Sessions,
         Self::History,
@@ -64,6 +68,8 @@ impl Nav {
         Self::Cleanup,
         Self::Disks,
         Self::Browser,
+        Self::Startup,
+        Self::Services,
         Self::Vault,
         Self::Settings,
     ];
@@ -79,6 +85,8 @@ impl Nav {
             Self::Disks => "Disks",
             Self::Projects => "Projects",
             Self::Browser => "Browser",
+            Self::Startup => "Startup",
+            Self::Services => "Services",
             Self::Network => "Network",
             Self::Watch => "Watch",
             Self::Ai => "Cleanup",
@@ -93,7 +101,7 @@ impl Nav {
         match self {
             Self::Overview | Self::Sessions | Self::History | Self::Network | Self::Watch => "LIVE",
             Self::Cleanup | Self::Projects | Self::Disks | Self::Ai => "DISK",
-            Self::Browser => "WORKSPACE",
+            Self::Browser | Self::Startup | Self::Services => "WORKSPACE",
             Self::Vault | Self::Settings => "APP",
         }
     }
@@ -109,6 +117,8 @@ impl Nav {
             Self::Disks => crate::icons::Glyph::Volume,
             Self::Projects => crate::icons::Glyph::Projects,
             Self::Browser => crate::icons::Glyph::Browser,
+            Self::Startup => crate::icons::Glyph::History,
+            Self::Services => crate::icons::Glyph::Sessions,
             Self::Network => crate::icons::Glyph::Network,
             Self::Watch => crate::icons::Glyph::Tab(crate::icons::TabGlyph::Shield),
             Self::Ai => crate::icons::Glyph::Review,
@@ -129,7 +139,13 @@ impl Nav {
     pub const fn needs_live_sample(self) -> bool {
         matches!(
             self,
-            Self::Overview | Self::Sessions | Self::History | Self::Browser | Self::Network
+            Self::Overview
+                | Self::Sessions
+                | Self::History
+                | Self::Browser
+                | Self::Startup
+                | Self::Services
+                | Self::Network
         )
     }
 }
@@ -155,7 +171,15 @@ mod tests {
 
     #[test]
     fn merged_screens_route_to_their_parent() {
-        assert_eq!(Nav::ALL.len(), 10);
+        assert_eq!(Nav::ALL.len(), 12);
+        let at = |nav| Nav::ALL.iter().position(|item| *item == nav).unwrap();
+        assert_eq!(at(Nav::Startup), at(Nav::Browser) + 1);
+        assert_eq!(at(Nav::Services), at(Nav::Startup) + 1);
+        assert_eq!(at(Nav::Vault), at(Nav::Services) + 1);
+        assert!(Nav::Startup.needs_live_sample());
+        assert!(Nav::Services.needs_live_sample());
+        assert_eq!(Nav::Startup.section(), "WORKSPACE");
+        assert_eq!(Nav::Services.section(), "WORKSPACE");
         assert!(!Nav::Ai.visible());
         assert_eq!(Nav::Ai.section(), "DISK");
         assert_eq!(Nav::Ai.label(), "Cleanup");

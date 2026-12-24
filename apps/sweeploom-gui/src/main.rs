@@ -28,6 +28,7 @@ mod icons;
 #[cfg(feature = "mas")]
 mod iconset;
 mod inspect;
+mod inventory;
 mod keyd;
 mod live;
 mod mark;
