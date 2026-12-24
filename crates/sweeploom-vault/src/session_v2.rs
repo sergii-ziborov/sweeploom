@@ -95,10 +95,10 @@ impl Layout {
         now_ms: i64,
     ) -> Result<Option<(PathBuf, Dek)>> {
         self.move_v1(seal, now_ms)?;
-        let Some(session) = wire::read_v2(&self.session_file()) else {
+        let Some(session) = wire::read_v2(&self.session_file())? else {
             return Ok(None);
         };
-        let last = self.last_used(&session.session_id, session.unlocked_ms);
+        let last = self.last_used(&session.session_id, session.unlocked_ms)?;
         if wire::expired(session.idle_s, last, now_ms) {
             self.clear_session()?;
             return Ok(None);
@@ -129,10 +129,10 @@ impl Layout {
         Ok(())
     }
 
-    fn last_used(&self, session_id: &str, unlocked_ms: i64) -> i64 {
-        wire::read_touch(&self.touch_file())
+    fn last_used(&self, session_id: &str, unlocked_ms: i64) -> Result<i64> {
+        Ok(wire::read_touch(&self.touch_file())?
             .filter(|touch| touch.session_id == session_id)
-            .map_or(unlocked_ms, |touch| touch.last_used_ms)
+            .map_or(unlocked_ms, |touch| touch.last_used_ms))
     }
 
     /// Record use in the secret-free touch file (at most once a minute, only while unlocked).
@@ -142,10 +142,10 @@ impl Layout {
 
     /// [`touch`](Self::touch) with a clock and a hook between the check and the write (tests).
     pub(crate) fn touch_at(&self, now_ms: i64, between: impl FnOnce()) -> Result<()> {
-        let Some(session) = wire::read_v2(&self.session_file()) else {
+        let Some(session) = wire::read_v2(&self.session_file())? else {
             return Ok(());
         };
-        let fresh = wire::read_touch(&self.touch_file()).is_some_and(|touch| {
+        let fresh = wire::read_touch(&self.touch_file())?.is_some_and(|touch| {
             touch.session_id == session.session_id
                 && touch.last_used_ms <= now_ms
                 && now_ms - touch.last_used_ms < TOUCH_EVERY_MS
@@ -165,13 +165,15 @@ impl Layout {
 
     /// Unlock time, last use and idle limit.
     pub fn session_info(&self) -> Result<Option<SessionInfo>> {
-        Ok(
-            wire::read_v2(&self.session_file()).map(|session| SessionInfo {
-                last_used_ms: self.last_used(&session.session_id, session.unlocked_ms),
-                unlocked_ms: session.unlocked_ms,
-                idle_s: session.idle_s,
-            }),
-        )
+        let Some(session) = wire::read_v2(&self.session_file())? else {
+            return Ok(None);
+        };
+        let last_used_ms = self.last_used(&session.session_id, session.unlocked_ms)?;
+        Ok(Some(SessionInfo {
+            last_used_ms,
+            unlocked_ms: session.unlocked_ms,
+            idle_s: session.idle_s,
+        }))
     }
 
     /// Lock: the session file first, then the touch file, then any version 1 file.

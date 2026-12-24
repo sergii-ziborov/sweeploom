@@ -188,6 +188,23 @@ fn version_1_files_expire_or_move_to_version_2() {
 }
 
 #[test]
+fn a_transient_session_read_error_is_not_an_absent_session() {
+    let layout = layout("transient-io");
+    layout
+        .save_at(&PlainSeal, Path::new("V"), &key(), 1800, 1_000)
+        .unwrap();
+    std::fs::remove_file(layout.session_file()).unwrap();
+    std::fs::create_dir(layout.session_file()).unwrap();
+
+    let error = match layout.load_at(&PlainSeal, 2_000) {
+        Err(error) => error,
+        Ok(_) => panic!("a directory read error became a session result"),
+    };
+
+    assert!(matches!(error, Error::Io(_)));
+}
+
+#[test]
 fn a_reader_without_the_seal_sees_locked_and_keeps_the_file() {
     let layout = layout("seal");
     layout

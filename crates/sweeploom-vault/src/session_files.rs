@@ -80,15 +80,25 @@ pub(super) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     files::replace(path, &bytes)
 }
 
-/// The version 2 session at `path`. Missing or unreadable means none.
-pub(super) fn read_v2(path: &Path) -> Option<SessionV2> {
-    let bytes = std::fs::read(path).ok()?;
-    let session: SessionV2 = serde_json::from_slice(&bytes).ok()?;
-    (session.version == 2).then_some(session)
+/// The version 2 session at `path`. Missing or malformed means none; an OS read
+/// failure stays an error so a temporary sharing/permission problem is not a lock.
+pub(super) fn read_v2(path: &Path) -> Result<Option<SessionV2>> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(Error::Io(error)),
+    };
+    let session: Option<SessionV2> = serde_json::from_slice(&bytes).ok();
+    Ok(session.filter(|session| session.version == 2))
 }
 
-pub(super) fn read_touch(path: &Path) -> Option<Touch> {
-    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+pub(super) fn read_touch(path: &Path) -> Result<Option<Touch>> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(Error::Io(error)),
+    };
+    Ok(serde_json::from_slice(&bytes).ok())
 }
 
 /// Open the key. A seal this reader does not have, or bytes it cannot open, mean locked.
