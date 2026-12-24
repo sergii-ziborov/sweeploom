@@ -3873,6 +3873,7 @@ dependencies = [
  "sweeploom-general",
  "sweeploom-history",
  "sweeploom-hostperf",
+ "sweeploom-inventory",
  "sweeploom-macos",
  "sweeploom-network",
  "sweeploom-oskit",
@@ -3909,6 +3910,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sweeploom-inventory"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "quick-xml",
+ "windows-registry",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "sweeploom-macos"
 version = "0.1.0"
 dependencies = [
@@ -3925,6 +3936,7 @@ dependencies = [
  "libc",
  "netstat2",
  "sweeploom-core",
+ "sweeploom-inventory",
  "sweeploom-platform",
  "windows-sys 0.61.2",
 ]
