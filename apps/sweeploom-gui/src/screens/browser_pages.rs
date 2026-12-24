@@ -254,7 +254,7 @@ fn fill_row(
             });
         }
     });
-    let response = crate::widgets::pointer(row.response());
+    let response = super::browser_interactions::finish_row(row.response());
     match item {
         PageRow::Window {
             pid, window, title, ..

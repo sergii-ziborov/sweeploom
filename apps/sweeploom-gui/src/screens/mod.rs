@@ -4,6 +4,7 @@ mod advisories;
 mod ai;
 mod ai_rows;
 mod browser;
+mod browser_interactions;
 mod browser_pages;
 mod browser_state;
 mod browser_tabs;

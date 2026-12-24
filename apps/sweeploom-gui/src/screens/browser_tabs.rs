@@ -142,7 +142,8 @@ fn sort_rows(rows: &mut [TaskRow], sort: Sort) {
             Col::Status => left.family.cmp(right.family),
             _ => left.rss.cmp(&right.rss),
         };
-        if sort.desc { order.reverse() } else { order }
+        let order = if sort.desc { order.reverse() } else { order };
+        order.then(left.pid.cmp(&right.pid))
     });
 }
 
@@ -271,7 +272,7 @@ fn fill_row(
                 .on_hover_text(&item.remote);
         });
     }
-    let response = crate::widgets::pointer(row.response());
+    let response = super::browser_interactions::finish_row(row.response());
     if response.clicked() && !opened_address {
         *picked = Some((item.key, response.id));
     }

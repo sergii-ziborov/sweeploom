@@ -29,6 +29,20 @@ fn process(pid: u32, name: &str, command: &[&str]) -> ProcessSnapshot {
     }
 }
 
+fn task_row_for_test(pid: u32) -> TaskRow {
+    TaskRow {
+        key: ProcessKey::new(pid, None),
+        family: "Edge",
+        role: "Renderer".into(),
+        page: "—".into(),
+        linked: false,
+        pid,
+        rss: 100,
+        cpu: 0.0,
+        remote: "—".into(),
+    }
+}
+
 fn titles() -> Titles {
     Titles {
         windows: vec![OpenWindow {
@@ -80,6 +94,22 @@ fn page_rows_keep_tab_strip_identity_when_flattened() {
             ..
         }
     )));
+}
+
+#[test]
+fn switching_browser_panes_keeps_cached_titles() {
+    let mut app = crate::app::for_tests();
+    app.browser.titles.pin(titles());
+    crate::screens::browser_pick_tab(&mut app, BrowserPane::Processes);
+    crate::screens::browser_pick_tab(&mut app, BrowserPane::Pages);
+    assert_eq!(app.browser.titles.latest(), Some(&titles()));
+}
+
+#[test]
+fn equal_process_metrics_use_pid_as_a_stable_tiebreaker() {
+    let mut rows = vec![task_row_for_test(20), task_row_for_test(10)];
+    sort_rows(&mut rows, Sort::size_desc());
+    assert_eq!(rows.iter().map(|row| row.pid).collect::<Vec<_>>(), [10, 20]);
 }
 
 #[test]

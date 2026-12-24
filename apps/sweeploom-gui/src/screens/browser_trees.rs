@@ -10,7 +10,6 @@ use sweeploom_core::{
 use crate::app::SweepLoomApp;
 use crate::format::format_bytes;
 use crate::sort::{Col, Sort, header_cell};
-use crate::widgets::pointer;
 use eframe::egui::RichText;
 use egui_extras::Column;
 
@@ -94,23 +93,24 @@ fn collect_rows(sessions: &[LiveSession], processes: &[ProcessSnapshot]) -> Vec<
 }
 
 fn sort_rows(rows: &mut [TreeRow], sort: Sort) {
-    rows.sort_by(|left, right| match sort.col {
-        Col::Name => left
-            .role
-            .cmp(&right.role)
-            .then(left.family.cmp(right.family)),
-        Col::Procs => left.procs.cmp(&right.procs),
-        Col::Cpu => left
-            .cpu
-            .partial_cmp(&right.cpu)
-            .unwrap_or(std::cmp::Ordering::Equal),
-        Col::Status | Col::Safety => left.status.cmp(&right.status),
-        Col::Size => left.rss.cmp(&right.rss),
-        Col::Pid | Col::Started | Col::Change => std::cmp::Ordering::Equal,
+    rows.sort_by(|left, right| {
+        let order = match sort.col {
+            Col::Name => left
+                .role
+                .cmp(&right.role)
+                .then(left.family.cmp(right.family)),
+            Col::Procs => left.procs.cmp(&right.procs),
+            Col::Cpu => left
+                .cpu
+                .partial_cmp(&right.cpu)
+                .unwrap_or(std::cmp::Ordering::Equal),
+            Col::Status | Col::Safety => left.status.cmp(&right.status),
+            Col::Size => left.rss.cmp(&right.rss),
+            Col::Pid | Col::Started | Col::Change => std::cmp::Ordering::Equal,
+        };
+        let order = if sort.desc { order.reverse() } else { order };
+        order.then(left.pid.cmp(&right.pid))
     });
-    if sort.desc {
-        rows.reverse();
-    }
 }
 
 fn draw_table(
@@ -186,9 +186,11 @@ fn fill_row(
     opened: &mut Option<(SessionId, eframe::egui::Id)>,
 ) {
     let mut on = selected.contains(&item.id);
+    let mut toggled = false;
     row.set_selected(highlighted == Some(item.id));
     row.col(|ui| {
         if crate::widgets::check_enabled(ui, &mut on, item.stoppable).changed() {
+            toggled = true;
             if on {
                 selected.insert(item.id);
             } else {
@@ -219,8 +221,8 @@ fn fill_row(
     row.col(|ui| {
         crate::widgets::status_pill(ui, &item.status);
     });
-    let response = pointer(row.response());
-    if response.clicked() {
+    let response = super::browser_interactions::finish_row(row.response());
+    if response.clicked() && !toggled {
         *opened = Some((item.id, response.id));
     }
 }
