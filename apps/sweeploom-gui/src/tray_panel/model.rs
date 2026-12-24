@@ -99,6 +99,7 @@ pub(crate) fn meter_line(meter: Option<&str>, meter_on: bool, watch_new: usize) 
 /// The vault row's words and tone.
 pub(crate) fn vault_status(status: VaultStatus) -> (String, Tone) {
     match status {
+        VaultStatus::Loading => ("Checking…".to_owned(), Tone::Muted),
         VaultStatus::NoVault => ("Not set up".to_owned(), Tone::Muted),
         VaultStatus::FileMissing => ("File not found".to_owned(), Tone::Warn),
         VaultStatus::Locked => ("Locked".to_owned(), Tone::Muted),

@@ -121,6 +121,6 @@ mod tests {
         api.unlock(Path::new("x"), PASSPHRASE, None).unwrap();
         assert!(api.summaries(0, 0).unwrap().is_empty());
         api.lock();
-        assert!(api.session().is_none());
+        assert!(matches!(api.session(), Ok(None)));
     }
 }

@@ -102,16 +102,22 @@ impl VaultScreen {
     fn watch_session(&mut self, ctx: &egui::Context, now: Instant, visible: bool) {
         if self.next_check.is_none_or(|at| now >= at) {
             match self.api.session() {
-                Some(state) => {
+                Ok(Some(state)) => {
                     self.locks_at = state.locks_in.map(|left| now + left);
+                    self.error = None;
                 }
-                None => {
+                Ok(None) => {
                     let idle = self.locks_at.is_some_and(|at| now >= at);
                     self.lock_now(if idle {
                         LockReason::Idle
                     } else {
                         LockReason::User
                     });
+                    return;
+                }
+                Err(_) => {
+                    self.next_check = Some(now + WATCH);
+                    ctx.request_repaint_after(WATCH);
                     return;
                 }
             }
@@ -178,5 +184,41 @@ impl VaultScreen {
         let allowed = self.cfg.capture;
         let secrets = if visible { self.secrets_on_screen() } else { 0 };
         self.reveal.sync_capture(self.hwnd, allowed, secrets);
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::screens::vault::api::Fail;
+    use crate::screens::vault::fake::FakeApi;
+
+    #[test]
+    fn vault_session_unavailable_keeps_the_open_screen() {
+        let api = Arc::new(FakeApi::demo(1_700_000_000_000));
+        api.fail_sessions(Fail::other("temporarily unavailable"));
+        let mut screen = VaultScreen::with_api(api);
+        screen.unlocked = true;
+
+        screen.watch_session(&egui::Context::default(), Instant::now(), true);
+
+        assert!(screen.unlocked);
+        assert!(screen.next_check.is_some());
+    }
+
+    #[test]
+    fn vault_session_absent_still_locks_the_open_screen() {
+        let api = Arc::new(FakeApi::empty());
+        let mut screen = VaultScreen::with_api(api);
+        screen.settled = true;
+        screen.unlocked = true;
+
+        screen.watch_session(&egui::Context::default(), Instant::now(), true);
+
+        assert!(!screen.unlocked);
+        assert_eq!(screen.status(), super::super::status::VaultStatus::NoVault);
     }
 }

@@ -41,6 +41,16 @@ impl FakeApi {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    #[cfg(test)]
+    pub(crate) fn fail_sessions(&self, fail: Fail) {
+        self.store().session_error = Some(fail);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_folder_writes(&self, fail: Fail) {
+        self.store().folder_error = Some(fail);
+    }
+
     fn open(&self) -> Res<std::sync::MutexGuard<'_, Store>> {
         let store = self.store();
         if store.open {
@@ -66,11 +76,15 @@ impl VaultApi for FakeApi {
     fn probe(&self, _: &Path) -> Probe {
         Probe::Present
     }
-    fn session(&self) -> Option<SessionState> {
-        self.store().open.then(|| SessionState {
+    fn session(&self) -> Res<Option<SessionState>> {
+        let store = self.store();
+        if let Some(fail) = &store.session_error {
+            return Err(fail.clone());
+        }
+        Ok(store.open.then(|| SessionState {
             folder: PathBuf::from("D:\\Vault"),
             locks_in: Some(Duration::from_secs(28 * 60)),
-        })
+        }))
     }
     fn create(&self, folder: &Path, pass: &str, idle: Option<Duration>) -> Res<()> {
         self.unlock(folder, pass, idle)
@@ -86,6 +100,12 @@ impl VaultApi for FakeApi {
         self.store().open = false;
     }
     fn touch(&self) {}
+    fn use_folder(&self, _: &Path) -> Res<()> {
+        match &self.store().folder_error {
+            Some(fail) => Err(fail.clone()),
+            None => Ok(()),
+        }
+    }
     fn summaries(&self, _: i64, _: u32) -> Res<Vec<ItemSummary>> {
         Ok(self
             .open()?

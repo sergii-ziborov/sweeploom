@@ -66,6 +66,28 @@ fn pass_row(
     .inner
 }
 
+/// The first local read is still pending, or failed without disproving the saved state.
+pub(super) fn loading(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    centered_card(ui, vec2(400.0, 190.0), |ui| {
+        ui.spacing_mut().item_spacing.y = 8.0;
+        hero(ui, parts::key(), 36.0);
+        ui.label(RichText::new("Checking your vault").size(18.0).strong());
+        if let Some(error) = app.vault.error.clone() {
+            tone_line(ui, &error, Tone::Warn);
+            widgets::caption(ui, "Your saved folder and open session have been kept.");
+            if widgets::button(ui, "Retry", !app.vault.busy()).clicked() {
+                app.vault.error = None;
+                app.vault.reload();
+            }
+        } else {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                muted(ui, "Reading the saved folder and session…");
+            });
+        }
+    });
+}
+
 /// First run, and "Create new vault" from the lock card.
 pub(super) fn first_run(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     if app.vault.card.new_folder.is_empty() {

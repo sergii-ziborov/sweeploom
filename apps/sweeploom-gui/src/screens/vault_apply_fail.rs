@@ -12,6 +12,13 @@ impl VaultScreen {
     pub(super) fn on_failed(&mut self, ctx: &egui::Context, label: &'static str, fail: Fail) {
         let now = Instant::now();
         match (label, fail.kind) {
+            ("load", _) => {
+                self.loaded = true;
+                self.error = Some(fail.text);
+                if self.unlocked {
+                    self.next_check = Some(now + std::time::Duration::from_secs(10));
+                }
+            }
             (_, FailKind::Locked) if self.unlocked => {
                 self.forget();
                 self.lock_note = Some("The vault was locked.".to_owned());

@@ -131,12 +131,14 @@ impl VaultScreen {
             return;
         }
         self.probe = self.api.probe(&path);
-        if !self.fake {
-            let _ = self.api.use_folder(&path);
-        }
+        let saved = if self.fake {
+            Ok(())
+        } else {
+            self.api.use_folder(&path)
+        };
         self.folder = text;
         self.unreadable = None;
-        self.card.error = None;
+        self.card.error = saved.err().map(|fail| fail.text);
         if self.probe == super::api::Probe::NoFile {
             self.recover.candidates = self.api.candidates(&path);
         }

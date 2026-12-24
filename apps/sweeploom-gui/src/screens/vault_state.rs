@@ -27,6 +27,8 @@ pub struct VaultScreen {
     pub(super) api: Arc<dyn VaultApi>,
     pub(super) fake: bool,
     pub(super) loaded: bool,
+    /// The first folder/session answer arrived; until then NoVault would be a guess.
+    pub(super) settled: bool,
     pub(super) folder: String,
     pub(super) probe: Probe,
     pub(super) unreadable: Option<UnreadableKind>,
@@ -75,6 +77,7 @@ impl VaultScreen {
             api,
             fake: false,
             loaded: false,
+            settled: false,
             folder: String::new(),
             probe: Probe::Present,
             unreadable: None,
@@ -114,6 +117,7 @@ impl VaultScreen {
     pub(crate) fn for_tests() -> Self {
         let mut screen = Self::with_api(Arc::new(super::api::NoApi));
         screen.loaded = true;
+        screen.settled = true;
         screen.fake = true;
         screen
     }
@@ -126,6 +130,8 @@ impl VaultScreen {
                     .locks_at
                     .map(|at| at.saturating_duration_since(Instant::now())),
             }
+        } else if !self.settled && self.folder.trim().is_empty() {
+            VaultStatus::Loading
         } else if self.runner.unlocking() {
             VaultStatus::Unlocking
         } else if self.folder.trim().is_empty() {

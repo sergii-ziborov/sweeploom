@@ -72,10 +72,12 @@ impl VaultApi for RealApi {
         }
     }
 
-    fn session(&self) -> Option<SessionState> {
+    fn session(&self) -> Res<Option<SessionState>> {
         let layout = Layout::current();
-        let (folder, _dek) = layout.load_session_with(self.seal.as_ref()).ok()??;
-        let locks_in = layout.session_info().ok().flatten().and_then(|info| {
+        let Some((folder, _dek)) = layout.load_session_with(self.seal.as_ref())? else {
+            return Ok(None);
+        };
+        let locks_in = layout.session_info()?.and_then(|info| {
             (info.idle_s > 0).then(|| {
                 let now = now_ms();
                 let used = now.saturating_sub(info.last_used_ms).max(0);
@@ -83,7 +85,7 @@ impl VaultApi for RealApi {
                 Duration::from_millis(limit.saturating_sub(used).max(0) as u64)
             })
         });
-        Some(SessionState { folder, locks_in })
+        Ok(Some(SessionState { folder, locks_in }))
     }
 
     fn create(&self, folder: &Path, pass: &str, idle: Option<Duration>) -> Res<()> {

@@ -29,7 +29,7 @@ pub(super) fn execute(api: &dyn VaultApi, job: Job) -> Done {
 
 fn run(api: &dyn VaultApi, job: Job) -> Res<Done> {
     match job {
-        Job::Load => Ok(load(api)),
+        Job::Load => load(api),
         Job::Unlock { folder, pass, idle } => {
             api.unlock(&folder, &pass, idle)?;
             Ok(opened(false, None))
@@ -75,8 +75,8 @@ fn opened(created: bool, hello_failed: Option<Fail>) -> Done {
     }
 }
 
-fn load(api: &dyn VaultApi) -> Done {
-    let session = api.session();
+fn load(api: &dyn VaultApi) -> Res<Done> {
+    let session = api.session()?;
     let folder = session
         .as_ref()
         .map(|state| state.folder.clone())
@@ -91,7 +91,7 @@ fn load(api: &dyn VaultApi) -> Done {
         .as_deref()
         .filter(|_| probe == Some(Probe::Present))
         .and_then(super::super::restore::old_format);
-    Done::Loaded {
+    Ok(Done::Loaded {
         probe: probe.unwrap_or(Probe::Present),
         old,
         folder,
@@ -99,7 +99,7 @@ fn load(api: &dyn VaultApi) -> Done {
         pins: api.pins().unwrap_or_default(),
         slot,
         candidates,
-    }
+    })
 }
 
 fn run_items(api: &dyn VaultApi, job: Job) -> Res<Done> {

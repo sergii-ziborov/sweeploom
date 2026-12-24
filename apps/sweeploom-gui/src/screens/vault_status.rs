@@ -18,6 +18,8 @@ pub(crate) enum UnreadableKind {
 /// What the Items tab and the tray panel show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum VaultStatus {
+    /// The first local folder and session read has not finished.
+    Loading,
     /// No saved vault folder.
     NoVault,
     /// The folder is reachable but holds no vault file.

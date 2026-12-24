@@ -51,7 +51,7 @@ pub(crate) trait VaultApi: Send + Sync {
     /// What the folder holds.
     fn probe(&self, folder: &Path) -> Probe;
     /// The valid session, after the idle check.
-    fn session(&self) -> Option<SessionState>;
+    fn session(&self) -> Res<Option<SessionState>>;
     /// Create a vault and open it.
     fn create(&self, folder: &Path, pass: &str, idle: Option<Duration>) -> Res<()>;
     /// Open a vault with the passphrase.
@@ -187,8 +187,8 @@ impl VaultApi for NoApi {
     fn probe(&self, _folder: &Path) -> Probe {
         Probe::Missing
     }
-    fn session(&self) -> Option<SessionState> {
-        None
+    fn session(&self) -> Res<Option<SessionState>> {
+        Ok(None)
     }
     fn create(&self, _: &Path, _: &str, _: Option<Duration>) -> Res<()> {
         Self::gone()

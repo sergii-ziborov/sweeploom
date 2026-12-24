@@ -138,7 +138,7 @@ impl SweepLoomApp {
 /// `Some(true)` unlocked, `Some(false)` locked or unavailable, `None` when there is no vault.
 pub(crate) fn vault_flag(status: VaultStatus) -> Option<bool> {
     match status {
-        VaultStatus::NoVault => None,
+        VaultStatus::Loading | VaultStatus::NoVault => None,
         VaultStatus::Unlocked { .. } => Some(true),
         _ => Some(false),
     }

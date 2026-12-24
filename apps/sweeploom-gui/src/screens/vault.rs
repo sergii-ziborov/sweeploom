@@ -111,6 +111,7 @@ fn items_tab(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     app.vault.hwnd = app.main_hwnd;
     let content = ui.max_rect();
     match app.vault.status() {
+        VaultStatus::Loading => cards::loading(app, ui),
         VaultStatus::NoVault => cards::first_run(app, ui),
         VaultStatus::FileMissing => recover::file_missing(app, ui),
         VaultStatus::Locked | VaultStatus::Unlocking => cards::locked(app, ui),

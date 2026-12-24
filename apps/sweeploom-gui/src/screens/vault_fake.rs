@@ -7,7 +7,7 @@ use std::sync::Mutex;
 
 use sweeploom_vault::{Category, FieldKind, FieldMeta, Health, ItemSummary};
 
-use super::api::PendingRow;
+use super::api::{Fail, PendingRow};
 
 const DAY: i64 = 86_400_000;
 /// The passphrase of the fake vault.
@@ -26,6 +26,8 @@ struct Store {
     open: bool,
     trashed_at: HashMap<String, i64>,
     pending: Vec<PendingRow>,
+    session_error: Option<Fail>,
+    folder_error: Option<Fail>,
 }
 
 /// The fake backend.

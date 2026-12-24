@@ -145,6 +145,8 @@ impl VaultScreen {
         (pins, slot, candidates): (Vec<String>, bool, Vec<Candidate>),
     ) {
         self.loaded = true;
+        self.settled = true;
+        self.error = None;
         if self.folder.trim().is_empty()
             && let Some(folder) = folder
         {
