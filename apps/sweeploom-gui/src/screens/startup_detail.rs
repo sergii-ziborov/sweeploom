@@ -3,7 +3,7 @@
 use eframe::egui;
 
 use super::inventory_view as view;
-use super::startup_rows::StartupRow;
+use super::startup_rows::{self, StartupRow};
 use crate::app::SweepLoomApp;
 
 pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, rows: &[StartupRow]) {
@@ -15,57 +15,51 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, rows: &[StartupRow
         return;
     };
     let mut open = true;
-    egui::Window::new("Startup item")
+    let title = startup_rows::display_name(&row.entry);
+    let max_size = ui.ctx().content_rect().size() - egui::vec2(96.0, 96.0);
+    egui::Window::new(egui::RichText::new(title).strong())
         .id(egui::Id::new("startup-item-details"))
         .open(&mut open)
         .collapsible(false)
         .resizable(true)
-        .default_width(560.0)
-        .max_width(680.0)
+        .default_size(egui::vec2(620.0, 470.0))
+        .min_size(egui::vec2(320.0, 260.0))
+        .max_size(max_size)
         .show(ui.ctx(), |ui| {
-            ui.heading(&row.entry.name);
+            ui.horizontal_wrapped(|ui| {
+                crate::widgets::status_pill(
+                    ui,
+                    if row.entry.enabled {
+                        "Enabled"
+                    } else {
+                        "Disabled"
+                    },
+                );
+                if row.process.is_some() {
+                    crate::widgets::status_pill(ui, "Running");
+                }
+                crate::widgets::pill(ui, row.entry.source.label(), crate::theme::Tone::Info);
+                crate::widgets::pill(ui, row.entry.scope.label(), crate::theme::Tone::Muted);
+            });
+            ui.add_space(crate::theme::XS);
             crate::widgets::caption(
                 ui,
                 "Read-only system inventory. No startup setting is changed here.",
             );
             ui.add_space(crate::theme::MD);
+            view::detail_tabs(ui, &mut app.startup.detail_tab);
+            ui.add_space(crate::theme::SM);
             egui::ScrollArea::vertical()
                 .id_salt("startup-details-scroll")
-                .max_height(520.0)
-                .show(ui, |ui| {
-                    view::field(ui, "Source", row.entry.source.label());
-                    view::field(ui, "Scope", row.entry.scope.label());
-                    view::field(
-                        ui,
-                        "State",
-                        if row.entry.enabled {
-                            "Enabled"
-                        } else {
-                            "Disabled"
-                        },
-                    );
-                    view::field(ui, "Source ID", &row.entry.id);
-                    view::field(
-                        ui,
-                        "Command",
-                        if row.command.is_empty() {
-                            "Unreadable or not provided by this source"
-                        } else {
-                            &row.command
-                        },
-                    );
-                    if let Some(path) = &row.executable {
-                        view::field(ui, "Executable", crate::format::short_path(path));
-                    } else {
-                        view::field(ui, "Executable", "Unresolved; image names are not guessed");
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+                .max_height(350.0)
+                .show(ui, |ui| match app.startup.detail_tab {
+                    view::DetailTab::Overview => overview(ui, &row),
+                    view::DetailTab::Resources => {
+                        ui.strong("Current process resources");
+                        ui.add_space(crate::theme::SM);
+                        view::resources(ui, app, row.process.as_ref(), false);
                     }
-                    if let Some(description) = &row.entry.description {
-                        view::field(ui, "Description", description);
-                    }
-                    ui.separator();
-                    ui.strong("Current process resources");
-                    ui.add_space(crate::theme::SM);
-                    view::resources(ui, app, row.process.as_ref(), false);
                 });
             ui.add_space(crate::theme::MD);
             ui.horizontal_wrapped(|ui| {
@@ -84,4 +78,43 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, rows: &[StartupRow
     if !open {
         app.startup.selected = None;
     }
+}
+
+fn overview(ui: &mut egui::Ui, row: &StartupRow) {
+    if let Some(description) = &row.entry.description {
+        crate::widgets::card(ui, |ui| {
+            ui.strong("About this entry");
+            ui.add_space(crate::theme::XS);
+            ui.label(description);
+        });
+        ui.add_space(crate::theme::SM);
+    }
+    view::field(ui, "Source", row.entry.source.label());
+    view::field(ui, "Scope", row.entry.scope.label());
+    view::field(
+        ui,
+        "State",
+        if row.entry.enabled {
+            "Enabled"
+        } else {
+            "Disabled"
+        },
+    );
+    view::field(ui, "Source ID", &row.entry.id);
+    if let Some(path) = &row.executable {
+        view::field(ui, "Executable", crate::format::short_path(path));
+    } else {
+        view::field(ui, "Executable", "Unresolved; image names are not guessed");
+    }
+    ui.add_space(crate::theme::XS);
+    crate::widgets::card(ui, |ui| {
+        ui.strong("Command");
+        ui.add_space(crate::theme::XS);
+        let command = if row.command.is_empty() {
+            "Unreadable or not provided by this source"
+        } else {
+            &row.command
+        };
+        ui.add(egui::Label::new(egui::RichText::new(command).monospace()).wrap());
+    });
 }

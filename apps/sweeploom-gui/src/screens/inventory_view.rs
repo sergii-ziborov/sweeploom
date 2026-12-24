@@ -16,6 +16,37 @@ pub(super) fn matches(search: &str, fields: &[&str]) -> bool {
     })
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum DetailTab {
+    #[default]
+    Overview,
+    Resources,
+}
+
+pub(super) fn summary(ui: &mut egui::Ui, tiles: &[crate::widgets::StatTile]) {
+    let _ = crate::widgets::tile_grid(ui, tiles, 142.0, 108.0, |ui, tile, size| {
+        crate::widgets::stat_tile(ui, tile, size, false)
+    });
+}
+
+pub(super) fn group_header(ui: &mut egui::Ui, title: &str, count: usize) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(title).strong());
+        crate::widgets::pill(ui, &count.to_string(), crate::theme::Tone::Muted);
+    });
+}
+
+pub(super) fn detail_tabs(ui: &mut egui::Ui, tab: &mut DetailTab) {
+    crate::widgets::segmented(
+        ui,
+        tab,
+        &[
+            (DetailTab::Overview, "Overview"),
+            (DetailTab::Resources, "Resources"),
+        ],
+    );
+}
+
 pub(super) fn loading(ui: &mut egui::Ui, text: &str) {
     placeholder(ui, text, true);
 }
@@ -101,29 +132,21 @@ pub(super) fn disk(
     };
     let read = rate(process.disk_read_delta, period);
     let write = rate(process.disk_write_delta, period);
-    ui.label(format!("R {read}\nW {write}"))
-        .on_hover_text(format!(
-            "Read/write throughput since the previous process sample.{}",
-            if shared {
-                " Entire host process · host total."
-            } else {
-                ""
-            }
-        ));
-}
-
-pub(super) fn network(ui: &mut egui::Ui, process: Option<&ProcessSnapshot>, shared: bool) {
-    let Some(process) = process else {
-        ui.label("—");
-        return;
-    };
-    ui.label(format!(
-        "↓ {}\n↑ {}",
-        crate::format::format_bytes(process.network.observed_rx_bytes),
-        crate::format::format_bytes(process.network.observed_tx_bytes)
-    ))
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        ui.label(format!("R {read}"));
+        ui.add(
+            egui::Label::new(
+                RichText::new(format!("W {write}"))
+                    .small()
+                    .color(crate::theme::muted(ui)),
+            )
+            .selectable(false),
+        );
+    })
+    .response
     .on_hover_text(format!(
-        "Observed receive/send totals, not a throughput rate.{}",
+        "Read/write throughput since the previous process sample.{}",
         if shared {
             " Entire host process · host total."
         } else {

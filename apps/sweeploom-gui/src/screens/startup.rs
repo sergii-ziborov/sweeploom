@@ -18,6 +18,7 @@ pub(crate) struct StartupUi {
     pub(crate) group: StartupGroup,
     pub(crate) sort: Sort,
     pub(crate) selected: Option<String>,
+    pub(crate) detail_tab: view::DetailTab,
 }
 
 impl Default for StartupUi {
@@ -31,6 +32,7 @@ impl Default for StartupUi {
                 desc: false,
             },
             selected: None,
+            detail_tab: view::DetailTab::Overview,
         }
     }
 }
@@ -41,14 +43,71 @@ pub fn ui_startup(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         Duration::from_secs(30),
         sweeploom_inventory::startup_inventory,
     );
+    let Some(report) = app.startup.report.latest().cloned() else {
+        crate::widgets::toolbar(ui, |ui| {
+            crate::widgets::search_field(
+                ui,
+                &mut app.startup.search,
+                "Search startup items",
+                220.0,
+            );
+        });
+        view::loading(ui, "Reading registry, startup folders and scheduled tasks…");
+        return;
+    };
+    let processes = app
+        .snapshot
+        .as_ref()
+        .map_or(&[][..], |snapshot| snapshot.processes.as_slice());
+    let rows = startup_rows::collect(&report.entries, processes);
+    let enabled = rows.iter().filter(|row| row.entry.enabled).count();
+    let running = rows.iter().filter(|row| row.process.is_some()).count();
+    let disabled = rows.len() - enabled;
+    view::summary(
+        ui,
+        &[
+            crate::widgets::StatTile {
+                icon: Some(crate::icons::Glyph::Overview),
+                label: "Startup entries".to_owned(),
+                value: rows.len().to_string(),
+                sub: "Registry, folders and tasks".to_owned(),
+                tone: crate::theme::Tone::Neutral,
+                viz: crate::widgets::TileViz::None,
+            },
+            crate::widgets::StatTile {
+                icon: Some(crate::icons::Glyph::History),
+                label: "Enabled".to_owned(),
+                value: enabled.to_string(),
+                sub: "Allowed to start automatically".to_owned(),
+                tone: crate::theme::Tone::Info,
+                viz: crate::widgets::TileViz::None,
+            },
+            crate::widgets::StatTile {
+                icon: Some(crate::icons::Glyph::Cpu),
+                label: "Running now".to_owned(),
+                value: running.to_string(),
+                sub: "Matched to a live process".to_owned(),
+                tone: crate::theme::Tone::Ok,
+                viz: crate::widgets::TileViz::None,
+            },
+            crate::widgets::StatTile {
+                icon: Some(crate::icons::Glyph::Settings),
+                label: "Disabled".to_owned(),
+                value: disabled.to_string(),
+                sub: "Kept visible for review".to_owned(),
+                tone: crate::theme::Tone::Muted,
+                viz: crate::widgets::TileViz::None,
+            },
+        ],
+    );
     crate::widgets::toolbar(ui, |ui| {
         crate::widgets::search_field(ui, &mut app.startup.search, "Search startup items", 220.0);
         crate::widgets::segmented(
             ui,
             &mut app.startup.group,
             &[
-                (StartupGroup::Source, "Source"),
-                (StartupGroup::Scope, "Scope"),
+                (StartupGroup::Source, "Group: Source"),
+                (StartupGroup::Scope, "Group: Scope"),
             ],
         );
         if crate::widgets::pointer(ui.button("Refresh"))
@@ -58,16 +117,6 @@ pub fn ui_startup(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             app.startup.report.refresh();
         }
     });
-    let Some(report) = app.startup.report.latest() else {
-        view::loading(ui, "Reading registry, startup folders and scheduled tasks…");
-        return;
-    };
-    view::issues(ui, &report.issues);
-    let processes = app
-        .snapshot
-        .as_ref()
-        .map_or(&[][..], |snapshot| snapshot.processes.as_slice());
-    let rows = startup_rows::collect(&report.entries, processes);
     let filtered: Vec<_> = rows
         .into_iter()
         .filter(|row| {
@@ -80,15 +129,17 @@ pub fn ui_startup(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             )
         })
         .collect();
-    let running = filtered.iter().filter(|row| row.process.is_some()).count();
+    let filtered_running = filtered.iter().filter(|row| row.process.is_some()).count();
     crate::widgets::caption(
         ui,
         format!(
-            "{} startup item(s) · {} matched running process(es) · click a row for details",
+            "{} of {} shown · {} running · select a row for details",
             filtered.len(),
-            running
+            report.entries.len(),
+            filtered_running
         ),
     );
+    view::issues(ui, &report.issues);
     ui.add_space(crate::theme::SM);
     if filtered.is_empty() {
         view::empty(ui, "No startup items match this search.");
@@ -99,6 +150,9 @@ pub fn ui_startup(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let mut selected = app.startup.selected.clone();
     table(ui, &lines, &mut sort, &mut selected, app.sample_period);
     app.startup.sort = sort;
+    if selected != app.startup.selected {
+        app.startup.detail_tab = view::DetailTab::Overview;
+    }
     app.startup.selected = selected;
     super::startup_detail::draw(app, ui, &filtered);
 }
@@ -119,21 +173,19 @@ fn table(
             .min_scrolled_height(height)
             .max_scroll_height(height)
             .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
-            .column(Column::remainder().at_least(170.0).clip(true))
-            .column(Column::initial(125.0).at_least(80.0).clip(true))
-            .column(Column::exact(78.0).clip(true))
-            .column(Column::exact(76.0).clip(true))
-            .column(Column::exact(88.0).clip(true));
+            .column(Column::remainder().at_least(190.0).clip(true))
+            .column(Column::initial(126.0).at_least(86.0).clip(true))
+            .column(Column::exact(88.0).clip(true))
+            .column(Column::exact(64.0).clip(true))
+            .column(Column::exact(82.0).clip(true));
         if wide {
-            table = table
-                .column(Column::exact(100.0).clip(true))
-                .column(Column::exact(104.0).clip(true));
+            table = table.column(Column::exact(96.0).clip(true));
         }
         table
             .header(30.0, |mut header| {
                 header.col(|ui| header_cell(ui, sort, Col::Name, "Startup item"));
                 header.col(|ui| {
-                    ui.strong("Origin");
+                    ui.strong("Source / scope");
                 });
                 header.col(|ui| header_cell(ui, sort, Col::Status, "State"));
                 header.col(|ui| header_cell(ui, sort, Col::Cpu, "CPU"));
@@ -142,36 +194,25 @@ fn table(
                     header.col(|ui| {
                         ui.strong("Disk /s");
                     });
-                    header.col(|ui| {
-                        ui.strong("Network total");
-                    });
                 }
             })
             .body(|body| {
-                body.rows(
-                    crate::widgets::TABLE_ROW_TALL,
-                    lines.len(),
-                    |mut row| match lines.get(row.index()) {
-                        Some(StartupLine::Group(title)) => group_row(&mut row, title, wide),
-                        Some(StartupLine::Row(item)) => {
-                            fill_row(&mut row, item, wide, selected, period)
-                        }
-                        None => {}
-                    },
-                );
+                body.rows(52.0, lines.len(), |mut row| match lines.get(row.index()) {
+                    Some(StartupLine::Group { title, count }) => {
+                        group_row(&mut row, title, *count, wide)
+                    }
+                    Some(StartupLine::Row(item)) => {
+                        fill_row(&mut row, item, wide, selected, period)
+                    }
+                    None => {}
+                });
             });
     });
 }
 
-fn group_row(row: &mut TableRow<'_, '_>, title: &str, wide: bool) {
-    row.col(|ui| {
-        ui.label(
-            egui::RichText::new(title)
-                .strong()
-                .color(crate::theme::accent()),
-        );
-    });
-    for _ in 0..if wide { 6 } else { 4 } {
+fn group_row(row: &mut TableRow<'_, '_>, title: &str, count: usize, wide: bool) {
+    row.col(|ui| view::group_header(ui, title, count));
+    for _ in 0..if wide { 5 } else { 4 } {
         row.col(|_| {});
     }
 }
@@ -185,30 +226,51 @@ fn fill_row(
 ) {
     row.set_selected(selected.as_deref() == Some(item.entry.id.as_str()));
     row.col(|ui| {
-        ui.add(
-            egui::Label::new(egui::RichText::new(&item.entry.name).strong())
-                .truncate()
-                .selectable(false),
-        )
-        .on_hover_text(&item.command);
-        if !item.command.is_empty() {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            let title = startup_rows::display_name(&item.entry);
+            ui.add(
+                egui::Label::new(egui::RichText::new(title).strong())
+                    .truncate()
+                    .selectable(false),
+            )
+            .on_hover_text(&item.entry.name);
+            let subtitle = item.entry.description.as_ref().map_or_else(
+                || {
+                    item.executable
+                        .as_ref()
+                        .and_then(|path| path.file_name())
+                        .map_or_else(
+                            || item.entry.source.label().to_owned(),
+                            |name| name.to_string_lossy().into_owned(),
+                        )
+                },
+                Clone::clone,
+            );
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new(&item.command)
+                    egui::RichText::new(subtitle)
                         .small()
                         .color(crate::theme::muted(ui)),
                 )
                 .truncate()
                 .selectable(false),
             );
-        }
+        });
     });
     row.col(|ui| {
-        ui.label(format!(
-            "{}\n{}",
-            item.entry.source.label(),
-            item.entry.scope.label()
-        ));
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.label(item.entry.source.label());
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(item.entry.scope.label())
+                        .small()
+                        .color(crate::theme::muted(ui)),
+                )
+                .selectable(false),
+            );
+        });
     });
     row.col(|ui| {
         let state = if !item.entry.enabled {
@@ -224,9 +286,11 @@ fn fill_row(
     row.col(|ui| view::memory(ui, item.process.as_ref(), false));
     if wide {
         row.col(|ui| view::disk(ui, item.process.as_ref(), period, false));
-        row.col(|ui| view::network(ui, item.process.as_ref(), false));
     }
-    if view::finish(row.response()).clicked() {
+    if view::finish(row.response())
+        .on_hover_text("Open startup item details")
+        .clicked()
+    {
         *selected = Some(item.entry.id.clone());
     }
 }

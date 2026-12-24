@@ -86,7 +86,9 @@ fn startup_rows_redact_commands_and_keep_missing_targets() {
 fn startup_rows_sort_stably_and_group_by_source_or_scope() {
     let mut second = entry("b", None);
     second.scope = StartupScope::System;
-    let entries = vec![entry("a", None), second];
+    let mut third = entry("c", None);
+    third.source = StartupSource::ScheduledTask;
+    let entries = vec![entry("a", None), second, third];
     let rows = collect(&entries, &[]);
     let sort = crate::sort::Sort {
         col: crate::sort::Col::Name,
@@ -94,6 +96,31 @@ fn startup_rows_sort_stably_and_group_by_source_or_scope() {
     };
     let by_source = lines(&rows, StartupGroup::Source, sort);
     let by_scope = lines(&rows, StartupGroup::Scope, sort);
-    assert!(matches!(by_source.first(), Some(StartupLine::Group(_))));
-    assert_ne!(by_source.len(), by_scope.len());
+    let groups: Vec<_> = by_source
+        .iter()
+        .filter_map(|line| match line {
+            StartupLine::Group { title, count } => Some((title.as_str(), *count)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(groups, vec![("Registry · Run", 2), ("Scheduled task", 1)]);
+    assert!(matches!(by_source.first(), Some(StartupLine::Group { .. })));
+    let scope_groups: Vec<_> = by_scope
+        .iter()
+        .filter_map(|line| match line {
+            StartupLine::Group { title, count } => Some((title.as_str(), *count)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(scope_groups, vec![("System", 1), ("User", 2)]);
+}
+
+#[test]
+fn scheduled_task_names_are_short_and_readable() {
+    let mut task = entry("task", None);
+    task.name = r"\GoogleUser\GoogleUpdater\GoogleUpdaterTaskUser-{96A0FBFB-DCDA-4122}".to_owned();
+    assert_eq!(display_name(&task), "GoogleUpdaterTaskUser");
+
+    task.name = r"\Microsoft\Windows\AppID\VerifiedPublisherCertStoreCheck".to_owned();
+    assert_eq!(display_name(&task), "VerifiedPublisherCertStoreCheck");
 }

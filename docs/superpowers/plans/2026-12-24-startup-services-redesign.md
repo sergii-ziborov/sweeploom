@@ -33,7 +33,7 @@
 - Produces: `startup_rows::display_name(&StartupEntry) -> String`.
 - Changes: `StartupLine::Group(String)` to `StartupLine::Group { title: String, count: usize }`.
 
-- [ ] **Step 1: Write failing grouping/display-name tests**
+- [x] **Step 1: Write failing grouping/display-name tests**
 
 Add tests asserting that source groups do not repeat under name sorting, each group has its true count, and a scheduled-task path uses only its final readable component:
 
@@ -50,7 +50,7 @@ assert_eq!(display_name(&task), "GoogleUpdaterTaskUser");
 Run: `cargo +1.97.1-x86_64-pc-windows-gnu test -p sweeploom-gui startup_rows::tests`
 Expected: FAIL because the new group shape/helper do not exist.
 
-- [ ] **Step 2: Implement grouped rows and readable names**
+- [x] **Step 2: Implement grouped rows and readable names**
 
 Sort by the selected group key before the requested column, compute counts from the ordered rows, and emit:
 
@@ -62,7 +62,7 @@ Implement `display_name` by using the last `\\`-separated task component, removi
 
 Run the Task 1 test command again. Expected: PASS.
 
-- [ ] **Step 3: Add shared presentation primitives**
+- [x] **Step 3: Add shared presentation primitives**
 
 Add:
 
@@ -71,7 +71,9 @@ Add:
 pub(super) enum DetailTab { #[default] Overview, Resources }
 
 pub(super) fn summary(ui: &mut egui::Ui, tiles: &[crate::widgets::StatTile]) {
-    crate::widgets::stat_row(ui, tiles, 142.0);
+    let _ = crate::widgets::tile_grid(ui, tiles, 142.0, 108.0, |ui, tile, size| {
+        crate::widgets::stat_tile(ui, tile, size, false)
+    });
 }
 
 pub(super) fn group_header(ui: &mut egui::Ui, title: &str, count: usize) {
@@ -105,7 +107,7 @@ git commit -m "Refine inventory grouping and presentation primitives"
 - Consumes: `view::summary`, `view::group_header`, `startup_rows::display_name`, and the new `StartupLine::Group` fields from Task 1.
 - Preserves: existing `Sort`, `InventoryCache`, and selected-ID behavior.
 
-- [ ] **Step 1: Write failing render assertions**
+- [x] **Step 1: Write failing render assertions**
 
 Extend `inventories_fit_and_scroll_at_the_smallest_and_wide_sizes` to require summary labels and group counts, and require that raw commands are absent from the primary Startup table:
 
@@ -118,19 +120,19 @@ assert!(!text.contains("--background"));
 Run: `cargo +1.97.1-x86_64-pc-windows-gnu test -p sweeploom-gui inventories_fit_and_scroll_at_the_smallest_and_wide_sizes -- --exact`
 Expected: FAIL against the old tables.
 
-- [ ] **Step 2: Add Startup summary and simplify its table**
+- [x] **Step 2: Add Startup summary and simplify its table**
 
 Build four `StatTile`s from the complete report: `Entries`, `Enabled`, `Running now`, and `Disabled`. Use `Glyph::Overview`, `Glyph::History`, `Glyph::Cpu`, and `Glyph::Settings` respectively, with neutral/accent/ok/warn tones supported by the theme.
 
-Use a 44 px row. The primary cell contains `display_name` and a short description or executable file name. Remove the raw command and Network column. Keep Source/Scope, State, CPU, Memory, and wide Disk. Render group headers with their counts and a neutral background rather than accent-colored full rows.
+Use a 52 px row with two readable lines in the name and secondary cells. The primary cell contains `display_name` and a short description or executable file name. Remove the raw command and Network column. Keep Source/Scope, State, CPU, Memory, and wide Disk. Render group headers with their counts and a neutral background rather than accent-colored full rows.
 
-- [ ] **Step 3: Add Services summary and simplify its table**
+- [x] **Step 3: Add Services summary and simplify its table**
 
 Build four tiles from the complete report: `Services`, `Running`, `Stopped`, and `Automatic start`. Use the existing status enum and start type for counts.
 
-Use a 44 px row with Display name/internal name, State, Start/PID, CPU, Memory, and wide Disk. Remove Network from the table; keep it in Resources. Keep host-total hover/caveat behavior. Render status/host groups with counts.
+Use a 52 px row with two readable lines for Display name/internal name and Start/PID, plus State, CPU, Memory, and wide Disk. Remove Network from the table; keep it in Resources. Keep host-total hover/caveat behavior. Render status/host groups with counts.
 
-- [ ] **Step 4: Run table and layout tests**
+- [x] **Step 4: Run table and layout tests**
 
 Run:
 
@@ -161,20 +163,20 @@ git commit -m "Polish Startup and Services workspaces"
 - Consumes: `view::DetailTab` and its selector from Task 1.
 - Adds: `detail_tab: view::DetailTab` to both screen UI state structs.
 
-- [ ] **Step 1: Write failing detail-tab tests**
+- [x] **Step 1: Write failing detail-tab tests**
 
 Select a fixture item and assert the default details contain `Overview` and `Resources`, do not use the raw source ID as the window heading, and switching to Resources reveals `Current process resources` / `Current host resources` while preserving shared-host wording.
 
 Run: `cargo +1.97.1-x86_64-pc-windows-gnu test -p sweeploom-gui details_ -- --nocapture`
 Expected: FAIL because the old windows have no tabs.
 
-- [ ] **Step 2: Implement Startup details**
+- [x] **Step 2: Implement Startup details**
 
 Use the readable item name as the window title, status/source chips, and a short read-only note. Constrain the window to the current screen with 48 px outer margin and use internal scrolling.
 
 Overview contains description, source/scope/state, source ID, executable, and wrapped command in a separate card. Resources contains `view::resources`. Keep Open Process and the platform reveal action at the bottom.
 
-- [ ] **Step 3: Implement Service details**
+- [x] **Step 3: Implement Service details**
 
 Use display name as the window title, with status/start-type chips. Overview contains description/explanation, internal name, PID, account, dependencies, and wrapped command. Resources contains host resources and the shared-host warning when applicable. Keep Open Host Process at the bottom.
 
@@ -192,7 +194,7 @@ cargo +1.97.1-x86_64-pc-windows-gnu build --release -p sweeploom-gui --bin sweep
 
 Expected: formatting clean, no Clippy warnings, all workspace tests pass, release exits 0.
 
-- [ ] **Step 5: Inspect live UI and commit**
+- [x] **Step 5: Inspect live UI and commit**
 
 Build and launch the current debug executable. Inspect Startup and Services at normal and minimum sizes, open both detail types, switch tabs, scroll long lists, and verify the window remains responsive. Capture screenshots for review.
 

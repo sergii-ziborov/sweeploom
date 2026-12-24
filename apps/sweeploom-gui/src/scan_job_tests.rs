@@ -73,9 +73,11 @@ fn review_thread_streams_projects_then_rows_then_finishes() {
     fs::write(project.join("package.json"), "{}").unwrap();
     fs::write(project.join("node_modules").join("dep.js"), vec![1_u8; 64]).unwrap();
     let rx = spawn_review(
-        true,
-        Some(root.clone()),
-        Vec::new(),
+        false,
+        None,
+        // This checks streaming, not discovery. Explicit roots keep the test from walking the
+        // repository (and its large target directory) through the process working directory.
+        vec![sweeploom_storage::canonical_path(&project)],
         None,
         Vec::new(),
         isolated_locations(root.clone()),

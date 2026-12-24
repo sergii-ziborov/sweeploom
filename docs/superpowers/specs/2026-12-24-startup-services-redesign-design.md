@@ -17,7 +17,7 @@ Alternatives considered:
 
 Each screen shows, in order:
 
-1. Four 96 px summary tiles with short labels and meaningful totals.
+1. Four 108 px summary tiles with short labels and meaningful totals, with enough vertical room for their supporting lines.
 2. A compact toolbar with search, grouping, and refresh.
 3. A short result caption and any real source warnings.
 4. A compact virtualized table with subtle group headers and counts.
