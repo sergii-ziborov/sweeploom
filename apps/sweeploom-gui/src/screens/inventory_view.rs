@@ -117,17 +117,6 @@ pub(super) fn state(ui: &mut egui::Ui, text: &str, tone: crate::theme::Tone) {
     });
 }
 
-pub(super) fn detail_tabs(ui: &mut egui::Ui, tab: &mut DetailTab) {
-    crate::widgets::segmented(
-        ui,
-        tab,
-        &[
-            (DetailTab::Overview, "Overview"),
-            (DetailTab::Resources, "Resources"),
-        ],
-    );
-}
-
 pub(super) fn loading(ui: &mut egui::Ui, text: &str) {
     placeholder(ui, text, true);
 }

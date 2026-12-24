@@ -95,6 +95,52 @@ fn shared_inventory_cells_expose_readable_content_and_state() {
 }
 
 #[test]
+fn inventory_detail_shell_has_inspector_header_tabs_and_footer() {
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx, crate::prefs::ThemeMode::Dark, 1.0);
+    let mut open = true;
+    let mut tab = super::inventory_view::DetailTab::Overview;
+    let model = super::inventory_detail::DetailModel {
+        glyph: crate::icons::Glyph::History,
+        title: "Plaud".to_owned(),
+        subtitle: "ai.plaud.desktop.plaud".to_owned(),
+        status: Some("Running".to_owned()),
+        chips: vec![("Registry · Run".to_owned(), crate::theme::Tone::Info)],
+        executable: None,
+    };
+    let mut text = String::new();
+    for _ in 0..3 {
+        let output = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                super::inventory_detail::show(
+                    ui,
+                    "test-inventory-detail",
+                    &mut open,
+                    &model,
+                    &mut tab,
+                    |ui, tab, section| match section {
+                        super::inventory_detail::DetailSection::Body => {
+                            ui.label(format!("Body content · {tab:?}"));
+                        }
+                        super::inventory_detail::DetailSection::Footer => {
+                            let _ = ui.button("Show in File Explorer");
+                        }
+                    },
+                );
+            });
+        });
+        text.clear();
+        for clipped in &output.shapes {
+            collect(&clipped.shape, &mut text);
+        }
+    }
+    assert!(text.contains("Plaud") && text.contains("ai.plaud.desktop.plaud"), "{text}");
+    assert!(text.contains("Overview") && text.contains("Resources"), "{text}");
+    assert!(text.contains("Body content · Overview"), "{text}");
+    assert!(text.contains("Show in File Explorer"), "{text}");
+}
+
+#[test]
 fn details_explain_sources_hosts_and_resources_without_fake_metrics() {
     let mut startup = crate::app::for_layout_tests();
     startup.nav = Nav::Startup;

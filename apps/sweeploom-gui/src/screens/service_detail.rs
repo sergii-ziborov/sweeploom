@@ -15,58 +15,58 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, rows: &[ServiceRow
         return;
     };
     let mut open = true;
-    let max_size = ui.ctx().content_rect().size() - egui::vec2(96.0, 96.0);
-    egui::Window::new(egui::RichText::new(&row.service.display_name).strong())
-        .id(egui::Id::new("service-item-details"))
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(true)
-        .default_size(egui::vec2(640.0, 480.0))
-        .min_size(egui::vec2(320.0, 260.0))
-        .max_size(max_size)
-        .show(ui.ctx(), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                crate::widgets::status_pill(ui, row.service.status.label());
-                crate::widgets::pill(
-                    ui,
-                    row.service.start_type.label(),
-                    crate::theme::Tone::Info,
-                );
-                if row.shared_host {
-                    crate::widgets::pill(ui, "Shared host", crate::theme::Tone::Caution);
+    let mut chips = vec![(
+        row.service.start_type.label().to_owned(),
+        crate::theme::Tone::Info,
+    )];
+    if row.shared_host {
+        chips.push(("Shared host".to_owned(), crate::theme::Tone::Caution));
+    }
+    let model = super::inventory_detail::DetailModel {
+        glyph: crate::icons::Glyph::Sessions,
+        title: row.service.display_name.clone(),
+        subtitle: row.service.name.clone(),
+        status: Some(row.service.status.label().to_owned()),
+        chips,
+        executable: row.host.as_ref().and_then(|host| host.exe.clone()),
+    };
+    let mut tab = app.services.detail_tab;
+    super::inventory_detail::show(
+        ui,
+        "service-item-details",
+        &mut open,
+        &model,
+        &mut tab,
+        |ui, tab, section| match section {
+            super::inventory_detail::DetailSection::Body => match tab {
+                view::DetailTab::Overview => {
+                    crate::widgets::caption(
+                        ui,
+                        "Read-only service metadata. Start, stop and configuration controls are intentionally absent.",
+                    );
+                    ui.add_space(crate::theme::MD);
+                    overview(ui, &row);
                 }
-            });
-            ui.add_space(crate::theme::XS);
-            crate::widgets::caption(
-                ui,
-                "Read-only service metadata. Start, stop and configuration controls are intentionally absent.",
-            );
-            ui.add_space(crate::theme::MD);
-            view::detail_tabs(ui, &mut app.services.detail_tab);
-            ui.add_space(crate::theme::SM);
-            egui::ScrollArea::vertical()
-                .id_salt("service-details-scroll")
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-                .max_height(350.0)
-                .show(ui, |ui| match app.services.detail_tab {
-                    view::DetailTab::Overview => overview(ui, &row),
-                    view::DetailTab::Resources => {
-                        ui.strong(if row.shared_host {
-                            "Shared host resources · host total"
-                        } else {
-                            "Current host resources"
-                        });
-                        ui.add_space(crate::theme::SM);
-                        view::resources(ui, app, row.host.as_ref(), row.shared_host);
-                    }
-                });
-            ui.add_space(crate::theme::MD);
-            if let Some(host) = &row.host
-                && crate::widgets::pointer(ui.button("Open Host Process")).clicked()
-            {
-                view::open_process(app, host);
+                view::DetailTab::Resources => {
+                    ui.strong(if row.shared_host {
+                        "Shared host resources · host total"
+                    } else {
+                        "Current host resources"
+                    });
+                    ui.add_space(crate::theme::SM);
+                    view::resources(ui, app, row.host.as_ref(), row.shared_host);
+                }
+            },
+            super::inventory_detail::DetailSection::Footer => {
+                if let Some(host) = &row.host
+                    && crate::widgets::pointer(ui.button("Open Host Process")).clicked()
+                {
+                    view::open_process(app, host);
+                }
             }
-        });
+        },
+    );
+    app.services.detail_tab = tab;
     if !open {
         app.services.selected = None;
     }

@@ -15,66 +15,71 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, rows: &[StartupRow
         return;
     };
     let mut open = true;
-    let title = startup_rows::display_name(&row.entry);
-    let max_size = ui.ctx().content_rect().size() - egui::vec2(96.0, 96.0);
-    egui::Window::new(egui::RichText::new(title).strong())
-        .id(egui::Id::new("startup-item-details"))
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(true)
-        .default_size(egui::vec2(620.0, 470.0))
-        .min_size(egui::vec2(320.0, 260.0))
-        .max_size(max_size)
-        .show(ui.ctx(), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                crate::widgets::status_pill(
-                    ui,
-                    if row.entry.enabled {
-                        "Enabled"
-                    } else {
-                        "Disabled"
-                    },
-                );
-                if row.process.is_some() {
-                    crate::widgets::status_pill(ui, "Running");
+    let model = super::inventory_detail::DetailModel {
+        glyph: crate::icons::Glyph::History,
+        title: startup_rows::display_name(&row.entry),
+        subtitle: row.entry.name.clone(),
+        status: Some(
+            if row.process.is_some() {
+                "Running"
+            } else if row.entry.enabled {
+                "Enabled"
+            } else {
+                "Disabled"
+            }
+            .to_owned(),
+        ),
+        chips: vec![
+            (
+                row.entry.source.label().to_owned(),
+                crate::theme::Tone::Info,
+            ),
+            (
+                row.entry.scope.label().to_owned(),
+                crate::theme::Tone::Muted,
+            ),
+        ],
+        executable: row.executable.clone(),
+    };
+    let mut tab = app.startup.detail_tab;
+    super::inventory_detail::show(
+        ui,
+        "startup-item-details",
+        &mut open,
+        &model,
+        &mut tab,
+        |ui, tab, section| match section {
+            super::inventory_detail::DetailSection::Body => match tab {
+                view::DetailTab::Overview => {
+                    crate::widgets::caption(
+                        ui,
+                        "Read-only system inventory. No startup setting is changed here.",
+                    );
+                    ui.add_space(crate::theme::MD);
+                    overview(ui, &row);
                 }
-                crate::widgets::pill(ui, row.entry.source.label(), crate::theme::Tone::Info);
-                crate::widgets::pill(ui, row.entry.scope.label(), crate::theme::Tone::Muted);
-            });
-            ui.add_space(crate::theme::XS);
-            crate::widgets::caption(
-                ui,
-                "Read-only system inventory. No startup setting is changed here.",
-            );
-            ui.add_space(crate::theme::MD);
-            view::detail_tabs(ui, &mut app.startup.detail_tab);
-            ui.add_space(crate::theme::SM);
-            egui::ScrollArea::vertical()
-                .id_salt("startup-details-scroll")
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-                .max_height(350.0)
-                .show(ui, |ui| match app.startup.detail_tab {
-                    view::DetailTab::Overview => overview(ui, &row),
-                    view::DetailTab::Resources => {
-                        ui.strong("Current process resources");
-                        ui.add_space(crate::theme::SM);
-                        view::resources(ui, app, row.process.as_ref(), false);
-                    }
-                });
-            ui.add_space(crate::theme::MD);
-            ui.horizontal_wrapped(|ui| {
+                view::DetailTab::Resources => {
+                    ui.strong("Current process resources");
+                    ui.add_space(crate::theme::SM);
+                    view::resources(ui, app, row.process.as_ref(), false);
+                }
+            },
+            super::inventory_detail::DetailSection::Footer => {
                 if let Some(process) = &row.process
                     && crate::widgets::pointer(ui.button("Open Process")).clicked()
                 {
                     view::open_process(app, process);
                 }
                 if let Some(path) = row.entry.path.clone().or_else(|| row.executable.clone())
-                    && crate::widgets::pointer(ui.button(crate::platform::reveal_label())).clicked()
+                    && crate::widgets::pointer(ui.button(crate::platform::reveal_label()))
+                        .clicked()
                 {
                     view::open_location(app, path);
                 }
-            });
-        });
+            }
+        },
+    );
+    app.startup.detail_tab = tab;
     if !open {
         app.startup.selected = None;
     }

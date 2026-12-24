@@ -28,6 +28,7 @@ mod history_board;
 mod history_rows;
 #[cfg(any(test, debug_assertions))]
 pub(crate) mod inventory_fixtures;
+mod inventory_detail;
 mod inventory_view;
 mod network;
 mod network_tabs;
