@@ -232,6 +232,7 @@ impl eframe::App for SweepLoomApp {
             let _ = self.poll_disk(true);
             return;
         }
+        crate::app_window_fit::ensure(ctx);
         apply_theme(ctx, self.prefs.theme, self.prefs.ui_scale);
         self.run_frame(ctx);
     }

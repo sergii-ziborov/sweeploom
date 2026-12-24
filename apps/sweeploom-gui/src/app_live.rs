@@ -56,6 +56,7 @@ impl SweepLoomApp {
             crate::rewind::on_shown(self);
         }
         self.gate.set_hidden(false);
+        crate::app_window_fit::request_fit(ctx);
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(egui::vec2(1360.0, 860.0)));
         // Visible(false) stops Windows redraws, so restore both flags.
         ctx.send_viewport_cmd(ViewportCommand::Visible(true));

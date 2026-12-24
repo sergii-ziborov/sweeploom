@@ -7,6 +7,7 @@ mod app_inputs;
 mod app_metrics;
 mod app_tray;
 mod app_tray_parts;
+mod app_window_fit;
 mod autostart;
 mod brand;
 mod chrome;
