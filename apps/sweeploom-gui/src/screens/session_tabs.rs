@@ -64,8 +64,9 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSess
         return;
     }
     let request = request(app, session);
-    app.inspect.titles.want(ui.ctx(), request);
-    ui.ctx().request_repaint_after(crate::open_titles::REFRESH);
+    if let Some(delay) = app.inspect.titles.want(ui.ctx(), request) {
+        ui.ctx().request_repaint_after(delay);
+    }
     widgets::row(ui, 20.0, |ui| {
         widgets::caption(ui, "Window titles only. This app's content is not read.");
     });

@@ -172,7 +172,7 @@ fn browser_tabs(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
     app.browser.titles.pin(super::titles::edge_titles());
 }
 
-fn browser_processes(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
+fn browser_flat(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
     browser_tabs(app, ctx, picks);
 }
 
@@ -237,7 +237,7 @@ pub(super) fn shots() -> Vec<ShotSpec> {
             6,
             true,
         )),
-        shot("browser-trees", Nav::Browser, browser_trees, 3, false),
+        shot("browser-tree", Nav::Browser, browser_trees, 3, false),
         shot("browser-pages", Nav::Browser, browser_pages, 3, false),
         small(shot(
             "browser-pages-880",
@@ -246,17 +246,11 @@ pub(super) fn shots() -> Vec<ShotSpec> {
             3,
             false,
         )),
-        shot(
-            "browser-processes",
-            Nav::Browser,
-            browser_processes,
-            3,
-            false,
-        ),
+        shot("browser-flat", Nav::Browser, browser_flat, 3, false),
         small(shot(
-            "browser-processes-880",
+            "browser-flat-880",
             Nav::Browser,
-            browser_processes,
+            browser_flat,
             3,
             false,
         )),

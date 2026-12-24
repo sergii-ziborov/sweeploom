@@ -33,17 +33,17 @@ pub(crate) struct OpenTitles {
 impl OpenTitles {
     /// Ask for fresh titles of `request`. Starts a read when the last one is
     /// for other processes or older than `REFRESH`, and none is running.
-    pub(crate) fn want(&mut self, ctx: &egui::Context, request: Request) {
+    pub(crate) fn want(&mut self, ctx: &egui::Context, request: Request) -> Option<Duration> {
         self.take_finished();
         if self.pinned || self.pending.is_some() {
-            return;
+            return None;
         }
-        let fresh = self
+        if let Some(stored) = self
             .latest
             .as_ref()
-            .is_some_and(|stored| stored.request == request && stored.at.elapsed() < REFRESH);
-        if fresh {
-            return;
+            .filter(|stored| stored.request == request && stored.at.elapsed() < REFRESH)
+        {
+            return Some(REFRESH.saturating_sub(stored.at.elapsed()));
         }
         let (tx, rx) = bounded(1);
         let ctx = ctx.clone();
@@ -61,6 +61,7 @@ impl OpenTitles {
         if spawned.is_ok() {
             self.pending = Some(rx);
         }
+        None
     }
 
     fn take_finished(&mut self) {
@@ -132,6 +133,21 @@ mod tests {
         };
         titles.clear();
         assert!(titles.latest().is_none() && titles.pending.is_none());
+    }
+
+    #[test]
+    fn a_fresh_store_returns_only_its_remaining_refresh_delay() {
+        let mut titles = OpenTitles {
+            latest: Some(Stored {
+                request: Request::default(),
+                titles: Titles::default(),
+                at: Instant::now(),
+            }),
+            ..OpenTitles::default()
+        };
+        let delay = titles.want(&egui::Context::default(), Request::default());
+        assert!(delay.is_some_and(|delay| delay > Duration::ZERO && delay <= REFRESH));
+        assert!(titles.pending.is_none());
     }
 
     #[test]

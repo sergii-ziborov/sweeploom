@@ -70,8 +70,9 @@ pub fn ui_browser(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui) {
             .map_or_else(Request::default, |snapshot| {
                 title_request(&snapshot.processes)
             });
-        app.browser.titles.want(ui.ctx(), request);
-        ui.ctx().request_repaint_after(crate::open_titles::REFRESH);
+        if let Some(delay) = app.browser.titles.want(ui.ctx(), request) {
+            ui.ctx().request_repaint_after(delay);
+        }
     }
     match app.browser.pane {
         BrowserPane::Pages => browser_pages::draw(app, ui),
