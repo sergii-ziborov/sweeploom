@@ -57,9 +57,41 @@ fn inventories_fit_and_scroll_at_the_smallest_and_wide_sizes() {
                 "Automatic start"
             }));
             assert!(text.contains("Running"));
+            if nav == Nav::Startup {
+                assert!(text.contains("Scope"), "{text}");
+                assert!(!text.contains("Source / scope"), "{text}");
+                assert!(text.contains("helper.exe"), "{text}");
+            }
             assert!(!text.contains("--background"));
         }
     }
+}
+
+#[test]
+fn shared_inventory_cells_expose_readable_content_and_state() {
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx, crate::prefs::ThemeMode::Dark, 1.0);
+    let mut text = String::new();
+    for _ in 0..2 {
+        let output = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                super::inventory_view::primary_cell(
+                    ui,
+                    crate::icons::Glyph::History,
+                    "Plaud",
+                    "Plaud.exe",
+                    "ai.plaud.desktop.plaud",
+                );
+                super::inventory_view::state(ui, "Running", crate::theme::Tone::Ok);
+            });
+        });
+        text.clear();
+        for clipped in &output.shapes {
+            collect(&clipped.shape, &mut text);
+        }
+    }
+    assert!(text.contains("Plaud") && text.contains("Plaud.exe"), "{text}");
+    assert!(text.contains("Running"), "{text}");
 }
 
 #[test]

@@ -233,7 +233,7 @@ fn group_row(
     wide: bool,
     period: Option<Duration>,
 ) {
-    row.col(|ui| view::group_header(ui, title, count));
+    row.col(|ui| view::group_header(ui, title, count, None));
     row.col(|ui| {
         if host.is_some() {
             ui.label("Host total");
@@ -256,27 +256,23 @@ fn fill_row(
 ) {
     row.set_selected(selected.as_deref() == Some(item.service.name.as_str()));
     row.col(|ui| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            ui.add(
-                egui::Label::new(egui::RichText::new(&item.service.display_name).strong())
-                    .truncate()
-                    .selectable(false),
-            )
-            .on_hover_text(&item.service.description);
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(&item.service.name)
-                        .small()
-                        .color(crate::theme::muted(ui)),
-                )
-                .truncate()
-                .selectable(false),
-            );
-        });
+        view::primary_cell(
+            ui,
+            crate::icons::Glyph::Sessions,
+            &item.service.display_name,
+            &item.service.name,
+            &item.service.description,
+        );
     });
     row.col(|ui| {
-        crate::widgets::status_pill(ui, item.service.status.label());
+        let tone = match item.service.status {
+            ServiceStatus::Running => crate::theme::Tone::Ok,
+            ServiceStatus::Paused
+            | ServiceStatus::StartPending
+            | ServiceStatus::StopPending => crate::theme::Tone::Caution,
+            ServiceStatus::Stopped | ServiceStatus::Other(_) => crate::theme::Tone::Muted,
+        };
+        view::state(ui, item.service.status.label(), tone);
     });
     row.col(|ui| {
         ui.vertical(|ui| {

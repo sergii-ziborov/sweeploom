@@ -148,7 +148,14 @@ pub fn ui_startup(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let lines = startup_rows::lines(&filtered, app.startup.group, app.startup.sort);
     let mut sort = app.startup.sort;
     let mut selected = app.startup.selected.clone();
-    table(ui, &lines, &mut sort, &mut selected, app.sample_period);
+    table(
+        ui,
+        &lines,
+        app.startup.group,
+        &mut sort,
+        &mut selected,
+        app.sample_period,
+    );
     app.startup.sort = sort;
     if selected != app.startup.selected {
         app.startup.detail_tab = view::DetailTab::Overview;
@@ -160,6 +167,7 @@ pub fn ui_startup(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 fn table(
     ui: &mut egui::Ui,
     lines: &[StartupLine],
+    group: StartupGroup,
     sort: &mut Sort,
     selected: &mut Option<String>,
     period: Option<Duration>,
@@ -185,7 +193,7 @@ fn table(
             .header(30.0, |mut header| {
                 header.col(|ui| header_cell(ui, sort, Col::Name, "Startup item"));
                 header.col(|ui| {
-                    ui.strong("Source / scope");
+                    ui.strong(startup_rows::secondary_label(group));
                 });
                 header.col(|ui| header_cell(ui, sort, Col::Status, "State"));
                 header.col(|ui| header_cell(ui, sort, Col::Cpu, "CPU"));
@@ -198,11 +206,13 @@ fn table(
             })
             .body(|body| {
                 body.rows(52.0, lines.len(), |mut row| match lines.get(row.index()) {
-                    Some(StartupLine::Group { title, count }) => {
-                        group_row(&mut row, title, *count, wide)
-                    }
+                    Some(StartupLine::Group {
+                        title,
+                        count,
+                        running,
+                    }) => group_row(&mut row, title, *count, *running, wide),
                     Some(StartupLine::Row(item)) => {
-                        fill_row(&mut row, item, wide, selected, period)
+                        fill_row(&mut row, item, group, wide, selected, period)
                     }
                     None => {}
                 });
@@ -210,8 +220,14 @@ fn table(
     });
 }
 
-fn group_row(row: &mut TableRow<'_, '_>, title: &str, count: usize, wide: bool) {
-    row.col(|ui| view::group_header(ui, title, count));
+fn group_row(
+    row: &mut TableRow<'_, '_>,
+    title: &str,
+    count: usize,
+    running: usize,
+    wide: bool,
+) {
+    row.col(|ui| view::group_header(ui, title, count, Some(running)));
     for _ in 0..if wide { 5 } else { 4 } {
         row.col(|_| {});
     }
@@ -220,67 +236,40 @@ fn group_row(row: &mut TableRow<'_, '_>, title: &str, count: usize, wide: bool) 
 fn fill_row(
     row: &mut TableRow<'_, '_>,
     item: &StartupRow,
+    group: StartupGroup,
     wide: bool,
     selected: &mut Option<String>,
     period: Option<Duration>,
 ) {
     row.set_selected(selected.as_deref() == Some(item.entry.id.as_str()));
     row.col(|ui| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            let title = startup_rows::display_name(&item.entry);
-            ui.add(
-                egui::Label::new(egui::RichText::new(title).strong())
-                    .truncate()
-                    .selectable(false),
-            )
-            .on_hover_text(&item.entry.name);
-            let subtitle = item.entry.description.as_ref().map_or_else(
-                || {
-                    item.executable
-                        .as_ref()
-                        .and_then(|path| path.file_name())
-                        .map_or_else(
-                            || item.entry.source.label().to_owned(),
-                            |name| name.to_string_lossy().into_owned(),
-                        )
-                },
-                Clone::clone,
-            );
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(subtitle)
-                        .small()
-                        .color(crate::theme::muted(ui)),
-                )
-                .truncate()
-                .selectable(false),
-            );
-        });
+        view::primary_cell(
+            ui,
+            crate::icons::Glyph::History,
+            &startup_rows::display_name(&item.entry),
+            &startup_rows::subtitle(item),
+            &item.entry.name,
+        );
     });
     row.col(|ui| {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(item.entry.source.label());
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(item.entry.scope.label())
-                        .small()
-                        .color(crate::theme::muted(ui)),
-                )
-                .selectable(false),
-            );
+            let primary = match group {
+                StartupGroup::Source => item.entry.scope.label(),
+                StartupGroup::Scope => item.entry.source.label(),
+            };
+            ui.label(primary);
         });
     });
     row.col(|ui| {
-        let state = if !item.entry.enabled {
-            "Disabled"
+        let (state, tone) = if !item.entry.enabled {
+            ("Disabled", crate::theme::Tone::Muted)
         } else if item.process.is_some() {
-            "Running"
+            ("Running", crate::theme::Tone::Ok)
         } else {
-            "Not running"
+            ("Not running", crate::theme::Tone::Muted)
         };
-        crate::widgets::status_pill(ui, state);
+        view::state(ui, state, tone);
     });
     row.col(|ui| view::cpu(ui, item.process.as_ref(), false));
     row.col(|ui| view::memory(ui, item.process.as_ref(), false));

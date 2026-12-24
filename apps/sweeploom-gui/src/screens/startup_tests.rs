@@ -88,8 +88,11 @@ fn startup_rows_sort_stably_and_group_by_source_or_scope() {
     second.scope = StartupScope::System;
     let mut third = entry("c", None);
     third.source = StartupSource::ScheduledTask;
-    let entries = vec![entry("a", None), second, third];
-    let rows = collect(&entries, &[]);
+    let entries = vec![entry("a", Some(r"C:\Example\a.exe")), second, third];
+    let rows = collect(
+        &entries,
+        &[process(42, "a.exe", Some(r"C:\Example\a.exe"))],
+    );
     let sort = crate::sort::Sort {
         col: crate::sort::Col::Name,
         desc: false,
@@ -99,28 +102,57 @@ fn startup_rows_sort_stably_and_group_by_source_or_scope() {
     let groups: Vec<_> = by_source
         .iter()
         .filter_map(|line| match line {
-            StartupLine::Group { title, count } => Some((title.as_str(), *count)),
+            StartupLine::Group {
+                title,
+                count,
+                running,
+            } => Some((title.as_str(), *count, *running)),
             _ => None,
         })
         .collect();
-    assert_eq!(groups, vec![("Registry · Run", 2), ("Scheduled task", 1)]);
+    assert_eq!(groups, vec![("Registry · Run", 2, 1), ("Scheduled task", 1, 0)]);
     assert!(matches!(by_source.first(), Some(StartupLine::Group { .. })));
     let scope_groups: Vec<_> = by_scope
         .iter()
         .filter_map(|line| match line {
-            StartupLine::Group { title, count } => Some((title.as_str(), *count)),
+            StartupLine::Group {
+                title,
+                count,
+                running,
+            } => Some((title.as_str(), *count, *running)),
             _ => None,
         })
         .collect();
-    assert_eq!(scope_groups, vec![("System", 1), ("User", 2)]);
+    assert_eq!(scope_groups, vec![("System", 1, 0), ("User", 2, 1)]);
 }
 
 #[test]
 fn scheduled_task_names_are_short_and_readable() {
     let mut task = entry("task", None);
+    task.source = StartupSource::ScheduledTask;
     task.name = r"\GoogleUser\GoogleUpdater\GoogleUpdaterTaskUser-{96A0FBFB-DCDA-4122}".to_owned();
-    assert_eq!(display_name(&task), "GoogleUpdaterTaskUser");
+    assert_eq!(display_name(&task), "Google Updater");
 
     task.name = r"\Microsoft\Windows\AppID\VerifiedPublisherCertStoreCheck".to_owned();
-    assert_eq!(display_name(&task), "VerifiedPublisherCertStoreCheck");
+    assert_eq!(display_name(&task), "Verified Publisher Cert Store Check");
+
+    task.name = "GoogleUpdaterTaskUser160.0.8193.0".to_owned();
+    assert_eq!(display_name(&task), "Google Updater");
+}
+
+#[test]
+fn startup_names_and_subtitles_favor_recognizable_application_details() {
+    let mut plaud = entry("plaud", Some(r#""C:\Program Files\Plaud\Plaud.exe""#));
+    plaud.name = "ai.plaud.desktop.plaud".to_owned();
+    plaud.description = Some("Starts from HKCU\\Run.".to_owned());
+    let rows = collect(&[plaud], &[]);
+    assert_eq!(display_name(&rows[0].entry), "Plaud");
+    assert_eq!(subtitle(&rows[0]), "Plaud.exe");
+
+    let mut described = entry("described", None);
+    described.description = Some("Keeps your local notes synchronized.".to_owned());
+    let rows = collect(&[described], &[]);
+    assert_eq!(subtitle(&rows[0]), "Keeps your local notes synchronized.");
+    assert_eq!(secondary_label(StartupGroup::Source), "Scope");
+    assert_eq!(secondary_label(StartupGroup::Scope), "Source");
 }

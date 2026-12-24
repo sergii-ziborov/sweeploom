@@ -29,10 +29,91 @@ pub(super) fn summary(ui: &mut egui::Ui, tiles: &[crate::widgets::StatTile]) {
     });
 }
 
-pub(super) fn group_header(ui: &mut egui::Ui, title: &str, count: usize) {
+pub(super) fn group_header(
+    ui: &mut egui::Ui,
+    title: &str,
+    count: usize,
+    running: Option<usize>,
+) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(title).strong());
         crate::widgets::pill(ui, &count.to_string(), crate::theme::Tone::Muted);
+        if let Some(running) = running {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(format!("{running} running"))
+                        .small()
+                        .color(crate::theme::muted(ui)),
+                )
+                .selectable(false),
+            );
+        }
+    });
+}
+
+pub(super) fn primary_cell(
+    ui: &mut egui::Ui,
+    glyph: crate::icons::Glyph,
+    title: &str,
+    subtitle: &str,
+    hover: &str,
+) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = crate::theme::SM;
+        let (icon, _) = ui.allocate_exact_size(egui::vec2(24.0, 32.0), egui::Sense::hover());
+        crate::icons::paint(
+            ui.painter(),
+            glyph,
+            egui::Rect::from_center_size(icon.center(), egui::vec2(20.0, 20.0)),
+            crate::theme::accent(),
+        );
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.add(
+                egui::Label::new(RichText::new(title).strong())
+                    .truncate()
+                    .selectable(false),
+            );
+            ui.add(
+                egui::Label::new(
+                    RichText::new(subtitle)
+                        .small()
+                        .color(crate::theme::muted(ui)),
+                )
+                .truncate()
+                .selectable(false),
+            );
+        });
+        ui.allocate_ui_with_layout(
+            ui.available_size(),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new("›")
+                            .size(18.0)
+                            .color(crate::theme::muted(ui)),
+                    )
+                    .selectable(false),
+                );
+            },
+        );
+    })
+    .response
+    .on_hover_text(hover);
+}
+
+pub(super) fn state(ui: &mut egui::Ui, text: &str, tone: crate::theme::Tone) {
+    let color = crate::theme::tone(ui, tone);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = crate::theme::XS;
+        let (mark, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+        ui.painter().circle_filled(mark.center(), 4.0, color);
+        ui.add(
+            egui::Label::new(RichText::new(text).color(color))
+                .truncate()
+                .selectable(false),
+        );
     });
 }
 
