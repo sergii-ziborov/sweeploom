@@ -114,11 +114,14 @@ fn the_go_to_list_is_the_sidebar_list() {
     let want: Vec<Nav> = Nav::ALL.into_iter().filter(|nav| nav.visible()).collect();
     assert_eq!(panel.nav, want);
     assert_eq!(panel.nav.contains(&Nav::Browser), !crate::edition::STORE);
-    assert_eq!(panel.nav.len(), 11 - usize::from(crate::edition::STORE));
+    assert_eq!(
+        panel.nav.len(),
+        Nav::ALL.len() - usize::from(crate::edition::STORE)
+    );
 }
 
 #[test]
-fn eleven_entries_two_drives_and_the_meter_line_fit_without_cut_labels() {
+fn ten_entries_two_drives_and_the_meter_line_fit_without_cut_labels() {
     let with = input(unlocked(), two_drives(), true);
     let (height, strings, cut) = layout(&with);
     assert_eq!(cut, 0, "labels were cut: {strings:?}");
@@ -170,10 +173,14 @@ fn the_panel_shows_the_words_of_each_state_and_never_mac_words() {
 #[test]
 fn a_thirteenth_nav_entry_still_fits_and_the_layout_has_a_hard_limit() {
     let mut many = input(unlocked(), two_drives(), true);
-    many.nav = (0..13).map(|index| Nav::ALL[index % 11]).collect();
+    many.nav = (0..13)
+        .map(|index| Nav::ALL[index % Nav::ALL.len()])
+        .collect();
     assert!(many.content_height() <= MAX_H, "{}", many.content_height());
-    // Past 15 entries the chips need a sixth row: this layout was sized for 11.
-    many.nav = (0..16).map(|index| Nav::ALL[index % 11]).collect();
+    // Past 15 entries the chips need a sixth row: this layout fits the current list.
+    many.nav = (0..16)
+        .map(|index| Nav::ALL[index % Nav::ALL.len()])
+        .collect();
     assert!(many.content_height() > MAX_H);
     assert!(nav_list().len() <= 15, "the panel needs a new layout");
 }

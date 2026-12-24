@@ -23,7 +23,7 @@ pub enum Nav {
     Watch,
     /// Encrypted folder for tokens, passkeys, and pinned files.
     Vault,
-    /// AI storage.
+    /// AI storage. Opens as a Cleanup tab; hidden from the sidebar.
     Ai,
     /// Local settings.
     Settings,
@@ -55,7 +55,7 @@ pub enum Dest {
 
 impl Nav {
     /// Sidebar order.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 10] = [
         Self::Overview,
         Self::Sessions,
         Self::History,
@@ -64,7 +64,6 @@ impl Nav {
         Self::Cleanup,
         Self::Disks,
         Self::Browser,
-        Self::Ai,
         Self::Vault,
         Self::Settings,
     ];
@@ -82,7 +81,7 @@ impl Nav {
             Self::Browser => "Browser",
             Self::Network => "Network",
             Self::Watch => "Watch",
-            Self::Ai => "AI",
+            Self::Ai => "Cleanup",
             Self::Vault => "Vault",
             Self::Settings => "Settings",
         }
@@ -93,8 +92,8 @@ impl Nav {
     pub const fn section(self) -> &'static str {
         match self {
             Self::Overview | Self::Sessions | Self::History | Self::Network | Self::Watch => "LIVE",
-            Self::Cleanup | Self::Projects | Self::Disks => "DISK",
-            Self::Browser | Self::Ai => "WORKSPACE",
+            Self::Cleanup | Self::Projects | Self::Disks | Self::Ai => "DISK",
+            Self::Browser => "WORKSPACE",
             Self::Vault | Self::Settings => "APP",
         }
     }
@@ -112,7 +111,7 @@ impl Nav {
             Self::Browser => crate::icons::Glyph::Browser,
             Self::Network => crate::icons::Glyph::Network,
             Self::Watch => crate::icons::Glyph::Tab(crate::icons::TabGlyph::Shield),
-            Self::Ai => crate::icons::Glyph::Ai,
+            Self::Ai => crate::icons::Glyph::Review,
             Self::Vault => crate::icons::Glyph::Tab(crate::icons::TabGlyph::Lock),
             Self::Settings => crate::icons::Glyph::Settings,
         }
@@ -121,7 +120,8 @@ impl Nav {
     /// Sidebar entries. The App Store edition has no browser companion.
     #[must_use]
     pub const fn visible(self) -> bool {
-        !matches!(self, Self::Projects) && !(crate::edition::STORE && matches!(self, Self::Browser))
+        !matches!(self, Self::Projects | Self::Ai)
+            && !(crate::edition::STORE && matches!(self, Self::Browser))
     }
 
     /// Screens that paint the live process table. Other screens keep the last sample.
@@ -155,7 +155,10 @@ mod tests {
 
     #[test]
     fn merged_screens_route_to_their_parent() {
-        assert_eq!(Nav::ALL.len(), 11);
+        assert_eq!(Nav::ALL.len(), 10);
+        assert!(!Nav::Ai.visible());
+        assert_eq!(Nav::Ai.section(), "DISK");
+        assert_eq!(Nav::Ai.label(), "Cleanup");
         assert_eq!(Dest::Explorer.nav(), Nav::Cleanup);
         assert_eq!(Dest::ProjectOutput.nav(), Nav::Cleanup);
         assert_eq!(Dest::Projects.nav(), Nav::Cleanup);

@@ -1,7 +1,8 @@
 use super::*;
 use crate::nav::Dest;
 
-const TABBED: [Nav; 8] = [
+const TABBED: [Nav; 9] = [
+    Nav::Cleanup,
     Nav::Disks,
     Nav::Vault,
     Nav::History,
@@ -41,20 +42,19 @@ fn pick_round_trips_on_every_screen() {
 }
 
 #[test]
-fn cleanup_is_one_screen_without_header_tabs() {
+fn cleanup_owns_storage_and_ai_tabs() {
     let mut app = crate::app::for_tests();
-    for nav in [Nav::Cleanup, Nav::Projects] {
-        app.nav = nav;
-        let header = declare(&app);
-        assert!(header.tabs.is_empty() && header.selected.is_none());
-    }
     app.nav = Nav::Cleanup;
-    assert_eq!(declare(&app).title, "Cleanup");
-    assert!(
-        declare(&app)
-            .help
-            .starts_with("Explorer shows the last scan")
-    );
+    let header = declare(&app);
+    let labels: Vec<_> = header.tabs.iter().map(|tab| tab.label).collect();
+    assert_eq!(labels, ["Storage", "AI stores"]);
+    assert_eq!(header.title, "Cleanup");
+    assert!(header.help.starts_with("Explorer shows the last scan"));
+    pick(&mut app, header.tabs[1].key);
+    assert_eq!(app.nav, Nav::Ai);
+    assert_eq!(declare(&app).selected, Some(header.tabs[1].key));
+    pick(&mut app, header.tabs[0].key);
+    assert_eq!(app.nav, Nav::Cleanup);
 }
 
 #[test]
@@ -74,14 +74,13 @@ fn deep_links_land_on_the_matching_explorer_chip() {
 
 #[test]
 fn tabless_screens_give_a_title_and_help() {
-    for nav in [Nav::Overview, Nav::Ai] {
-        let mut app = crate::app::for_tests();
-        app.nav = nav;
-        let header = declare(&app);
-        assert!(header.tabs.is_empty() && header.selected.is_none());
-        assert_eq!(header.title, nav.label());
-        assert!(!header.help.is_empty(), "{nav:?}");
-    }
+    let nav = Nav::Overview;
+    let mut app = crate::app::for_tests();
+    app.nav = nav;
+    let header = declare(&app);
+    assert!(header.tabs.is_empty() && header.selected.is_none());
+    assert_eq!(header.title, nav.label());
+    assert!(!header.help.is_empty(), "{nav:?}");
 }
 
 #[test]
