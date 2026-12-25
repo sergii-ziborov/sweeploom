@@ -156,6 +156,6 @@ cargo +1.97.1-x86_64-pc-windows-gnu build --release -p sweeploom-gui --bin sweep
 
 Expected: formatting clean, no Clippy warnings, zero failed tests and release exit 0.
 
-- [ ] **Step 3: Publish and launch**
+- [x] **Step 3: Publish and launch**
 
 Commit any remaining verified changes without co-authors, push `main`, confirm `HEAD == origin/main`, launch `target/release/sweeploom-gui.exe` through `target/launch-sweeploom.ps1`, and record the actual PID/path/responding state. Leave unrelated untracked files untouched.
