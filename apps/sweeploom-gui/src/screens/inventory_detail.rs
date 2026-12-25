@@ -44,22 +44,17 @@ pub(super) fn show(
                 ui.set_min_size(size);
                 ui.set_max_size(size);
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-                let (header, _) = ui.allocate_exact_size(
-                    vec2(size.x, HEADER_HEIGHT),
-                    Sense::hover(),
-                );
+                let (header, _) =
+                    ui.allocate_exact_size(vec2(size.x, HEADER_HEIGHT), Sense::hover());
                 draw_header(ui, header, model, open);
                 crate::inspect::hairline(ui, header);
-                let (tabs, _) = ui.allocate_exact_size(
-                    vec2(size.x, TAB_BAR_HEIGHT),
-                    Sense::hover(),
-                );
+                let (tabs, _) =
+                    ui.allocate_exact_size(vec2(size.x, TAB_BAR_HEIGHT), Sense::hover());
                 draw_tabs(ui, tabs, tab);
 
                 let body_height =
                     (size.y - HEADER_HEIGHT - TAB_BAR_HEIGHT - FOOTER_HEIGHT).max(120.0);
-                let (body, _) =
-                    ui.allocate_exact_size(vec2(size.x, body_height), Sense::hover());
+                let (body, _) = ui.allocate_exact_size(vec2(size.x, body_height), Sense::hover());
                 let mut body_ui = ui.new_child(
                     UiBuilder::new()
                         .max_rect(body)
@@ -67,9 +62,7 @@ pub(super) fn show(
                 );
                 egui::ScrollArea::vertical()
                     .id_salt(format!("{id}-scroll"))
-                    .scroll_bar_visibility(
-                        egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
-                    )
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                     .max_height(body.height())
                     .show(&mut body_ui, |ui| {
                         ui.horizontal(|ui| {
@@ -83,10 +76,8 @@ pub(super) fn show(
                         });
                     });
 
-                let (footer, _) = ui.allocate_exact_size(
-                    vec2(size.x, FOOTER_HEIGHT),
-                    Sense::hover(),
-                );
+                let (footer, _) =
+                    ui.allocate_exact_size(vec2(size.x, FOOTER_HEIGHT), Sense::hover());
                 crate::inspect::hairline(
                     ui,
                     Rect::from_min_size(footer.min, vec2(footer.width(), 1.0)),
@@ -137,11 +128,17 @@ fn draw_header(ui: &mut egui::Ui, rect: Rect, model: &DetailModel, open: &mut bo
         ui.spacing_mut().item_spacing.y = 3.0;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = theme::SM;
-            let title = ui.add(
-                egui::Label::new(RichText::new(&model.title).size(18.0).strong())
-                    .truncate()
-                    .selectable(false),
-            );
+            let room = (left_rect.width() - 32.0 - 24.0 - 250.0).max(80.0);
+            let title = ui
+                .scope(|ui| {
+                    ui.set_max_width(room);
+                    ui.add(
+                        egui::Label::new(RichText::new(&model.title).size(18.0).strong())
+                            .truncate()
+                            .selectable(false),
+                    )
+                })
+                .response;
             if let Some(path) = &model.executable {
                 title.on_hover_text(crate::format::short_path(path));
             }

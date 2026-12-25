@@ -29,16 +29,11 @@ pub(super) fn summary(ui: &mut egui::Ui, tiles: &[crate::widgets::StatTile]) {
     });
 }
 
-pub(super) fn group_header(
-    ui: &mut egui::Ui,
-    title: &str,
-    count: usize,
-    running: Option<usize>,
-) {
+pub(super) fn group_header(ui: &mut egui::Ui, title: &str, count: usize, running: Option<usize>) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(title).strong());
         crate::widgets::pill(ui, &count.to_string(), crate::theme::Tone::Muted);
-        if let Some(running) = running {
+        if let Some(running) = running.filter(|_| !title.eq_ignore_ascii_case("running")) {
             ui.add(
                 egui::Label::new(
                     RichText::new(format!("{running} running"))
@@ -89,12 +84,8 @@ pub(super) fn primary_cell(
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
                 ui.add(
-                    egui::Label::new(
-                        RichText::new("›")
-                            .size(18.0)
-                            .color(crate::theme::muted(ui)),
-                    )
-                    .selectable(false),
+                    egui::Label::new(RichText::new("›").size(18.0).color(crate::theme::muted(ui)))
+                        .selectable(false),
                 );
             },
         );
@@ -232,64 +223,123 @@ pub(super) fn resources(
     shared: bool,
 ) {
     let Some(process) = process else {
-        field(
-            ui,
-            "Live resources",
-            "Not running or no matching process was observed.",
-        );
+        crate::widgets::card(ui, |ui| {
+            ui.strong("No live process");
+            ui.add_space(crate::theme::XS);
+            crate::widgets::caption(
+                ui,
+                "Not running or no matching process was observed. Resource metrics are unavailable, not zero.",
+            );
+        });
         return;
     };
-    let cores = crate::widgets::logical_cores(ui.ctx());
-    field(
-        ui,
-        "CPU",
-        crate::format::cpu_cores_label(process.cpu_percent, cores),
-    );
-    field(ui, "Memory", crate::format::format_bytes(process.rss_bytes));
-    match app.sample_period.filter(|period| !period.is_zero()) {
-        Some(period) => {
-            field(ui, "Disk read", rate(process.disk_read_delta, period));
-            field(ui, "Disk write", rate(process.disk_write_delta, period));
-        }
-        None => field(ui, "Disk", "Waiting for a second process sample"),
+    if shared {
+        crate::widgets::card(ui, |ui| {
+            ui.strong("Shared host · process totals");
+            ui.add_space(crate::theme::XS);
+            crate::widgets::caption(
+                ui,
+                "These resources belong to the whole host process and are shared by other services. They are not this service's exclusive consumption; never add them to other service rows.",
+            );
+        });
+        ui.add_space(crate::theme::MD);
     }
-    field(
-        ui,
-        "Network received",
-        format!(
-            "{} (observed total)",
-            crate::format::format_bytes(process.network.observed_rx_bytes)
-        ),
-    );
-    field(
-        ui,
-        "Network sent",
-        format!(
-            "{} (observed total)",
-            crate::format::format_bytes(process.network.observed_tx_bytes)
-        ),
-    );
+
+    let cores = crate::widgets::logical_cores(ui.ctx());
+    let disk = app.sample_period.filter(|period| !period.is_zero());
     let gpu = app
         .vitals
         .latest()
         .and_then(|now| now.reading.gpu.as_ref())
         .and_then(|gpu| gpu.per_pid.iter().find(|row| row.pid == process.pid))
-        .map(|row| format!("{:.1}%", row.total_pct));
-    field(ui, "GPU", gpu.as_deref().unwrap_or("—"));
-    if shared {
-        crate::widgets::caption(
-            ui,
-            "These are totals for the whole host process, shared by other services. They are not this service's exclusive consumption and must not be added to other rows.",
-        );
+        .map(|row| row.total_pct);
+    let tile = |icon, label: &str, value: String, sub: String| crate::widgets::StatTile {
+        icon: Some(icon),
+        label: label.to_owned(),
+        value,
+        sub,
+        tone: crate::theme::Tone::Neutral,
+        viz: crate::widgets::TileViz::None,
+    };
+    let mut cpu = tile(
+        crate::icons::Glyph::Cpu,
+        "CPU",
+        crate::format::cpu_percent_label(process.cpu_percent, cores),
+        crate::format::cpu_cores_label(process.cpu_percent, cores),
+    );
+    if crate::format::cpu_is_hot(process.cpu_percent, cores) {
+        cpu.tone = crate::theme::Tone::Warn;
     }
+    let memory = tile(
+        crate::icons::Glyph::Memory,
+        "Memory",
+        crate::format::format_bytes(process.rss_bytes),
+        if shared {
+            "Whole-host working set"
+        } else {
+            "Current working set"
+        }
+        .to_owned(),
+    );
+    let disk_tile = tile(
+        crate::icons::Glyph::Disk,
+        "Disk read",
+        disk.map_or_else(
+            || "—".to_owned(),
+            |period| rate(process.disk_read_delta, period),
+        ),
+        disk.map_or_else(
+            || "Waiting for next sample".to_owned(),
+            |period| format!("{} write", rate(process.disk_write_delta, period)),
+        ),
+    );
+    let network = tile(
+        crate::icons::Glyph::Network,
+        "Network received",
+        crate::format::format_bytes(process.network.observed_rx_bytes),
+        format!(
+            "{} sent",
+            crate::format::format_bytes(process.network.observed_tx_bytes)
+        ),
+    );
+    let gpu_tile = tile(
+        crate::icons::Glyph::Overview,
+        "GPU",
+        gpu.map_or_else(|| "—".to_owned(), |value| format!("{value:.1}%")),
+        if gpu.is_some() {
+            "Process engine total"
+        } else {
+            "No process GPU data"
+        }
+        .to_owned(),
+    );
+    let tiles = [cpu, memory, disk_tile, network, gpu_tile];
+    let _ = crate::widgets::tile_grid(ui, &tiles, 148.0, 108.0, |ui, tile, size| {
+        crate::widgets::stat_tile(ui, tile, size, false)
+    });
 }
 
 pub(super) fn field(ui: &mut egui::Ui, label: &str, value: impl AsRef<str>) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(format!("{label}:")).strong());
+    let label_width = if ui.available_width() < 360.0 {
+        96.0
+    } else {
+        132.0
+    };
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = crate::theme::MD;
+        ui.allocate_ui_with_layout(
+            egui::vec2(label_width, ui.spacing().interact_size.y),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(label).color(crate::theme::muted(ui)))
+                        .selectable(false),
+                );
+            },
+        );
         ui.add(egui::Label::new(value.as_ref()).wrap());
     });
-    ui.add_space(crate::theme::XS);
+    ui.add_space(crate::theme::SM);
 }
 
 pub(super) fn open_process(app: &mut SweepLoomApp, process: &ProcessSnapshot) {

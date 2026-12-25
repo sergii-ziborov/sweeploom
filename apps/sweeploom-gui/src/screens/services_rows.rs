@@ -29,6 +29,7 @@ pub(crate) enum ServiceLine {
         title: String,
         host: Option<Box<ProcessSnapshot>>,
         count: usize,
+        running: usize,
     },
     Row(Box<ServiceRow>),
 }
@@ -100,6 +101,13 @@ pub(crate) fn lines(rows: &[ServiceRow], group: ServiceGroup, sort: Sort) -> Vec
                 .iter()
                 .filter(|other| group_of(other) == key)
                 .count();
+            let running = ordered
+                .iter()
+                .filter(|other| {
+                    group_of(other) == key
+                        && other.service.status == sweeploom_inventory::ServiceStatus::Running
+                })
+                .count();
             let (title, host) = match group {
                 ServiceGroup::Status => (row.service.status.label().to_owned(), None),
                 ServiceGroup::Host if row.service.pid == 0 => ("No running host".to_owned(), None),
@@ -119,7 +127,12 @@ pub(crate) fn lines(rows: &[ServiceRow], group: ServiceGroup, sort: Sort) -> Vec
                     row.host.clone().map(Box::new),
                 ),
             };
-            output.push(ServiceLine::Group { title, host, count });
+            output.push(ServiceLine::Group {
+                title,
+                host,
+                count,
+                running,
+            });
             previous = Some(key);
         }
         output.push(ServiceLine::Row(Box::new(row)));

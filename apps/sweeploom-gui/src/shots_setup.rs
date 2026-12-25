@@ -181,6 +181,8 @@ fn startup(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
     app.startup
         .report
         .seed(crate::screens::inventory_fixtures::startup());
+    app.startup.selected = None;
+    app.startup.detail_tab = crate::screens::inventory_view::DetailTab::Overview;
 }
 
 fn startup_detail(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
@@ -188,15 +190,43 @@ fn startup_detail(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourP
     app.startup.selected = Some("fixture:startup:0".to_owned());
 }
 
+fn startup_resources(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
+    startup_detail(app, ctx, picks);
+    app.startup.detail_tab = crate::screens::inventory_view::DetailTab::Resources;
+}
+
 fn services(app: &mut SweepLoomApp, _: &egui::Context, _: &mut TourPicks) {
     app.services
         .report
         .seed(crate::screens::inventory_fixtures::services());
+    app.services.selected = None;
+    app.services.detail_tab = crate::screens::inventory_view::DetailTab::Overview;
 }
 
 fn service_detail(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
     services(app, ctx, picks);
     app.services.selected = Some("Dnscache".to_owned());
+}
+
+fn service_resources(app: &mut SweepLoomApp, ctx: &egui::Context, picks: &mut TourPicks) {
+    service_detail(app, ctx, picks);
+    let matched = crate::screens::inventory_fixtures::services()
+        .services
+        .into_iter()
+        .find(|service| {
+            service.pid != 0
+                && app.snapshot.as_ref().is_some_and(|snapshot| {
+                    snapshot
+                        .processes
+                        .iter()
+                        .any(|process| process.pid == service.pid)
+                })
+        })
+        .map(|service| service.name);
+    if let Some(name) = matched {
+        app.services.selected = Some(name);
+    }
+    app.services.detail_tab = crate::screens::inventory_view::DetailTab::Resources;
 }
 
 pub(super) fn shots() -> Vec<ShotSpec> {
@@ -286,6 +316,20 @@ pub(super) fn shots() -> Vec<ShotSpec> {
             1,
             true,
         )),
+        shot(
+            "startup-resources",
+            Nav::Startup,
+            startup_resources,
+            1,
+            true,
+        ),
+        small(shot(
+            "startup-resources-880",
+            Nav::Startup,
+            startup_resources,
+            1,
+            true,
+        )),
         shot("services", Nav::Services, services, 1, true),
         small(shot("services-880", Nav::Services, services, 1, true)),
         shot("service-detail", Nav::Services, service_detail, 1, true),
@@ -293,6 +337,20 @@ pub(super) fn shots() -> Vec<ShotSpec> {
             "service-detail-880",
             Nav::Services,
             service_detail,
+            1,
+            true,
+        )),
+        shot(
+            "service-resources",
+            Nav::Services,
+            service_resources,
+            1,
+            true,
+        ),
+        small(shot(
+            "service-resources-880",
+            Nav::Services,
+            service_resources,
             1,
             true,
         )),

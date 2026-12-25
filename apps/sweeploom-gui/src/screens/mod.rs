@@ -26,10 +26,10 @@ mod explorer_toolbar;
 mod history;
 mod history_board;
 mod history_rows;
+mod inventory_detail;
 #[cfg(any(test, debug_assertions))]
 pub(crate) mod inventory_fixtures;
-mod inventory_detail;
-mod inventory_view;
+pub(crate) mod inventory_view;
 mod network;
 mod network_tabs;
 mod overview;

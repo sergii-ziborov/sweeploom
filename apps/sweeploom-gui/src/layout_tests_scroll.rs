@@ -21,9 +21,8 @@ const ALLOWED: &[&str] = &[
     "screens/session_members.rs",
     "screens/session_tabs.rs",
     "screens/browser_pages.rs",
-    // Detail windows own their scrolling; the inventory page itself never scrolls.
-    "screens/startup_detail.rs",
-    "screens/service_detail.rs",
+    // The shared inventory modal owns its scrolling; inventory pages never scroll.
+    "screens/inventory_detail.rs",
     "watch/ui_detail.rs",
     "watch/ui_list.rs",
     "watch/ui_origin.rs",

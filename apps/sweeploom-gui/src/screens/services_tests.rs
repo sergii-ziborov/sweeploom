@@ -83,6 +83,36 @@ fn services_rows_share_one_host_total_without_double_counting() {
 }
 
 #[test]
+fn service_groups_report_running_members_alongside_their_total() {
+    let records = vec![
+        service("One", 100),
+        service("Two", 100),
+        service("Stopped", 0),
+    ];
+    let rows = collect(&records, &[process(100)]);
+    let sort = crate::sort::Sort {
+        col: crate::sort::Col::Name,
+        desc: false,
+    };
+    let groups: Vec<_> = lines(&rows, ServiceGroup::Status, sort)
+        .into_iter()
+        .filter_map(|line| match line {
+            ServiceLine::Group {
+                title,
+                count,
+                running,
+                ..
+            } => Some((title, count, running)),
+            ServiceLine::Row(_) => None,
+        })
+        .collect();
+    assert_eq!(
+        groups,
+        vec![("Running".to_owned(), 2, 2), ("Stopped".to_owned(), 1, 0),]
+    );
+}
+
+#[test]
 fn services_rows_stopped_services_have_no_process_metrics() {
     let rows = collect(&[service("Stopped", 0)], &[]);
     assert!(rows[0].host.is_none());

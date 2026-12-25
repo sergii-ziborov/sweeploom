@@ -71,8 +71,7 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, rows: &[StartupRow
                     view::open_process(app, process);
                 }
                 if let Some(path) = row.entry.path.clone().or_else(|| row.executable.clone())
-                    && crate::widgets::pointer(ui.button(crate::platform::reveal_label()))
-                        .clicked()
+                    && crate::widgets::pointer(ui.button(crate::platform::reveal_label())).clicked()
                 {
                     view::open_location(app, path);
                 }
@@ -86,7 +85,13 @@ pub(super) fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, rows: &[StartupRow
 }
 
 fn overview(ui: &mut egui::Ui, row: &StartupRow) {
-    if let Some(description) = &row.entry.description {
+    if let Some(description) = row
+        .entry
+        .description
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty() && !text.starts_with("Starts from "))
+    {
         crate::widgets::card(ui, |ui| {
             ui.strong("About this entry");
             ui.add_space(crate::theme::XS);

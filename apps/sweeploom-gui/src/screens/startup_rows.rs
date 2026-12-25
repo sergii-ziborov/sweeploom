@@ -45,7 +45,11 @@ pub(crate) fn display_name(entry: &StartupEntry) -> String {
         name = name.rsplit('.').next().unwrap_or(&name).to_owned();
     }
     let name = humanize(&name);
-    if name.is_empty() { entry.name.clone() } else { name }
+    if name.is_empty() {
+        entry.name.clone()
+    } else {
+        name
+    }
 }
 
 pub(crate) fn subtitle(row: &StartupRow) -> String {
@@ -133,7 +137,11 @@ fn humanize(name: &str) -> String {
             output.push(ch);
         }
     }
-    if output.chars().next().is_some_and(|ch| ch.is_ascii_lowercase()) {
+    if output
+        .chars()
+        .next()
+        .is_some_and(|ch| ch.is_ascii_lowercase())
+    {
         output.replace_range(..1, &output[..1].to_uppercase());
     }
     output.trim().to_owned()
@@ -215,10 +223,7 @@ pub(crate) fn lines(rows: &[StartupRow], group: StartupGroup, sort: Sort) -> Vec
             output.push(StartupLine::Group {
                 title: title.to_owned(),
                 count: in_group.len(),
-                running: in_group
-                    .iter()
-                    .filter(|row| row.process.is_some())
-                    .count(),
+                running: in_group.iter().filter(|row| row.process.is_some()).count(),
             });
             previous = Some(title);
         }

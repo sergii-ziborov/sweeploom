@@ -192,7 +192,7 @@ fn table(
             .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
             .column(Column::remainder().at_least(190.0).clip(true))
             .column(Column::initial(100.0).at_least(82.0).clip(true))
-            .column(Column::exact(100.0).clip(true))
+            .column(Column::exact(116.0).clip(true))
             .column(Column::exact(64.0).clip(true))
             .column(Column::exact(82.0).clip(true));
         if wide {
@@ -213,9 +213,20 @@ fn table(
             })
             .body(|body| {
                 body.rows(52.0, lines.len(), |mut row| match lines.get(row.index()) {
-                    Some(ServiceLine::Group { title, host, count }) => {
-                        group_row(&mut row, title, host.as_deref(), *count, wide, period)
-                    }
+                    Some(ServiceLine::Group {
+                        title,
+                        host,
+                        count,
+                        running,
+                    }) => group_row(
+                        &mut row,
+                        title,
+                        host.as_deref(),
+                        *count,
+                        *running,
+                        wide,
+                        period,
+                    ),
                     Some(ServiceLine::Row(item)) => {
                         fill_row(&mut row, item, wide, selected, period)
                     }
@@ -230,10 +241,11 @@ fn group_row(
     title: &str,
     host: Option<&ProcessSnapshot>,
     count: usize,
+    running: usize,
     wide: bool,
     period: Option<Duration>,
 ) {
-    row.col(|ui| view::group_header(ui, title, count, None));
+    row.col(|ui| view::group_header(ui, title, count, Some(running)));
     row.col(|ui| {
         if host.is_some() {
             ui.label("Host total");
@@ -267,9 +279,9 @@ fn fill_row(
     row.col(|ui| {
         let tone = match item.service.status {
             ServiceStatus::Running => crate::theme::Tone::Ok,
-            ServiceStatus::Paused
-            | ServiceStatus::StartPending
-            | ServiceStatus::StopPending => crate::theme::Tone::Caution,
+            ServiceStatus::Paused | ServiceStatus::StartPending | ServiceStatus::StopPending => {
+                crate::theme::Tone::Caution
+            }
             ServiceStatus::Stopped | ServiceStatus::Other(_) => crate::theme::Tone::Muted,
         };
         view::state(ui, item.service.status.label(), tone);

@@ -34,7 +34,7 @@
 - Changes: `StartupLine::Group { title, count }` to `StartupLine::Group { title, count, running }`.
 - Produces: `inventory_view::primary_cell(ui, Glyph, title, subtitle, hover)` and `inventory_view::state(ui, text, Tone)`.
 
-- [ ] **Step 1: Write failing presentation tests**
+- [x] **Step 1: Write failing presentation tests**
 
 Add assertions equivalent to:
 
@@ -48,7 +48,7 @@ assert_eq!(secondary_label(StartupGroup::Scope), "Source");
 
 Extend the existing group assertion to require `running` alongside `count`. Extend the render test to require the dynamic `Scope` label and the executable subtitle.
 
-- [ ] **Step 2: Run the focused tests and confirm the new assertions fail**
+- [x] **Step 2: Run the focused tests and confirm the new assertions fail**
 
 Run:
 
@@ -59,17 +59,17 @@ cargo +1.97.1-x86_64-pc-windows-gnu test -p sweeploom-gui inventory_render_tests
 
 Expected: compilation or assertion failure on the new helpers/group fields.
 
-- [ ] **Step 3: Implement pure presentation helpers**
+- [x] **Step 3: Implement pure presentation helpers**
 
 Implement `display_name` in this order: take the final path component, remove a GUID suffix, for `StartupSource::ScheduledTask` remove a trailing dotted numeric version and the adjacent updater-specific `TaskUser` suffix, split acronym/CamelCase boundaries, collapse whitespace, and title-case a reverse-DNS final component. Preserve the original name as the empty-result fallback.
 
 Implement `subtitle` so descriptions beginning with `Starts from ` are treated as generic; then use the executable file name, meaningful description, compact path or source label in that order. Implement the group running count from `row.process.is_some()`.
 
-- [ ] **Step 4: Apply shared row visuals**
+- [x] **Step 4: Apply shared row visuals**
 
 `primary_cell` paints a 22 px theme-colored glyph beside truncated strong title and muted small subtitle. `state` paints a 4 px status dot using `theme::tone(ui, tone)` plus a colored label. Use these primitives in both tables, add the whole-row chevron/hover treatment, and replace Startup's redundant Source/Scope cell with the dynamic secondary value. Services retain PID and shared-host semantics.
 
-- [ ] **Step 5: Run focused tests and commit**
+- [x] **Step 5: Run focused tests and commit**
 
 Run the Step 2 command and expect PASS. Then:
 
@@ -94,11 +94,11 @@ git commit -m "Refine inventory row presentation"
 - Produces: `inventory_detail::show(ui, id, open, model, tab, impl FnMut(&mut Ui, DetailTab, DetailSection))`.
 - Consumes: existing `inventory_view::DetailTab`, `inspect::{surface, backdrop, hairline, close_button}`, `widgets::{tab_bar, TabSpec}`.
 
-- [ ] **Step 1: Strengthen failing detail render tests**
+- [x] **Step 1: Strengthen failing detail render tests**
 
 Require the readable title and internal-name subtitle, standard Overview/Resources tabs, footer actions, bounded layout at both viewports, and no raw source ID as the title. Preserve all shared-host and missing-process assertions.
 
-- [ ] **Step 2: Run detail tests and confirm failure**
+- [x] **Step 2: Run detail tests and confirm failure**
 
 Run:
 
@@ -108,17 +108,17 @@ cargo +1.97.1-x86_64-pc-windows-gnu test -p sweeploom-gui details_explain_source
 
 Expected: FAIL against the current default-window details.
 
-- [ ] **Step 3: Implement the shared shell**
+- [x] **Step 3: Implement the shared shell**
 
 Register `mod inventory_detail;`. Build an `egui::Modal` with `Frame::NONE`, the Inspector backdrop and surface. Constrain width/height to the available content rect with a 16 px minimum outer margin. Draw a 64 px header, `TAB_BAR_HEIGHT` tab strip, scrolling body and 56 px footer. Invoke the single content closure with `DetailSection::Body` or `Footer` so only one mutable application borrow is needed.
 
 Use `TabSpec::new(DetailTab::Overview, "Overview")` and `TabSpec::new(DetailTab::Resources, "Resources")` with existing glyphs. Close on the standard button, backdrop and `modal.should_close()`.
 
-- [ ] **Step 4: Move Startup and Services content into the shell**
+- [x] **Step 4: Move Startup and Services content into the shell**
 
 Replace both `egui::Window` calls. Supply the readable name, raw internal identifier as subtitle, status/source/start-type chips and executable to `DetailModel`. Keep existing Overview and Resources content, but style label/value rows and cards like the Inspector. Put Open Process/Open Host Process and reveal actions in the footer.
 
-- [ ] **Step 5: Run inventory tests and commit**
+- [x] **Step 5: Run inventory tests and commit**
 
 Run:
 
@@ -139,11 +139,11 @@ git commit -m "Unify inventory details with SweepLoom Inspector"
 - Modify only if inspection exposes a defect: the Task 1–2 UI files and their focused tests.
 - Update: `docs/superpowers/plans/2026-12-25-startup-services-ui-consistency.md` checkboxes.
 
-- [ ] **Step 1: Build the debug tour and capture all target states**
+- [x] **Step 1: Build the debug tour and capture all target states**
 
 Run the debug build, then capture `startup`, `services`, both detail types and narrow variants in dark/light; capture the wide states in cyber too. Inspect that titles, chips, rows, chevrons, tabs, footer buttons and scrollbars are visible and use the same visual hierarchy as Network and the process Inspector.
 
-- [ ] **Step 2: Run final automated verification**
+- [x] **Step 2: Run final automated verification**
 
 Run sequentially with mingw in `PATH` and `CARGO_BUILD_JOBS=2`:
 

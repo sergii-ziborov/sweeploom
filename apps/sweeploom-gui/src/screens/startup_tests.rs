@@ -89,10 +89,7 @@ fn startup_rows_sort_stably_and_group_by_source_or_scope() {
     let mut third = entry("c", None);
     third.source = StartupSource::ScheduledTask;
     let entries = vec![entry("a", Some(r"C:\Example\a.exe")), second, third];
-    let rows = collect(
-        &entries,
-        &[process(42, "a.exe", Some(r"C:\Example\a.exe"))],
-    );
+    let rows = collect(&entries, &[process(42, "a.exe", Some(r"C:\Example\a.exe"))]);
     let sort = crate::sort::Sort {
         col: crate::sort::Col::Name,
         desc: false,
@@ -110,7 +107,10 @@ fn startup_rows_sort_stably_and_group_by_source_or_scope() {
             _ => None,
         })
         .collect();
-    assert_eq!(groups, vec![("Registry · Run", 2, 1), ("Scheduled task", 1, 0)]);
+    assert_eq!(
+        groups,
+        vec![("Registry · Run", 2, 1), ("Scheduled task", 1, 0)]
+    );
     assert!(matches!(by_source.first(), Some(StartupLine::Group { .. })));
     let scope_groups: Vec<_> = by_scope
         .iter()

@@ -90,7 +90,10 @@ fn shared_inventory_cells_expose_readable_content_and_state() {
             collect(&clipped.shape, &mut text);
         }
     }
-    assert!(text.contains("Plaud") && text.contains("Plaud.exe"), "{text}");
+    assert!(
+        text.contains("Plaud") && text.contains("Plaud.exe"),
+        "{text}"
+    );
     assert!(text.contains("Running"), "{text}");
 }
 
@@ -134,8 +137,14 @@ fn inventory_detail_shell_has_inspector_header_tabs_and_footer() {
             collect(&clipped.shape, &mut text);
         }
     }
-    assert!(text.contains("Plaud") && text.contains("ai.plaud.desktop.plaud"), "{text}");
-    assert!(text.contains("Overview") && text.contains("Resources"), "{text}");
+    assert!(
+        text.contains("Plaud") && text.contains("ai.plaud.desktop.plaud"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Overview") && text.contains("Resources"),
+        "{text}"
+    );
     assert!(text.contains("Body content · Overview"), "{text}");
     assert!(text.contains("Show in File Explorer"), "{text}");
 }
@@ -155,13 +164,20 @@ fn details_explain_sources_hosts_and_resources_without_fake_metrics() {
     startup.startup.detail_tab = super::inventory_view::DetailTab::Resources;
     let (_, text) = draw(&mut startup, vec2(620.0, 512.0));
     assert!(text.contains("Current process resources"), "{text}");
+    assert!(text.contains("No live process"), "{text}");
+    assert!(
+        text.contains("Not running or no matching process was observed."),
+        "{text}"
+    );
 
     let mut services = crate::app::for_layout_tests();
     services.nav = Nav::Services;
     services.services.selected = Some("Dnscache".to_owned());
-    let (_, text) = draw(&mut services, vec2(620.0, 512.0));
+    let (_, text) = draw(&mut services, vec2(1114.0, 770.0));
     assert!(text.contains("Overview") && text.contains("Resources"));
     assert!(text.contains("What this service does"), "{text}");
+    assert!(text.contains("Executable"), "{text}");
+    assert!(text.contains("Show in File Explorer"), "{text}");
     assert!(text.contains("Dependencies") && text.contains("Tcpip"));
     assert!(!text.contains("Current host resources"));
     services.services.detail_tab = super::inventory_view::DetailTab::Resources;

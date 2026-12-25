@@ -183,7 +183,7 @@ fn table(
             .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
             .column(Column::remainder().at_least(190.0).clip(true))
             .column(Column::initial(126.0).at_least(86.0).clip(true))
-            .column(Column::exact(88.0).clip(true))
+            .column(Column::exact(116.0).clip(true))
             .column(Column::exact(64.0).clip(true))
             .column(Column::exact(82.0).clip(true));
         if wide {
@@ -220,13 +220,7 @@ fn table(
     });
 }
 
-fn group_row(
-    row: &mut TableRow<'_, '_>,
-    title: &str,
-    count: usize,
-    running: usize,
-    wide: bool,
-) {
+fn group_row(row: &mut TableRow<'_, '_>, title: &str, count: usize, running: usize, wide: bool) {
     row.col(|ui| view::group_header(ui, title, count, Some(running)));
     for _ in 0..if wide { 5 } else { 4 } {
         row.col(|_| {});
